@@ -1,32 +1,37 @@
 "use client";
 
 /**
- * E2 — `SegmentsCard` (spec §7 E2, IA §2 "Industry segments").
+ * R2 — `SegmentsCard` (spec §5 + §7 R2, issue #33).
  *
- * The /profile "Entity Segments" section: the checkbox list of industry
- * segments and the explicit "Save preferences" trigger (issue #112 — the save
- * model is deliberately NOT autosave; keep the button).
+ * The /profile "Entity Segments" section: a 2-column grid of segment cards,
+ * each showing the label, a one-line definition and DB-derived "e.g." examples,
+ * plus the explicit "Save preferences" trigger (issue #112 — the save model is
+ * deliberately NOT autosave; keep the button).
  *
- * Pure presentational extraction of the markup that used to live inline in
- * `app/profile/page.tsx` — no behaviour change. The selection, the dirty flag
- * and the toggle/save handlers stay in the page; this component receives
- * values + callbacks as props. The segment catalogue (`SEGMENTS`) moves here
- * with the markup, since only this card renders it.
+ * Data sources (spec §5 "Data-source question", hybrid):
+ *  - The segment catalogue (id/label/definition) is product copy and lives in
+ *    `src/lib/segments.ts` — the single source of truth. This card imports it;
+ *    it does NOT hold a second copy (the old inline `SEGMENTS` array is gone).
+ *  - The "e.g." examples are derived from the DB at runtime
+ *    (`entities where segment = <entitySegment> order by market_cap_b desc`)
+ *    so they can never drift from membership. There is no hard-coded company
+ *    roster any more.
+ *
+ * Selection state, the dirty flag and the toggle/save handlers stay in the
+ * page and arrive as props (unchanged from E2).
  */
 
+import { useEffect, useMemo, useState } from "react";
 import ProfileCard from "./ProfileCard";
+import { SEGMENTS, displayIdForEntitySegment } from "@/lib/segments";
+import { createAuthBrowserClient } from "@/lib/supabase";
 
-// 9 segments from company-list-v1.md
-const SEGMENTS = [
-  { name: 'Platform Holders & Big Tech', description: 'Microsoft (Xbox), Sony (PlayStation), Nintendo, Apple, Google, Meta, Valve, Epic, Roblox' },
-  { name: 'Major Western Publishers', description: 'EA, Take-Two, Ubisoft, Embracer, CD Projekt, Devolver' },
-  { name: 'Major Asian Publishers', description: 'Tencent, NetEase, Nexon, Krafton, Bandai Namco, Capcom, Square Enix, Sega, miHoYo, Sea Limited' },
-  { name: 'Mobile-First / F2P Specialists', description: 'Supercell, AppLovin, Scopely, Scopely Explore, Dream Games, Voodoo' },
-  { name: 'PC/Console Studios & Indies', description: 'Larian, Annapurna, Riot, FromSoftware, Activision Blizzard, Bethesda, Bungie' },
-  { name: 'Mid-Market / European Publishers', description: 'Paradox, Keywords Studios, Team17, Warner Bros Games, Frontier, Embracer labels' },
-  { name: 'Infrastructure / Middleware / Services', description: 'Unity, Discord, Xsolla, Overwolf, ironSource, Twitch, Niantic Spatial' },
-  { name: 'Investment / Holding / Corporate', description: 'Savvy Games Group, Kadokawa, tencent holding stakes, private equity' },
-];
+/** Rows pulled per load, grouped client-side (entities is a small ~77-row table). */
+const EXAMPLE_FETCH_LIMIT = 500;
+/** Examples kept per segment from the DB. */
+const EXAMPLE_LIMIT = 6;
+/** Examples shown inline before the "+N more" disclosure. */
+const EXAMPLE_SHOWN = 3;
 
 export interface SegmentsCardProps {
   /** Currently selected segment names (local, possibly unsaved). */
@@ -51,32 +56,81 @@ export default function SegmentsCard({
   onToggle,
   onSave,
 }: SegmentsCardProps) {
+  // P1-8: createAuthBrowserClient() returns a new client per call, so memoise.
+  const supabase = useMemo(() => createAuthBrowserClient(), []);
+  // segment id → example company names, most valuable first.
+  const [examples, setExamples] = useState<Record<string, string[]>>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data } = await supabase
+          .from("entities")
+          .select("canonical_name, segment, market_cap_b")
+          .order("market_cap_b", { ascending: false, nullsFirst: false })
+          .limit(EXAMPLE_FETCH_LIMIT);
+        if (cancelled || !data) return;
+
+        const grouped: Record<string, string[]> = {};
+        for (const row of data) {
+          const id = displayIdForEntitySegment(row.segment);
+          if (!id) continue; // unknown/legacy membership value — ignore.
+          const list = (grouped[id] ??= []);
+          if (list.length < EXAMPLE_LIMIT) list.push(row.canonical_name);
+        }
+        setExamples(grouped);
+      } catch {
+        // Examples are decorative; a failed lookup must never break the card.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [supabase]);
+
   return (
     <ProfileCard title="Entity Segments">
       <p className="text-sm text-ast-muted mb-4">
-        Industry segments you want to follow
+        Pick the groups you want to follow. They shape your digest and the
+        default feed filter.
       </p>
 
-      <div className="space-y-2">
-        {SEGMENTS.map((segment) => (
-          <label
-            key={segment.name}
-            className="flex items-center gap-3 p-2 hover:bg-ast-bg/50 rounded cursor-pointer"
-          >
-            <input
-              type="checkbox"
-              checked={segments.includes(segment.name)}
-              onChange={() => onToggle(segment.name)}
-              disabled={writesDisabled}
-              aria-disabled={writesDisabled}
-              className="w-4 h-4 rounded border-ast-border text-ast-accent focus:ring-ast-accent disabled:opacity-50 disabled:cursor-not-allowed"
-            />
-            <div className="flex-1">
-              <div className="text-sm text-ast-text">{segment.name}</div>
-              <div className="text-xs text-ast-muted">{segment.description}</div>
-            </div>
-          </label>
-        ))}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {SEGMENTS.map((segment) => {
+          const names = examples[segment.id] ?? [];
+          const shown = names.slice(0, EXAMPLE_SHOWN);
+          const more = names.length - shown.length;
+          return (
+            <label
+              key={segment.id}
+              className="flex items-start gap-3 p-3 border border-ast-border rounded-lg hover:bg-ast-bg/50 cursor-pointer"
+            >
+              <input
+                type="checkbox"
+                checked={segments.includes(segment.id)}
+                onChange={() => onToggle(segment.id)}
+                disabled={writesDisabled}
+                aria-disabled={writesDisabled}
+                className="mt-0.5 w-4 h-4 rounded border-ast-border text-ast-accent focus:ring-ast-accent disabled:opacity-50 disabled:cursor-not-allowed"
+              />
+              <div className="flex-1">
+                <div className="text-sm font-medium text-ast-text">
+                  {segment.label}
+                </div>
+                <div className="text-xs text-ast-muted mt-0.5">
+                  {segment.definition}
+                </div>
+                {shown.length > 0 && (
+                  <div className="text-xs text-ast-muted mt-1">
+                    e.g. {shown.join(", ")}
+                    {more > 0 ? ` +${more} more` : ""}
+                  </div>
+                )}
+              </div>
+            </label>
+          );
+        })}
       </div>
 
       {/* Explicit save trigger for segments (issue #112).

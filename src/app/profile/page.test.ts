@@ -236,27 +236,30 @@ describe('Profile interests picker (card t_5ba5480e)', () => {
   })
 })
 
-// Card t_e690b33d: prod renamed entity 'Niantic' to 'Scopely Explore' (parent
-// Scopely, 'Niantic' kept as former_name) and added a new 'Niantic Spatial'
-// entity under Infrastructure / Middleware. The segment-picker descriptions
-// are hard-coded copy and must match the DB.
-describe('Profile segment descriptions — Niantic rename', () => {
-  // E2: the SEGMENTS catalogue moved into the SegmentsCard component.
+// Card t_e690b33d, reworked by R2 (t_76c6bc93): prod renamed entity 'Niantic'
+// to 'Scopely Explore' (parent Scopely, 'Niantic' kept as former_name) and
+// added a new 'Niantic Spatial' under Infrastructure / Middleware. The old
+// profile segment descriptions were hard-coded copy, which is exactly why they
+// drifted. R2 removes the hard-coded rosters: SegmentsCard now derives its
+// "e.g." examples from `entities.segment` at runtime, so a DB-side rename can
+// never leave a stale name in the picker again. These assertions pin that.
+describe('Profile segment examples — DB-derived, no hard-coded roster (card R2)', () => {
   const filePath = path.resolve(
     __dirname,
     '../../components/profile/SegmentsCard.tsx'
   )
   const content = fs.readFileSync(filePath, 'utf-8')
 
-  test('Mobile-First / F2P lists Scopely Explore, not bare Niantic', () => {
-    expect(content).toContain('Scopely Explore')
-    expect(content).not.toMatch(/Scopely,\s*Dream Games,\s*Niantic\b/)
-    // Former standalone 'Niantic' entry in the mobile segment is gone.
-    expect(content).not.toMatch(/Dream Games,\s*Niantic,\s*Voodoo/)
+  test('examples are read from the entities table, mapped by segment', () => {
+    expect(content).toContain('.from("entities")')
+    expect(content).toContain('displayIdForEntitySegment')
   })
 
-  test('Infrastructure / Middleware lists Niantic Spatial', () => {
-    expect(content).toMatch(/ironSource,\s*Twitch,\s*Niantic Spatial/)
+  test('no hard-coded company roster is left to drift from the DB', () => {
+    // The former inline examples are gone.
+    expect(content).not.toContain('Scopely Explore')
+    expect(content).not.toMatch(/Dream Games,\s*Niantic\b/)
+    expect(content).not.toContain('ironSource, Twitch, Niantic Spatial')
   })
 })
 

@@ -21,9 +21,14 @@
  * (77 entity rows across these 8 `entities.segment` values — there is no 9th;
  * the "9 segments" comments in older code are stale).
  *
- * Note: card R2 (segments redesign) extends this module with per-segment
- * `label`/`definition` copy and a `SegmentsCard`. Extend `SEGMENTS` entries —
- * do not create a second constant elsewhere.
+ * Card R2 (segments redesign, issue #33) added the per-segment `label` and
+ * `definition` copy below and the `SegmentsCard` that renders it. The catalogue
+ * stays here as the single source of truth; do not create a second constant
+ * elsewhere. Card R2 also verified the 9-vs-8 question: there is NO missing 9th
+ * segment. `docs/company-list-v1.md` documents 8 segments (its own summary
+ * table totals 77 across 8 rows) while its header — and the seed migration's
+ * header comment, and the old inline `SEGMENTS` copy in the profile page — say
+ * "9". Those "9"s are stale count errors; the list has always been 8.
  */
 
 export interface Segment {
@@ -31,17 +36,70 @@ export interface Segment {
   id: string;
   /** The matching `entities.segment` membership value. */
   entitySegment: string;
+  /**
+   * Profile-facing label. Currently identical to {@link Segment.id} — the
+   * stored string is human-readable, so the card shows it verbatim (Matt's
+   * Dec-10 decision #6: the stored string stays the id, no migration). Kept as
+   * its own field so a future label change can't silently rename the id.
+   */
+  label: string;
+  /** One-line, product-owned definition shown under the label (R2 draft copy). */
+  definition: string;
 }
 
 export const SEGMENTS: readonly Segment[] = [
-  { id: "Platform Holders & Big Tech", entitySegment: "Platform Holders & Big Tech" },
-  { id: "Major Western Publishers", entitySegment: "Major Western Publishers" },
-  { id: "Major Asian Publishers", entitySegment: "Major Asian Publishers" },
-  { id: "Mobile-First / F2P Specialists", entitySegment: "Mobile-First / F2P" },
-  { id: "PC/Console Studios & Indies", entitySegment: "PC/Console Studios & Indies" },
-  { id: "Mid-Market / European Publishers", entitySegment: "Mid-Market / European Publishers" },
-  { id: "Infrastructure / Middleware / Services", entitySegment: "Infrastructure / Middleware" },
-  { id: "Investment / Holding / Corporate", entitySegment: "Investment / Holding" },
+  {
+    id: "Platform Holders & Big Tech",
+    entitySegment: "Platform Holders & Big Tech",
+    label: "Platform Holders & Big Tech",
+    definition:
+      "The console, PC-store and OS owners every game has to ship onto.",
+  },
+  {
+    id: "Major Western Publishers",
+    entitySegment: "Major Western Publishers",
+    label: "Major Western Publishers",
+    definition:
+      "Large public Western publishers with AAA and live-service portfolios.",
+  },
+  {
+    id: "Major Asian Publishers",
+    entitySegment: "Major Asian Publishers",
+    label: "Major Asian Publishers",
+    definition:
+      "The biggest Chinese, Japanese and Korean game companies.",
+  },
+  {
+    id: "Mobile-First / F2P Specialists",
+    entitySegment: "Mobile-First / F2P",
+    label: "Mobile-First / F2P Specialists",
+    definition: "Studios built around free-to-play and mobile-first models.",
+  },
+  {
+    id: "PC/Console Studios & Indies",
+    entitySegment: "PC/Console Studios & Indies",
+    label: "PC/Console Studios & Indies",
+    definition: "Independent and first-party studios making PC and console games.",
+  },
+  {
+    id: "Mid-Market / European Publishers",
+    entitySegment: "Mid-Market / European Publishers",
+    label: "Mid-Market / European Publishers",
+    definition: "Mid-cap and European publishers, studios and service groups.",
+  },
+  {
+    id: "Infrastructure / Middleware / Services",
+    entitySegment: "Infrastructure / Middleware",
+    label: "Infrastructure / Middleware / Services",
+    definition:
+      "Engines, tooling, ad/networking and backend services the industry runs on.",
+  },
+  {
+    id: "Investment / Holding / Corporate",
+    entitySegment: "Investment / Holding",
+    label: "Investment / Holding / Corporate",
+    definition: "Holdings, funds and corporate owners with gaming stakes.",
+  },
 ] as const;
 
 /** stored id → `entities.segment`. */
