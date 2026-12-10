@@ -18,6 +18,8 @@ export type Database = {
           entity_id: string | null
           signal_type: string
           score: number
+          source: string | null
+          segment: string | null
           created_at: string | null
           read_at: string | null
           email_sent_at: string | null
@@ -30,6 +32,8 @@ export type Database = {
           entity_id?: string | null
           signal_type: string
           score: number
+          source?: string | null
+          segment?: string | null
           created_at?: string | null
           read_at?: string | null
           email_sent_at?: string | null
@@ -42,6 +46,8 @@ export type Database = {
           entity_id?: string | null
           signal_type?: string
           score?: number
+          source?: string | null
+          segment?: string | null
           created_at?: string | null
           read_at?: string | null
           email_sent_at?: string | null
