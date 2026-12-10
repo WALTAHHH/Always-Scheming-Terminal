@@ -1,105 +1,184 @@
 "use client";
 
 /**
- * E3 — `NotificationsCard` (spec §7 E3, IA §2 "Notifications").
+ * R3 — `NotificationsCard` (spec §7 R3, §4 "Notification controls").
  *
- * The /profile "Notifications" section: the weekly-digest toggle, the alert
- * threshold slider and the inline save status.
+ * The /profile "Notifications" section:
  *
- * Pure presentational extraction of the markup that used to live inline in
- * `app/profile/page.tsx` — no behaviour change. The digest/min-score state and
- * the PATCH handler stay in the page; this component receives values + callbacks
- * as props.
+ *   - the weekly-digest toggle, and
+ *   - the **relevance level** segmented control (Top signals only 0.90 /
+ *     Balanced 0.75 (default) / Broad 0.50), replacing the raw 0.75 slider
+ *     (P1-2: a model score is not a user-facing control).
+ *
+ * Both controls commit on click and autosave through the shared `useSaveField`
+ * hook (spec §3): each shows its own `Saving…` → `✓ Saved · Undo` →
+ * `Couldn't save — Retry` line next to itself, with a 5 s Undo and rollback to
+ * the last server-confirmed value on failure.
+ *
+ * The card owns no fetch and no state: the page owns the save lifecycle and
+ * passes the two `SaveField`s (from `useSaveField`) plus the P0-1 write gate as
+ * props, exactly like the other extracted cards.
  */
 
 import ProfileCard from "./ProfileCard";
+import SaveStatus from "./SaveStatus";
+import type { SaveField } from "./useSaveField";
+import {
+  NOTIFICATION_LEVELS,
+  notificationLevelForValue,
+  customLevelLabel,
+} from "@/lib/notification-levels";
 
 export interface NotificationsCardProps {
-  /** Whether the weekly email digest is on (`watchlist_email === true`). */
-  digestEnabled: boolean;
-  /** Alert threshold (`watchlist_min_score`, 0–1). */
-  minScore: number;
-  /** Save state of the last notification-prefs commit. */
-  status: "idle" | "saving" | "saved" | "error";
+  /** Weekly-digest save field — value is `watchlist_email`. */
+  digest: SaveField<boolean>;
+  /** Relevance-level save field — value is `watchlist_min_score`. */
+  relevance: SaveField<number>;
   /** P0-1: true while writes are gated off (load failed) — every control is inert. */
   writesDisabled: boolean;
-  /** Fired when the digest checkbox is toggled. */
-  onToggleDigest: () => void;
-  /** Fired with the next threshold value when the slider moves. */
-  onMinScoreChange: (value: number) => void;
+}
+
+interface RelevanceRadioProps {
+  label: string;
+  value: number;
+  helper?: string;
+  checked: boolean;
+  disabled: boolean;
+  onSelect: () => void;
+}
+
+/** One option in the relevance segmented control. */
+function RelevanceRadio({
+  label,
+  value,
+  helper,
+  checked,
+  disabled,
+  onSelect,
+}: RelevanceRadioProps) {
+  return (
+    <label
+      className={`flex items-start gap-3 ${
+        disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"
+      }`}
+    >
+      <input
+        type="radio"
+        name="relevance-level"
+        value={value}
+        checked={checked}
+        onChange={onSelect}
+        disabled={disabled}
+        aria-disabled={disabled}
+        className="mt-1 w-4 h-4 border-ast-border text-ast-accent focus:ring-ast-accent disabled:cursor-not-allowed"
+      />
+      <span>
+        <span className="block text-sm text-ast-text">{label}</span>
+        {helper ? (
+          <span className="block text-xs text-ast-muted">{helper}</span>
+        ) : null}
+      </span>
+    </label>
+  );
 }
 
 export default function NotificationsCard({
-  digestEnabled,
-  minScore,
-  status,
+  digest,
+  relevance,
   writesDisabled,
-  onToggleDigest,
-  onMinScoreChange,
 }: NotificationsCardProps) {
+  // A stored value that is none of the three presets (set before this change)
+  // is surfaced as an extra "Custom" option and never coerced (spec §4a).
+  const customValue =
+    notificationLevelForValue(relevance.value) === null ? relevance.value : null;
+
   return (
     <ProfileCard title="Notifications">
-      <p className="text-sm text-ast-muted mb-4">
-        Weekly email digest of high-importance signals for the companies
-        you follow
-      </p>
-
-      <div className="space-y-5">
-        <label className="flex items-start gap-3 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={digestEnabled}
-            onChange={onToggleDigest}
-            disabled={writesDisabled}
-            aria-disabled={writesDisabled}
-            className="mt-1 w-4 h-4 rounded border-ast-border text-ast-accent focus:ring-ast-accent disabled:opacity-50 disabled:cursor-not-allowed"
-          />
-          <div>
-            <div className="text-sm text-ast-text">
-              Weekly Watchlist Digest
-            </div>
-            <div className="text-xs text-ast-muted">
-              One email a week — the top signals on companies you follow
-            </div>
-          </div>
-        </label>
-
+      <div className="space-y-6">
+        {/* Weekly digest toggle — commit on click, autosave + Undo (§4b). */}
         <div>
-          <label
-            htmlFor="watchlist-min-score"
-            className="block text-sm font-medium text-ast-muted mb-2"
-          >
-            Alert threshold{" "}
-            <span className="text-ast-text">{minScore.toFixed(2)}</span>
+          <label className="flex items-start gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={digest.value}
+              onChange={() => digest.setValue(!digest.value)}
+              disabled={writesDisabled}
+              aria-disabled={writesDisabled}
+              className="mt-1 w-4 h-4 rounded border-ast-border text-ast-accent focus:ring-ast-accent disabled:opacity-50 disabled:cursor-not-allowed"
+            />
+            <div>
+              <div className="text-sm text-ast-text">Email me a weekly digest</div>
+              <div className="text-xs text-ast-muted">
+                One email a week, sent Mondays (UTC) — Sunday afternoon in Pacific
+                time. Covers the last 7 days of alerts for companies you follow,
+                most relevant first.
+              </div>
+            </div>
           </label>
-          <input
-            id="watchlist-min-score"
-            type="range"
-            min={0}
-            max={1}
-            step={0.05}
-            value={minScore}
-            onChange={(e) => onMinScoreChange(Number(e.target.value))}
-            disabled={writesDisabled}
-            aria-disabled={writesDisabled}
-            className="w-full accent-ast-accent disabled:opacity-50 disabled:cursor-not-allowed"
-          />
-          <p className="text-xs text-ast-muted mt-2">
-            Only signals scoring {minScore.toFixed(2)} or higher are sent.
-            Default 0.75.
-          </p>
+          <div className="mt-2 pl-7">
+            <SaveStatus
+              status={digest.status}
+              dirty={digest.dirty}
+              canUndo={digest.canUndo}
+              canRetry={digest.canRetry}
+              faded={digest.faded}
+              onUndo={digest.undo}
+              onRetry={digest.retry}
+              disabled={writesDisabled}
+            />
+          </div>
         </div>
 
-        {status === "saved" && (
-          <span className="text-sm text-ast-accent" role="status">
-            ✓ Saved
-          </span>
-        )}
-        {status === "error" && (
-          <span className="text-sm text-red-400" role="alert">
-            Failed to save — try again
-          </span>
-        )}
+        {/* Relevance level — segmented control, commit on click (§4a). */}
+        <fieldset
+          disabled={writesDisabled}
+          aria-disabled={writesDisabled}
+          className="border-0 p-0 m-0"
+        >
+          <legend className="block text-sm font-medium text-ast-muted mb-1">
+            Relevance
+          </legend>
+          <p className="text-xs text-ast-muted mb-3">
+            Choose how selective your alerts are. Applies to in-app alerts and the
+            weekly digest.
+          </p>
+
+          <div className="space-y-2">
+            {NOTIFICATION_LEVELS.map((level) => (
+              <RelevanceRadio
+                key={level.id}
+                label={level.label}
+                value={level.value}
+                helper={level.helper}
+                checked={relevance.value === level.value}
+                disabled={writesDisabled}
+                onSelect={() => relevance.setValue(level.value)}
+              />
+            ))}
+            {customValue !== null && (
+              <RelevanceRadio
+                label={customLevelLabel(customValue)}
+                value={customValue}
+                checked
+                disabled={writesDisabled}
+                onSelect={() => relevance.setValue(customValue)}
+              />
+            )}
+          </div>
+
+          <div className="mt-2">
+            <SaveStatus
+              status={relevance.status}
+              dirty={relevance.dirty}
+              canUndo={relevance.canUndo}
+              canRetry={relevance.canRetry}
+              faded={relevance.faded}
+              onUndo={relevance.undo}
+              onRetry={relevance.retry}
+              disabled={writesDisabled}
+            />
+          </div>
+        </fieldset>
       </div>
     </ProfileCard>
   );
