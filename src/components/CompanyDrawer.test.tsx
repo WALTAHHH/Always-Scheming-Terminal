@@ -158,3 +158,51 @@ describe("CompanyDrawer deep link (?company=)", () => {
     expect(source).toContain("if (name) setSelectedCompany(name)");
   });
 });
+
+describe("CompanyDrawer private-entity handling (AST t_64cba19d — EA went private)", () => {
+  // A private company (delisted / taken private) keeps its row but must never
+  // show a ticker header or fire a Yahoo quote fetch — even if a stale
+  // historical ticker is still present on the row.
+  const privateWithStaleTicker: EntityData = {
+    ...entity,
+    canonical_name: "Electronic Arts",
+    ticker: "EA",
+    exchange: "NASDAQ",
+    is_public: false,
+  };
+  const publicEntity: EntityData = {
+    ...entity,
+    canonical_name: "Acme Public Co",
+    ticker: "ACME",
+    exchange: "NASDAQ",
+    is_public: true,
+  };
+
+  it("skips the stock fetch for a private entity even when a ticker is present", () => {
+    // The guard must short-circuit on is_public === false, not just a missing ticker.
+    expect(source).toContain("!companyData || !companyData.ticker || companyData.is_public === false) return;");
+  });
+
+  it("hides the ticker header for a private entity", () => {
+    expect(source).toContain(
+      "{companyData?.ticker && !companyData?.parent_id && companyData.is_public && ("
+    );
+    const html = render(privateWithStaleTicker);
+    expect(html).not.toContain("EA · NASDAQ");
+    expect(html).not.toContain("NASDAQ");
+  });
+
+  it("renders the private annotation instead of the price view for a private entity", () => {
+    expect(source).toContain("!companyData.ticker || companyData.is_public === false ? (");
+    const html = render(privateWithStaleTicker);
+    expect(html).toContain("Private company — no public market data");
+  });
+
+  it("still shows the ticker header for a public entity", () => {
+    const html = render(publicEntity);
+    // React inserts `<!-- -->` between adjacent text nodes, so assert on the parts.
+    expect(html).toContain("ACME");
+    expect(html).toContain("NASDAQ");
+    expect(html).not.toContain("Private company — no public market data");
+  });
+});
