@@ -189,6 +189,78 @@ describe('Following list rendering (AST t_9e83034c)', () => {
   })
 })
 
+describe('R4 — "Companies you follow" card polish', () => {
+  // R4 (spec §7, §6c, §8): title, digest-dependency hint, unfollow retry.
+  // The pinned empty copy must survive verbatim.
+  const cardDir = path.resolve(__dirname, '../../components/profile')
+  const pageSrc = fs.readFileSync(path.resolve(__dirname, 'page.tsx'), 'utf-8')
+  const followingSrc = fs.readFileSync(
+    path.join(cardDir, 'FollowingCard.tsx'),
+    'utf-8'
+  )
+  const notificationsSrc = fs.readFileSync(
+    path.join(cardDir, 'NotificationsCard.tsx'),
+    'utf-8'
+  )
+
+  test('the card title reads "Companies you follow", not "Following"', () => {
+    expect(followingSrc).toContain('Companies you follow')
+    expect(followingSrc).not.toContain('title="Following"')
+  })
+
+  test('shows the followed-company count in the title when non-empty', () => {
+    expect(followingSrc).toContain('({watchlist.length})')
+  })
+
+  test('keeps the pinned empty-state copy verbatim (§8)', () => {
+    expect(followingSrc).toContain(
+      '"You\'re not watching any companies yet. Open any company from the feed and tap ★ Watch."'
+    )
+  })
+
+  test('the digest card hints that alerts depend on following a company', () => {
+    expect(notificationsSrc).toContain(
+      'Hint: Follow at least one company to receive alerts.'
+    )
+    // Only shown while the list is empty, and it links up to the card.
+    expect(notificationsSrc).toContain('{!hasFollowing && (')
+    expect(notificationsSrc).toContain('href="#following"')
+    // The Companies card owns the anchor the hint targets.
+    expect(followingSrc).toContain('id="following"')
+    // The page derives the flag from the loaded watchlist.
+    expect(pageSrc).toContain('hasFollowing={watchlist.length > 0}')
+  })
+
+  test('the digest toggle stays usable with nothing followed', () => {
+    // Spec §6c: hint row only; the toggle is not disabled by hasFollowing.
+    expect(notificationsSrc).not.toMatch(/hasFollowing[^\n]*disabled/)
+  })
+
+  test('a failed unfollow offers a Retry that re-fires that row\'s DELETE', () => {
+    // The page keeps the failing row's id alongside the message…
+    expect(pageSrc).toContain('const [unwatchError, setUnwatchError] = useState<UnwatchFailure | null>(null)')
+    expect(pageSrc).toMatch(/setUnwatchError\(\{[\s\S]{0,120}entityId,/)
+    // …so the card's Retry can call the handler with that exact entity.
+    expect(followingSrc).toContain('onClick={() => onUnwatch(unwatchError.entityId)}')
+    expect(followingSrc).toContain('Retry')
+    // Retry is inert while another DELETE is in flight or writes are gated.
+    expect(followingSrc).toContain('disabled={writesDisabled || unwatching !== null}')
+  })
+
+  test('renders the renamed card, the hint and the anchor in the error state', () => {
+    const html = renderToString(React.createElement(ProfilePage))
+
+    expect(html).toContain('Companies you follow')
+    expect(html).toContain('data-testid="digest-following-hint"')
+    expect(html).toContain('Follow at least one company to receive alerts.')
+    expect(html).toContain('id="following"')
+    // Empty watchlist on a failed load ⇒ the pinned copy, no retry row.
+    // (React escapes the apostrophe, so match the escaped-safe middle.)
+    expect(html).toContain('not watching any companies yet. Open any company from the feed and tap ★ Watch.')
+    expect(html).not.toContain('data-testid="following-error"')
+  })
+})
+
 describe('Profile interests picker (card t_5ba5480e)', () => {
   // E2: the interests markup moved to InterestsCard; the handler and the load
   // effect stay in page.tsx. Read both sources.

@@ -19,6 +19,12 @@ export interface NotificationsCardProps {
   digestEnabled: boolean;
   /** Alert threshold (`watchlist_min_score`, 0–1). */
   minScore: number;
+  /**
+   * R4: whether the user follows at least one company. The digest only sends
+   * for companies you follow, so with none the card shows the dependency hint
+   * (§6c "Notifications, Following empty"). The toggle stays usable.
+   */
+  hasFollowing: boolean;
   /** Save state of the last notification-prefs commit. */
   status: "idle" | "saving" | "saved" | "error";
   /** P0-1: true while writes are gated off (load failed) — every control is inert. */
@@ -32,6 +38,7 @@ export interface NotificationsCardProps {
 export default function NotificationsCard({
   digestEnabled,
   minScore,
+  hasFollowing,
   status,
   writesDisabled,
   onToggleDigest,
@@ -63,6 +70,22 @@ export default function NotificationsCard({
             </div>
           </div>
         </label>
+
+        {/* R4 digest-dependency hint (§6c, §6 wireframe): the weekly digest
+            only sends signals for companies you follow, so point a first-time
+            user at the Companies card. Deliberately does not disable the
+            toggle — the preference is still savable before following anyone. */}
+        {!hasFollowing && (
+          <p
+            className="text-xs text-ast-muted"
+            data-testid="digest-following-hint"
+          >
+            Hint: Follow at least one company to receive alerts.{" "}
+            <a href="#following" className="text-ast-accent hover:underline">
+              Companies you follow
+            </a>
+          </p>
+        )}
 
         <div>
           <label
