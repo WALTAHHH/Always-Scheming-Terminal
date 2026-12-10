@@ -3,6 +3,8 @@ import fs from "fs";
 import path from "path";
 import {
   SEGMENTS,
+  SEGMENT_IDS,
+  isKnownSegmentId,
   entitySegmentForId,
   displayIdForEntitySegment,
   entitySegmentsForUser,
@@ -121,6 +123,25 @@ describe("segment ids exist as distinct entities.segment values (card R2 DB guar
   it("seeds at least one entity for every constant id", () => {
     for (const s of SEGMENTS) {
       expect(segmentValues.filter((v) => v === s.entitySegment).length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("SEGMENT_IDS + isKnownSegmentId (R7 validator)", () => {
+  it("SEGMENT_IDS mirrors the 8 catalogue ids exactly", () => {
+    expect([...SEGMENT_IDS].sort()).toEqual(SEGMENTS.map((s) => s.id).sort());
+  });
+
+  it("recognises each canonical id and nothing else", () => {
+    for (const s of SEGMENTS) expect(isKnownSegmentId(s.id)).toBe(true);
+    // entity-segment strings are NOT stored ids, so they must not validate.
+    expect(isKnownSegmentId("Mobile-First / F2P")).toBe(false);
+    expect(isKnownSegmentId("Infrastructure / Middleware")).toBe(false);
+  });
+
+  it("rejects non-string / empty / unknown inputs", () => {
+    for (const bad of [null, undefined, 42, {}, [], "", "Not A Segment"]) {
+      expect(isKnownSegmentId(bad)).toBe(false);
     }
   });
 });
