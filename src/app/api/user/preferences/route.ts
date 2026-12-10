@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAuthServerClient } from "@/lib/supabase-server";
 import { createServerClient } from "@/lib/supabase";
+import { validateDisplayName } from "@/lib/display-name";
 
 const PAGE_SIZE = 1000;
 
@@ -184,11 +185,25 @@ export async function PATCH(req: NextRequest) {
     }
   }
 
-  // Update profile if display_name is provided
+  // Update profile if display_name is provided.
+  //
+  // F4 / issue #34: the display name is validated here too, using the same
+  // rules the client applies (`lib/display-name.ts`). The client gates its Save
+  // button, but the server is the authority — a value sent by a stale tab or a
+  // direct request must not reach the DB unvalidated. The trimmed value is what
+  // gets stored, so "Tester" and "Tester " are the same name.
   if (display_name !== undefined) {
+    const name = validateDisplayName(display_name);
+    if (!name.ok) {
+      return NextResponse.json(
+        { error: name.error, field: "display_name" },
+        { status: 400 }
+      );
+    }
+
     const { error: profileError } = await (supabase as any)
       .from("profiles")
-      .update({ display_name, updated_at: new Date().toISOString() })
+      .update({ display_name: name.value, updated_at: new Date().toISOString() })
       .eq("id", session.user.id);
 
     if (profileError) {
