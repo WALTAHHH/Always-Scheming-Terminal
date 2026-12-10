@@ -13,6 +13,7 @@ import { CompanyDrawerPortal, setGlobalItems } from "./CompanyDrawer";
 import { CompanyTrayBoundary } from "./ErrorBoundary";
 import { clusterItems } from "@/lib/cluster";
 import { MobileSwipeView } from "./MobileSwipeView";
+import { resolveDefaultSegments, SEGMENTS_DEFAULT_DISMISSED_KEY } from "@/lib/segment-filter";
 
 interface LiveFeedProps {
   initialItems: FeedItem[];
@@ -123,6 +124,10 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
   const [loadMoreError, setLoadMoreError] = useState(false);
   const [newCount, setNewCount] = useState(0);
   const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
+  // True only while the first-load "your segments" default filter is active —
+  // drives the "Filtered to your segments · Clear" chip. Any manual filter
+  // change (or Clear) turns it off.
+  const [segmentsDefaultApplied, setSegmentsDefaultApplied] = useState(false);
   // Set when /api/feed answers 401 (session expired/absent). The endpoint is
   // session-gated now, so once we're unauthorized polling would just spam
   // failing requests — we stop quietly and keep showing the server-rendered
@@ -290,16 +295,78 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
     setGlobalItems(items);
   }, [items]);
 
-  // Seed interests filter from user preferences on mount
+  // Seed filters from user preferences on mount.
+  //   - interests → theme filter (existing behaviour, unchanged).
+  //   - segments  → the default "your segments" filter, applied only when the
+  //     user is signed in, has ≥1 segment that maps to a real entities.segment
+  //     value, arrived with no explicit filter URL param, and has not cleared
+  //     the default earlier this session.
   useEffect(() => {
-    fetch('/api/user/preferences')
-      .then(r => r.ok ? r.json() : null)
-      .then(data => {
-        if (data?.preferences?.interests?.length) {
-          setFilters(prev => ({ ...prev, themes: data.preferences.interests }));
+    // "Explicit filter state" = the user navigated in with any filter param.
+    // The `seg` param is excluded: it is written by our own default, not by a
+    // deliberate filter link, so it must not suppress the default on reload.
+    const hasExplicitFilter = [
+      "source",
+      "category",
+      "platform",
+      "theme",
+      "company",
+      "q",
+      "mode",
+    ].some((key) => searchParams.has(key));
+
+    fetch("/api/user/preferences")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        const prefs = data?.preferences;
+        if (!prefs) return;
+
+        if (prefs.interests?.length) {
+          setFilters((prev) => ({ ...prev, themes: prefs.interests }));
         }
+
+        // Signed-out / no prefs → nothing to seed. Explicit filters win.
+        if (hasExplicitFilter) return;
+
+        let dismissed = false;
+        try {
+          dismissed = sessionStorage.getItem(SEGMENTS_DEFAULT_DISMISSED_KEY) === "1";
+        } catch {
+          // sessionStorage unavailable (private mode) — treat as not dismissed.
+        }
+
+        const mapped = resolveDefaultSegments({
+          storedSegments: prefs.segments,
+          hasExplicitFilter,
+          dismissed,
+        });
+        if (mapped.length === 0) return; // empty / all-unknown → no filter, no chip
+
+        setFilters((prev) => ({ ...prev, segments: mapped }));
+        setSegmentsDefaultApplied(true);
       })
       .catch(() => {}); // silent fail — unauthenticated users, network errors
+    // Read once on mount; `searchParams` is used only for the explicit-filter guard.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Clear the default segment filter and remember the choice for the session so
+  // it does not reapply on re-render or navigation within the session.
+  const dismissSegmentsDefault = useCallback(() => {
+    try {
+      sessionStorage.setItem(SEGMENTS_DEFAULT_DISMISSED_KEY, "1");
+    } catch {
+      // ignore — sessionStorage may be unavailable
+    }
+    setSegmentsDefaultApplied(false);
+    setFilters((prev) => ({ ...prev, segments: [] }));
+  }, []);
+
+  // Any manual filter change (drawer toggle / Clear All) ends the "applied by
+  // default" state so the chip stops claiming ownership.
+  const handleFiltersChange = useCallback((f: FilterState) => {
+    setFilters(f);
+    setSegmentsDefaultApplied(false);
   }, []);
 
   const checkForNew = useCallback(async () => {
@@ -448,7 +515,9 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
           onLoadMore={loadMore}
           onRetry={retryLoad}
           filters={filters}
-          onFiltersChange={setFilters}
+          onFiltersChange={handleFiltersChange}
+          segmentsDefaultApplied={segmentsDefaultApplied}
+          onClearSegmentsDefault={dismissSegmentsDefault}
         />
       ),
     },
@@ -468,7 +537,7 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
         />
       ),
     },
-  ], [items, sources, hasMore, loadingMore, loadMore, requestedFilter]);
+  ], [items, sources, hasMore, loadingMore, loadMore, requestedFilter, filters, segmentsDefaultApplied, handleFiltersChange, dismissSegmentsDefault]);
 
   // Active tab for the tab bar — always reflects the true layout, never a
   // fallback guess (the old code highlighted 'feed' whenever both panes showed).
@@ -537,7 +606,9 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
                 onLoadMore={loadMore}
                 onRetry={retryLoad}
                 filters={filters}
-                onFiltersChange={setFilters}
+                onFiltersChange={handleFiltersChange}
+                segmentsDefaultApplied={segmentsDefaultApplied}
+                onClearSegmentsDefault={dismissSegmentsDefault}
               />
             </div>
             

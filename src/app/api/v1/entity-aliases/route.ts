@@ -6,8 +6,10 @@ export const runtime = "nodejs";
 
 /**
  * Public endpoint — returns all alias→canonical_name mappings for client-side
- * company tag normalization. No auth required (data is non-sensitive).
- * Used by Feed.tsx to deduplicate company tag variants in the filter dropdown.
+ * company tag normalization, plus a canonical_name→segment map. No auth
+ * required (data is non-sensitive).
+ * Used by Feed.tsx to deduplicate company tag variants in the filter dropdown
+ * (`aliases`) and to filter the feed by entities.segment (`segments`).
  *
  * Optional: ?search=<query> — returns matching entity canonical_names for
  * autocomplete (used by the pipeline dashboard "add alias" inline form).
@@ -35,25 +37,35 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ results: (data ?? []).map((e) => e.canonical_name) });
   }
 
-  // Default mode — full alias map
+  // Default mode — full alias map + canonical_name→segment map
 
-  const { data, error } = await supabase
-    .from("entity_aliases")
-    .select("alias, entities!inner(canonical_name)");
+  const [aliasResult, entityResult] = await Promise.all([
+    supabase.from("entity_aliases").select("alias, entities!inner(canonical_name)"),
+    supabase.from("entities").select("canonical_name, segment"),
+  ]);
 
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  if (aliasResult.error) {
+    return NextResponse.json({ error: aliasResult.error.message }, { status: 500 });
+  }
+  if (entityResult.error) {
+    return NextResponse.json({ error: entityResult.error.message }, { status: 500 });
   }
 
   // Build flat alias → canonical_name map
   const map: Record<string, string> = {};
-  for (const row of data ?? []) {
+  for (const row of aliasResult.data ?? []) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const canonical = (row as any).entities?.canonical_name;
     if (canonical) map[row.alias.toLowerCase()] = canonical;
   }
 
-  return NextResponse.json({ aliases: map });
+  // canonical_name → entities.segment (only rows that actually have a segment)
+  const segments: Record<string, string> = {};
+  for (const row of entityResult.data ?? []) {
+    if (row.canonical_name && row.segment) segments[row.canonical_name] = row.segment;
+  }
+
+  return NextResponse.json({ aliases: map, segments });
 }
 
 /**

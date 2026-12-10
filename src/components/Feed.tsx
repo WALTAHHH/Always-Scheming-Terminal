@@ -18,6 +18,7 @@ function parseFiltersFromParams(params: URLSearchParams): FilterState {
     platforms: params.getAll("platform"),
     themes: params.getAll("theme"),
     companies: params.getAll("company"),
+    segments: params.getAll("seg"),
     search: params.get("q") || "",
     mode: (params.get("mode") as "and" | "or") || "or",
   };
@@ -31,6 +32,7 @@ function filtersToParams(filters: FilterState): URLSearchParams {
   filters.platforms.forEach(p => params.append("platform", p));
   filters.themes.forEach(t => params.append("theme", t));
   filters.companies.forEach(c => params.append("company", c));
+  filters.segments.forEach(s => params.append("seg", s));
   if (filters.search) params.set("q", filters.search);
   if (filters.mode !== "or") params.set("mode", filters.mode);
   return params;
@@ -48,13 +50,23 @@ interface FeedProps {
   onRetry?: () => void;
   filters?: FilterState;
   onFiltersChange?: (f: FilterState) => void;
+  /** True while the first-load "your segments" default filter is in effect. */
+  segmentsDefaultApplied?: boolean;
+  /** Clears that default filter and remembers the choice for the session. */
+  onClearSegmentsDefault?: () => void;
 }
 
 /**
  * Compute tag counts from the actual loaded items.
  * aliasMap: alias (lowercase) → canonical_name — normalizes company tag variants
+ * companySegmentMap: alias/canonical (lowercase) → entities.segment — feeds the
+ *   Segment dimension's option counts without a separate round-trip.
  */
-function computeTagCounts(items: FeedItem[], aliasMap?: Map<string, string>): Record<string, Record<string, number>> {
+function computeTagCounts(
+  items: FeedItem[],
+  aliasMap?: Map<string, string>,
+  companySegmentMap?: Map<string, string>
+): Record<string, Record<string, number>> {
   const counts: Record<string, Record<string, number>> = {
     _sources: {},
   };
@@ -75,6 +87,15 @@ function computeTagCounts(items: FeedItem[], aliasMap?: Map<string, string>): Re
           ? (aliasMap.get(v.toLowerCase()) ?? v)
           : v;
         counts[dim][normalized] = (counts[dim][normalized] || 0) + 1;
+
+        // Roll company tags up to their segment for the Segment filter counts.
+        if (dim === "company" && companySegmentMap) {
+          const segment = companySegmentMap.get(v.toLowerCase());
+          if (segment) {
+            if (!counts._segments) counts._segments = {};
+            counts._segments[segment] = (counts._segments[segment] || 0) + 1;
+          }
+        }
       }
     }
   }
@@ -82,7 +103,11 @@ function computeTagCounts(items: FeedItem[], aliasMap?: Map<string, string>): Re
   return counts;
 }
 
-export function matchesFilter(item: FeedItem, filters: FilterState): boolean {
+export function matchesFilter(
+  item: FeedItem,
+  filters: FilterState,
+  companySegments?: Map<string, string>
+): boolean {
   const tags = (item.tags as Record<string, string[]>) || {};
   const sourceName = item.sources?.name || "";
 
@@ -110,6 +135,20 @@ export function matchesFilter(item: FeedItem, filters: FilterState): boolean {
   const itemCompanies = tags.company || [];
   for (const c of filters.companies) {
     checks.push(itemCompanies.includes(c));
+  }
+
+  // Segment filter: an item matches a segment when any of its company tags
+  // resolves (via the company→segment map) to that segment. Skipped entirely
+  // when the map isn't loaded yet, so no constraint is applied until it is.
+  if (filters.segments.length > 0 && companySegments && companySegments.size > 0) {
+    const itemSegments = new Set<string>();
+    for (const company of itemCompanies) {
+      const segment = companySegments.get(company.toLowerCase());
+      if (segment) itemSegments.add(segment);
+    }
+    for (const segment of filters.segments) {
+      checks.push(itemSegments.has(segment));
+    }
   }
 
   if (filters.search) {
@@ -163,7 +202,7 @@ function DateGroupHeader({
   );
 }
 
-export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLoadMore, onRetry, filters: externalFilters, onFiltersChange }: FeedProps) {
+export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLoadMore, onRetry, filters: externalFilters, onFiltersChange, segmentsDefaultApplied, onClearSegmentsDefault }: FeedProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -185,15 +224,35 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
 
   // Entity alias map for company tag normalization (alias lowercase → canonical_name)
   const [entityAliasMap, setEntityAliasMap] = useState<Map<string, string>>(new Map());
+  // Lowercased alias / canonical_name → entities.segment, for the Segment filter.
+  const [companySegmentMap, setCompanySegmentMap] = useState<Map<string, string>>(new Map());
   useEffect(() => {
     fetch("/api/v1/entity-aliases")
       .then((r) => r.ok ? r.json() : null)
       .then((json) => {
-        if (!json?.aliases) return;
-        const map = new Map<string, string>(
-          Object.entries(json.aliases as Record<string, string>)
-        );
-        setEntityAliasMap(map);
+        if (!json) return;
+        const aliases = json.aliases as Record<string, string> | undefined;
+        const segments = json.segments as Record<string, string> | undefined;
+        if (aliases) {
+          setEntityAliasMap(new Map(Object.entries(aliases)));
+        }
+        if (aliases || segments) {
+          // Resolve both alias→segment (via canonical) and canonical→segment so
+          // a company tag matches whichever form the tagger stored.
+          const map = new Map<string, string>();
+          if (aliases) {
+            for (const [aliasLower, canonical] of Object.entries(aliases)) {
+              const segment = segments?.[canonical];
+              if (segment) map.set(aliasLower, segment);
+            }
+          }
+          if (segments) {
+            for (const [canonical, segment] of Object.entries(segments)) {
+              map.set(canonical.toLowerCase(), segment);
+            }
+          }
+          setCompanySegmentMap(map);
+        }
       })
       .catch(() => {});
   }, []);
@@ -248,11 +307,14 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
     return () => observer.disconnect();
   }, [onLoadMore, hasMore, loadingMore, loadMoreError]);
 
-  const tagCounts = useMemo(() => computeTagCounts(items, entityAliasMap), [items, entityAliasMap]);
+  const tagCounts = useMemo(
+    () => computeTagCounts(items, entityAliasMap, companySegmentMap),
+    [items, entityAliasMap, companySegmentMap]
+  );
 
   const filtered = useMemo(
-    () => items.filter((item) => matchesFilter(item, filters)),
-    [items, filters]
+    () => items.filter((item) => matchesFilter(item, filters, companySegmentMap)),
+    [items, filters, companySegmentMap]
   );
 
   // Cluster filtered items and compute importance scores
@@ -302,6 +364,7 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
     filters.platforms.length > 0 ||
     filters.themes.length > 0 ||
     filters.companies.length > 0 ||
+    filters.segments.length > 0 ||
     filters.search.length > 0;
 
   const totalArticles = filtered.length;
@@ -323,6 +386,17 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
             </span>
           )}
           <div className="flex-1" />
+          {/* Default segment filter chip — visible only while the first-load
+              default is applied by us, not when the user picked it manually. */}
+          {segmentsDefaultApplied && onClearSegmentsDefault && (
+            <button
+              onClick={onClearSegmentsDefault}
+              data-testid="segments-default-chip"
+              className="flex items-center gap-1 rounded-full border border-ast-accent/40 bg-ast-accent/10 px-2 py-0.5 text-[10px] text-ast-accent hover:bg-ast-accent/20 transition-colors flex-shrink-0"
+            >
+              Filtered to your segments · Clear
+            </button>
+          )}
           {/* Sort toggle */}
           <div className="flex items-center border border-ast-border rounded overflow-hidden flex-shrink-0">
             <button
