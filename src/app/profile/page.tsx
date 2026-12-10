@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { createAuthBrowserClient } from "@/lib/supabase";
 import { Profile, UserPreferences } from "@/lib/database.types";
 import {
@@ -15,6 +14,8 @@ import InterestsCard from "@/components/profile/InterestsCard";
 import SegmentsCard from "@/components/profile/SegmentsCard";
 import FollowingCard from "@/components/profile/FollowingCard";
 import NotificationsCard from "@/components/profile/NotificationsCard";
+import SubscriptionCard from "@/components/profile/SubscriptionCard";
+import AccountCard from "@/components/profile/AccountCard";
 import {
   getInitialLoadState,
   isLoadablePreferencesPayload,
@@ -416,49 +417,11 @@ export default function ProfilePage() {
             onMinScoreChange={handleMinScoreChange}
           />
 
-          {/* 5. Subscription (stub) */}
-          <section className="bg-ast-surface border border-ast-border rounded-lg p-6 opacity-60">
-            <h2 className="text-lg font-semibold text-ast-text mb-4">
-              Subscription <span className="text-xs text-ast-pink ml-2">Coming soon</span>
-            </h2>
+          {/* 6. Subscription (stub) */}
+          <SubscriptionCard tier={profile?.subscription_tier} />
 
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <div className="text-sm text-ast-text font-medium">Current Plan</div>
-                <div className="text-xs text-ast-muted">{profile?.subscription_tier || "free"}</div>
-              </div>
-              <button
-                disabled
-                className="px-4 py-2 bg-ast-border text-ast-muted rounded font-medium cursor-not-allowed"
-              >
-                Upgrade to Pro
-              </button>
-            </div>
-
-            <div className="text-xs text-ast-muted">
-              Pro features: API access, priority support, custom feeds
-            </div>
-            <div className="mt-3">
-              <Link
-                href="/api-explorer"
-                className="text-ast-accent hover:text-ast-accent/80 text-sm underline"
-              >
-                Open API Explorer →
-              </Link>
-            </div>
-          </section>
-
-          {/* 6. Account */}
-          <section className="bg-ast-surface border border-ast-border rounded-lg p-6">
-            <h2 className="text-lg font-semibold text-ast-text mb-4">Account</h2>
-
-            <button
-              onClick={handleSignOut}
-              className="px-4 py-2 bg-red-600 text-white rounded font-medium hover:bg-red-700"
-            >
-              Sign Out
-            </button>
-          </section>
+          {/* 7. Account */}
+          <AccountCard onSignOut={handleSignOut} />
         </div>
       </div>
     </div>
