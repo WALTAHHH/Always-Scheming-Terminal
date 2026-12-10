@@ -506,12 +506,19 @@ export function renderDigestText(input: DigestRenderInput): string {
 // relevance-ranked list) above it. Both share the header, hero, single top CTA
 // and footer. All colours are precomputed hex (dark inline default) with
 // `prefers-color-scheme: light` overrides in the <style> block; the chip palette
-// comes from `email-chip-map.ts` (card 1). No JS, remote images, web fonts or
-// external CSS.
+// comes from `email-chip-map.ts` (card 1). No JS or remote images; the only
+// external asset is the JetBrains Mono stylesheet the Terminal itself loads
+// (see layout.tsx), and clients that strip it (Gmail) fall back to the system
+// monospace stack below.
 
-/** Email-safe font stacks — no web fonts. */
-const SANS_STACK =
-  "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+/**
+ * The Terminal's typography, used for the whole digest. JetBrains Mono is the
+ * UI face everywhere in the app (`font-mono` on <body>, tailwind
+ * `fontFamily.mono`) and is loaded from Google Fonts exactly as layout.tsx
+ * does. Web fonts are unreliable in Gmail and Apple Mail, so the family is
+ * followed by close system monospace fallbacks (ui-monospace, SFMono-Regular,
+ * Menlo, Consolas) that render nearly identically when the download is blocked.
+ */
 const MONO_STACK =
   "'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace";
 
@@ -1046,12 +1053,12 @@ export function renderDigestHtml(input: DigestRenderInput): string {
 
   return `<!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light"><meta name="supported-color-schemes" content="dark light"><meta name="x-apple-disable-message-reformatting"><title>Your weekly watchlist digest</title>${DIGEST_STYLE}</head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light"><meta name="supported-color-schemes" content="dark light"><meta name="x-apple-disable-message-reformatting"><title>Your weekly watchlist digest</title><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">${DIGEST_STYLE}</head>
 <body class="c-page" bgcolor="#0a0a0f" style="margin:0;padding:0;background:#0a0a0f;">
 <div style="display:none;max-height:0;max-width:0;opacity:0;overflow:hidden;font-size:1px;line-height:1px;color:#0a0a0f;mso-hide:all;">${escapeHtml(preheader)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#0a0a0f" class="c-page" style="background:#0a0a0f;">
 <tr><td align="center" style="padding:20px 12px;">
-<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" class="c-txt" style="width:100%;max-width:600px;font-family:${SANS_STACK};font-size:15px;line-height:1.5;color:#d4d4d4;">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" class="c-txt" style="width:100%;max-width:600px;font-family:${MONO_STACK};font-size:15px;line-height:1.5;color:#d4d4d4;">
 ${header}
 ${hero}
 ${cta}
