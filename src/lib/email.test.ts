@@ -857,6 +857,28 @@ describe('digest redesign v2 — layout, truncation, escaping', () => {
     );
   });
 
+  it("uses the Terminal's mono typography and drops the AI-looking sans default", () => {
+    const html = renderDigestHtml(inputOf(buildSampleDigestAlerts('https://example.com')));
+    // The whole digest inherits JetBrains Mono (the app's UI face) with system
+    // monospace fallbacks — the same stack the Terminal renders in.
+    expect(html).toContain(
+      "font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace",
+    );
+    // The outer wrapper table carries the family so every row inherits it.
+    expect(html).toMatch(
+      /class="c-txt" style="width:100%;max-width:600px;font-family:'JetBrains Mono'/,
+    );
+    // No system-ui / Segoe / Inter-style default remains anywhere.
+    expect(html).not.toContain('sans-serif');
+    expect(html).not.toContain('Segoe UI');
+    expect(html).not.toContain('system-ui');
+    // The web font loads from Google Fonts exactly as layout.tsx does; clients
+    // that strip it (Gmail) fall back to the system monospace stack above.
+    expect(html).toContain(
+      '<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">',
+    );
+  });
+
   it('moves the signal chip to the bottom-right of each story row (Variant A)', () => {
     const html = renderDigestHtml(inputOf(buildSampleDigestAlerts('https://example.com')));
     // Chip is no longer inline before the headline.
