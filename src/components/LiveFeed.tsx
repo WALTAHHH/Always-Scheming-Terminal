@@ -302,15 +302,18 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
   //     value, arrived with no explicit filter URL param, and has not cleared
   //     the default earlier this session.
   useEffect(() => {
-    // "Explicit filter state" = the user navigated in with any filter param.
-    // The `seg` param is excluded: it is written by our own default, not by a
-    // deliberate filter link, so it must not suppress the default on reload.
+    // "Explicit filter state" = the user navigated in with any filter param,
+    // including `seg` (a segment filter the user picked in the drawer). Once
+    // the default itself has been applied it also writes `seg` to the URL, so
+    // on reload this guard sees it as explicit and skips re-seeding — the
+    // applied filter (and its URL param) persists without the chip reappearing.
     const hasExplicitFilter = [
       "source",
       "category",
       "platform",
       "theme",
       "company",
+      "seg",
       "q",
       "mode",
     ].some((key) => searchParams.has(key));
