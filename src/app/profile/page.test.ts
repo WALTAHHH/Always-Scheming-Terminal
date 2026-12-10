@@ -31,7 +31,10 @@ import ProfilePage from './page'
 import { isLoadablePreferencesPayload, LoadErrorBanner } from './load-state'
 
 describe('Profile page UX fixes', () => {
-  const filePath = path.resolve(__dirname, 'page.tsx')
+  const filePath = path.resolve(
+    __dirname,
+    '../../components/profile/IdentityCard.tsx'
+  )
   const content = fs.readFileSync(filePath, 'utf-8')
 
   test('email field is visually read-only', () => {
