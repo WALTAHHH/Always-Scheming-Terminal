@@ -21,6 +21,7 @@ import {
   migrateLegacyLayout,
   parseViewParam,
   parseFilterParam,
+  resolveInitialLayout,
   LAYOUT_STORAGE_KEY,
   DEFAULT_LAYOUT,
 } from './LiveFeed';
@@ -113,6 +114,66 @@ describe('LiveFeed layout state model', () => {
     expect(parseFilterParam('all')).toBe('all');
     expect(parseFilterParam('javascript:alert(1)')).toBeNull();
     expect(parseFilterParam(null)).toBeNull();
+  });
+});
+
+describe('LiveFeed default layout', () => {
+  // Probe the key a first-time visitor would have: nothing stored yet.
+  const freshUser = { requestedView: null, savedLayout: null, legacyPanels: null };
+
+  it('defaults a first-time desktop visitor to the split view', () => {
+    expect(resolveInitialLayout(freshUser)).toBe('split');
+    expect(DEFAULT_LAYOUT).toBe('split');
+    // Missing keys (undefined, not just null) behave the same.
+    expect(resolveInitialLayout({})).toBe('split');
+  });
+
+  it('renders feed and signals side by side on that default', () => {
+    const html = renderToString(
+      <LiveFeed initialItems={[]} initialHasMore={false} sources={[]} />
+    );
+    // Both panes render at 50% and the draggable divider between them exists —
+    // i.e. the split view, not a single full-width pane.
+    const halves = html.match(/style="width:50%"/g) ?? [];
+    expect(halves).toHaveLength(2);
+    expect(html).toContain('cursor-col-resize');
+  });
+
+  it('honours a saved preference instead of the default', () => {
+    expect(resolveInitialLayout({ ...freshUser, savedLayout: 'feed' })).toBe('feed');
+    expect(resolveInitialLayout({ ...freshUser, savedLayout: 'signal' })).toBe('signal');
+    expect(resolveInitialLayout({ ...freshUser, savedLayout: 'split' })).toBe('split');
+    // A corrupt/unknown saved value never traps the user off the default.
+    expect(resolveInitialLayout({ ...freshUser, savedLayout: 'bogus' })).toBe('split');
+    expect(resolveInitialLayout({ ...freshUser, savedLayout: '' })).toBe('split');
+  });
+
+  it('lets the digest deep link (/?view=signals) win over a saved preference', () => {
+    expect(
+      resolveInitialLayout({ requestedView: 'signal', savedLayout: 'feed', legacyPanels: null })
+    ).toBe('signal');
+    expect(
+      resolveInitialLayout({ requestedView: 'feed', savedLayout: 'split', legacyPanels: null })
+    ).toBe('feed');
+    // An invalid ?view= is already null after parsing, so the saved choice holds.
+    expect(
+      resolveInitialLayout({ requestedView: parseViewParam('nope'), savedLayout: 'feed' })
+    ).toBe('feed');
+  });
+
+  it('migrates the legacy panel blob only when no ast.layout choice exists', () => {
+    const legacy = JSON.stringify({ feed: true, signal: false });
+    expect(resolveInitialLayout({ ...freshUser, legacyPanels: legacy })).toBe('feed');
+    expect(resolveInitialLayout({ ...freshUser, legacyPanels: legacy, savedLayout: 'split' })).toBe(
+      'split'
+    );
+    // Legacy blob with both panes hidden carries no intent → default split.
+    expect(
+      resolveInitialLayout({
+        ...freshUser,
+        legacyPanels: JSON.stringify({ feed: false, signal: false }),
+      })
+    ).toBe('split');
   });
 });
 
