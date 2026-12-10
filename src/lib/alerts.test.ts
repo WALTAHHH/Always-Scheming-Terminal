@@ -2,7 +2,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   buildAlertCandidates,
   fanOutAlerts,
+  applySegmentItemCap,
   DEFAULT_WATCHLIST_MIN_SCORE,
+  DEFAULT_DIGEST_SEGMENT_ITEM_CAP,
   DEFAULT_DIGEST_MAX_USERS,
   DEFAULT_DIGEST_MAX_ELAPSED_MS,
   DEFAULT_DIGEST_MAX_PENDING_ROWS,
@@ -16,6 +18,7 @@ import {
   type WatchlistRow,
   type PrefRow,
   type AlertCandidate,
+  type EntitySegmentRow,
   type PendingAlertRow,
 } from './alerts';
 import {
@@ -2219,5 +2222,328 @@ describe('buildDigestAlerts', () => {
       [{ id: 'c-1', url: 'https://news.example.com/story' }],
     );
     expect(out[0].sourceName).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Card t_4ac5d97b — segment-aware digest candidate selection.
+// ---------------------------------------------------------------------------
+
+describe('segment-aware candidate selection (t_4ac5d97b)', () => {
+  const SEG_PLATFORM = 'Platform Holders & Big Tech'; // id === entities.segment
+  const SEG_WESTERN = 'Major Western Publishers'; // id === entities.segment
+  const SEG_MOBILE_ID = 'Mobile-First / F2P Specialists'; // stored id
+  const SEG_MOBILE_ENTITY = 'Mobile-First / F2P'; // entities.segment (drifted)
+
+  const sig = (id: string, contentId: string, score: number): SignalRow => ({
+    id,
+    content_id: contentId,
+    signal_type: 'news',
+    investment_relevance_score: score,
+  });
+  const tag = (contentId: string, entityId: string): ContentTagRow => ({
+    content_id: contentId,
+    entity_id: entityId,
+  });
+  const watch = (id: string, userId: string, entityId: string): WatchlistRow => ({
+    id,
+    user_id: userId,
+    entity_id: entityId,
+  });
+  const ent = (id: string, segment: string | null): EntitySegmentRow => ({ id, segment });
+
+  it('unions watchlist and segment sources', () => {
+    const out = buildAlertCandidates(
+      [sig('s1', 'c1', 0.9), sig('s2', 'c2', 0.9)],
+      [tag('c1', 'entA'), tag('c2', 'entB')],
+      [watch('w1', 'user1', 'entA')],
+      [
+        { user_id: 'user1', watchlist_min_score: 0.5 },
+        { user_id: 'user2', watchlist_min_score: 0.5, segments: [SEG_WESTERN] },
+      ],
+      [ent('entA', SEG_PLATFORM), ent('entB', SEG_WESTERN)],
+    );
+    const byKey = new Map(out.map((c) => [`${c.user_id}:${c.signal_id}`, c]));
+    expect(out).toHaveLength(2);
+    expect(byKey.get('user1:s1')?.source).toBe('watchlist');
+    expect(byKey.get('user1:s1')?.segment).toBeNull();
+    expect(byKey.get('user2:s2')?.source).toBe('segment');
+    expect(byKey.get('user2:s2')?.segment).toBe(SEG_WESTERN);
+    expect(byKey.get('user2:s2')?.watchlist_id).toBeNull();
+  });
+
+  it('dedupes an item that is both watched and covered by a segment (watchlist wins)', () => {
+    const out = buildAlertCandidates(
+      [sig('s1', 'c1', 0.9)],
+      [tag('c1', 'entA')],
+      [watch('w1', 'user1', 'entA')],
+      [{ user_id: 'user1', watchlist_min_score: 0.5, segments: [SEG_PLATFORM] }],
+      [ent('entA', SEG_PLATFORM)],
+    );
+    expect(out).toHaveLength(1);
+    expect(out[0].source).toBe('watchlist');
+    expect(out[0].segment).toBeNull();
+    expect(out[0].watchlist_id).toBe('w1');
+  });
+
+  it('applies watchlist_min_score to segment-sourced items too', () => {
+    const out = buildAlertCandidates(
+      [sig('low', 'c1', 0.4), sig('high', 'c2', 0.9)],
+      [tag('c1', 'entA'), tag('c2', 'entB')],
+      [],
+      [{ user_id: 'user1', watchlist_min_score: 0.75, segments: [SEG_PLATFORM] }],
+      [ent('entA', SEG_PLATFORM), ent('entB', SEG_PLATFORM)],
+    );
+    expect(out.map((c) => c.signal_id)).toEqual(['high']);
+    expect(out[0].source).toBe('segment');
+  });
+
+  it('caps segment-only items (score desc) and never caps watchlist items', () => {
+    const signals: SignalRow[] = [];
+    const tags: ContentTagRow[] = [];
+    const entities: EntitySegmentRow[] = [];
+    // 12 segment signals, scores 0.99 .. 0.88 descending.
+    for (let i = 0; i < 12; i++) {
+      signals.push(sig(`seg${i}`, `c${i}`, (99 - i) / 100));
+      tags.push(tag(`c${i}`, `ent${i}`));
+      entities.push(ent(`ent${i}`, SEG_PLATFORM));
+    }
+    // A watchlist item with the LOWEST score — must survive the cap.
+    signals.push(sig('wl', 'cwl', 0.1));
+    tags.push(tag('cwl', 'entW'));
+    entities.push(ent('entW', SEG_PLATFORM));
+
+    const out = buildAlertCandidates(
+      signals,
+      tags,
+      [watch('w1', 'user1', 'entW')],
+      [{ user_id: 'user1', watchlist_min_score: 0.05, segments: [SEG_PLATFORM] }],
+      entities,
+    );
+    const segment = out.filter((c) => c.source === 'segment');
+    const watchItems = out.filter((c) => c.source === 'watchlist');
+    expect(segment).toHaveLength(DEFAULT_DIGEST_SEGMENT_ITEM_CAP);
+    // Top-10 scores survive (99..90); the two lowest are dropped.
+    expect(segment.map((c) => Math.round(c.score * 100))).toEqual([
+      99, 98, 97, 96, 95, 94, 93, 92, 91, 90,
+    ]);
+    expect(watchItems).toHaveLength(1);
+    expect(watchItems[0].signal_id).toBe('wl');
+  });
+
+  it('does not cap when the cap is disabled (0)', () => {
+    const signals: SignalRow[] = [];
+    const tags: ContentTagRow[] = [];
+    const entities: EntitySegmentRow[] = [];
+    for (let i = 0; i < 12; i++) {
+      signals.push(sig(`seg${i}`, `c${i}`, (99 - i) / 100));
+      tags.push(tag(`c${i}`, `ent${i}`));
+      entities.push(ent(`ent${i}`, SEG_PLATFORM));
+    }
+    const out = buildAlertCandidates(
+      signals,
+      tags,
+      [],
+      [{ user_id: 'user1', watchlist_min_score: 0.05, segments: [SEG_PLATFORM] }],
+      entities,
+      { segmentItemCap: 0 },
+    );
+    expect(out).toHaveLength(12);
+  });
+
+  it('is unchanged for a user with no segments (empty segments array)', () => {
+    const out = buildAlertCandidates(
+      [sig('s1', 'c1', 0.9)],
+      [tag('c1', 'entA')],
+      [watch('w1', 'user1', 'entA')],
+      [{ user_id: 'user1', watchlist_min_score: 0.5, segments: [] }],
+      [ent('entA', SEG_PLATFORM)],
+    );
+    expect(out).toHaveLength(1);
+    expect(out[0].source).toBe('watchlist');
+  });
+
+  it('behaves as before when no entities are supplied (back-compat call shape)', () => {
+    const out = buildAlertCandidates(
+      [sig('s1', 'c1', 0.9)],
+      [tag('c1', 'entA')],
+      [watch('w1', 'user1', 'entA')],
+      [{ user_id: 'user1', watchlist_min_score: 0.5 }],
+    );
+    expect(out).toHaveLength(1);
+    expect(out[0].source).toBe('watchlist');
+  });
+
+  it('produces segment candidates for a user with an empty watchlist', () => {
+    const out = buildAlertCandidates(
+      [sig('s1', 'c1', 0.9)],
+      [tag('c1', 'entA')],
+      [],
+      [{ user_id: 'user1', watchlist_min_score: 0.5, segments: [SEG_PLATFORM] }],
+      [ent('entA', SEG_PLATFORM)],
+    );
+    expect(out).toHaveLength(1);
+    expect(out[0].source).toBe('segment');
+    expect(out[0].watchlist_id).toBeNull();
+  });
+
+  it('ignores a stale / unknown segment string without throwing', () => {
+    const out = buildAlertCandidates(
+      [sig('s1', 'c1', 0.9)],
+      [tag('c1', 'entA')],
+      [],
+      [{ user_id: 'user1', watchlist_min_score: 0.5, segments: ['Not A Real Segment'] }],
+      [ent('entA', SEG_PLATFORM)],
+    );
+    expect(out).toHaveLength(0);
+  });
+
+  it('maps a drifted stored segment id to the entity segment (tag = stored display id)', () => {
+    const out = buildAlertCandidates(
+      [sig('s1', 'c1', 0.9)],
+      [tag('c1', 'entA')],
+      [],
+      [{ user_id: 'user1', watchlist_min_score: 0.5, segments: [SEG_MOBILE_ID] }],
+      [ent('entA', SEG_MOBILE_ENTITY)],
+    );
+    expect(out).toHaveLength(1);
+    expect(out[0].source).toBe('segment');
+    // The reader-facing tag is the STORED id, not the raw entities.segment.
+    expect(out[0].segment).toBe(SEG_MOBILE_ID);
+  });
+
+  it('dedupes repeated signals (first occurrence wins)', () => {
+    const out = buildAlertCandidates(
+      [sig('s1', 'c1', 0.9), sig('s1', 'c1', 0.9)],
+      [tag('c1', 'entA')],
+      [watch('w1', 'user1', 'entA')],
+      [{ user_id: 'user1', watchlist_min_score: 0.5 }],
+      [],
+    );
+    expect(out).toHaveLength(1);
+  });
+
+  describe('applySegmentItemCap', () => {
+    const cand = (over: Partial<AlertCandidate>): AlertCandidate => ({
+      user_id: 'u1',
+      signal_id: 's',
+      watchlist_id: null,
+      entity_id: 'e',
+      signal_type: 'news',
+      score: 0.5,
+      source: 'segment',
+      segment: SEG_PLATFORM,
+      ...over,
+    });
+
+    it('keeps the highest-scoring segment items and never drops watchlist items', () => {
+      const list = [
+        cand({ signal_id: 'a', score: 0.1 }),
+        cand({ signal_id: 'b', score: 0.9 }),
+        cand({ signal_id: 'c', score: 0.5 }),
+        cand({
+          signal_id: 'w',
+          source: 'watchlist',
+          watchlist_id: 'w1',
+          score: 0.01,
+          segment: null,
+        }),
+      ];
+      const out = applySegmentItemCap(list, 2);
+      expect(out.map((c) => c.signal_id).sort()).toEqual(['b', 'c', 'w']);
+    });
+
+    it('caps per user independently', () => {
+      const list = [
+        cand({ user_id: 'u1', signal_id: 'a', score: 0.1 }),
+        cand({ user_id: 'u1', signal_id: 'b', score: 0.9 }),
+        cand({ user_id: 'u1', signal_id: 'c', score: 0.5 }),
+        cand({ user_id: 'u2', signal_id: 'd', score: 0.2 }),
+        cand({ user_id: 'u2', signal_id: 'e', score: 0.8 }),
+        cand({ user_id: 'u2', signal_id: 'f', score: 0.6 }),
+      ];
+      const out = applySegmentItemCap(list, 2);
+      expect(out.filter((c) => c.user_id === 'u1')).toHaveLength(2);
+      expect(out.filter((c) => c.user_id === 'u2')).toHaveLength(2);
+    });
+
+    it('disables the cap for 0 / negative / non-finite', () => {
+      const list = [
+        cand({ signal_id: 'a' }),
+        cand({ signal_id: 'b' }),
+        cand({ signal_id: 'c' }),
+      ];
+      expect(applySegmentItemCap(list, 0)).toHaveLength(3);
+      expect(applySegmentItemCap(list, -1)).toHaveLength(3);
+      expect(applySegmentItemCap(list, Number.POSITIVE_INFINITY)).toHaveLength(3);
+    });
+  });
+
+  it('fanOutAlerts materialises a segment-only candidate (empty watchlist) with a null watchlist_id', async () => {
+    const upserts: Record<string, unknown>[][] = [];
+    const data: Record<string, unknown[]> = {
+      signals: [
+        { id: 's1', content_id: 'c1', signal_type: 'news', investment_relevance_score: 0.9 },
+      ],
+      content_tags: [{ content_id: 'c1', entity_id: 'entA' }],
+      watchlists: [],
+      entities: [{ id: 'entA', segment: SEG_PLATFORM }],
+      user_preferences: [
+        { user_id: 'user2', watchlist_min_score: 0.5, segments: [SEG_PLATFORM] },
+      ],
+    };
+    const chain: any = {
+      _table: '',
+      _op: 'select',
+      _rows: [] as Record<string, unknown>[],
+      from(t: string) {
+        chain._table = t;
+        chain._op = 'select';
+        return chain;
+      },
+      select() {
+        return chain;
+      },
+      eq() {
+        return chain;
+      },
+      not() {
+        return chain;
+      },
+      overlaps() {
+        return chain;
+      },
+      in() {
+        return chain;
+      },
+      upsert(rows: Record<string, unknown>[]) {
+        chain._op = 'upsert';
+        chain._rows = rows;
+        upserts.push(rows);
+        return chain;
+      },
+      then(resolve: (v: unknown) => void) {
+        if (chain._op === 'upsert') {
+          return resolve({
+            data: chain._rows.map((_: unknown, i: number) => ({ id: `row${i}` })),
+            error: null,
+          });
+        }
+        return resolve({ data: data[chain._table] ?? [], error: null });
+      },
+    };
+
+    const result = await fanOutAlerts(['s1'], { supabase: chain });
+    expect(result).toEqual({ candidates: 1, created: 1 });
+    expect(upserts[0]).toHaveLength(1);
+    expect(upserts[0][0]).toMatchObject({
+      user_id: 'user2',
+      signal_id: 's1',
+      entity_id: 'entA',
+      watchlist_id: null,
+    });
+    // The reason tag is selection metadata, never inserted into alert_events.
+    expect('source' in upserts[0][0]).toBe(false);
+    expect('segment' in upserts[0][0]).toBe(false);
   });
 });

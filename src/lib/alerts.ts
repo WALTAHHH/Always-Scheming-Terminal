@@ -37,9 +37,21 @@ import {
   sendEmail,
   type DigestAlert,
 } from "./email";
+import { SEGMENTS, displayIdForEntitySegment, entitySegmentsForUser } from "./segments";
 
 /** Default `user_preferences.watchlist_min_score` when a user has no prefs row. */
 export const DEFAULT_WATCHLIST_MIN_SCORE = 0.75;
+
+/**
+ * Default cap on the number of **segment-sourced** candidates per user
+ * (audit t_6a6d2a53 §5c). Watchlist-sourced candidates are never capped: they
+ * are an explicit opt-in and preserve the pre-segments behaviour. A user who
+ * selects three large segments could otherwise pull 40+ items into one digest;
+ * `10` keeps the email (and the in-app alert feed) digestible. `0`, a negative
+ * value or a non-finite value disables the cap (same convention as
+ * {@link DEFAULT_DIGEST_MAX_USERS}).
+ */
+export const DEFAULT_DIGEST_SEGMENT_ITEM_CAP = 10;
 
 export type AlertsClient = SupabaseClient<Database>;
 
@@ -65,16 +77,48 @@ export interface WatchlistRow {
 export interface PrefRow {
   user_id: string;
   watchlist_min_score: number | null;
+  /**
+   * Stored segment ids (`user_preferences.segments`). Absent / `null` / `[]`
+   * when the user follows no segments — the digest then behaves exactly as it
+   * did before segments existed.
+   */
+  segments?: string[] | null;
 }
+
+/** Minimal projection of `entities` used to resolve an entity's segment. */
+export interface EntitySegmentRow {
+  id: string;
+  segment: string | null;
+}
+
+/** Why a candidate qualified for a user's digest. */
+export type DigestSource = "watchlist" | "segment";
 
 /** A row destined for `alert_events`. */
 export interface AlertCandidate {
   user_id: string;
   signal_id: string;
-  watchlist_id: string;
+  /**
+   * The watch row that triggered a watchlist candidate, or `null` for a
+   * segment-sourced candidate (which has no watch). `alert_events.watchlist_id`
+   * is nullable, so this maps straight through.
+   */
+  watchlist_id: string | null;
   entity_id: string;
   signal_type: string;
   score: number;
+  /**
+   * Why the item is included. `"watchlist"` takes precedence when an entity is
+   * both watched and covered by one of the user's segments, so an item is never
+   * double-counted.
+   */
+  source: DigestSource;
+  /**
+   * The stored/display segment id (e.g. `Platform Holders & Big Tech`) when
+   * {@link AlertCandidate.source} is `"segment"`, else `null`. This is the
+   * reader-facing name; it is NOT the `entities.segment` value.
+   */
+  segment: string | null;
 }
 
 export interface FanOutResult {
@@ -85,14 +129,33 @@ export interface FanOutResult {
 }
 
 /**
- * Pure fan-out logic: given the signal rows inserted in this run and the
- * supporting tables, return the `alert_events` rows that should exist.
+ * Pure candidate selection for the alert fan-out / digest (audit t_6a6d2a53 §5).
  *
- * - Threshold: `watchlist_min_score` per user, falling back to
- *   {@link DEFAULT_WATCHLIST_MIN_SCORE} when the user has no preference row.
- * - Dedup: at most one candidate per `(user_id, signal_id)`; when a user watches
- *   several entities linked to the same signal the lowest `watchlist_id` wins,
- *   so the result is deterministic.
+ * A signal yields one candidate per qualifying user. A user qualifies for an
+ * entity when either:
+ *
+ *   - the user watches it (`watchlists`)                          → source `"watchlist"`
+ *   - one of the user's stored segments maps to the entity's
+ *     `entities.segment` value (`prefs[].segments` + `entities`)  → source `"segment"`
+ *
+ * …and the signal's score clears the user's `watchlist_min_score` threshold
+ * (falling back to {@link DEFAULT_WATCHLIST_MIN_SCORE}).
+ *
+ * Semantics:
+ * - **Union** — watchlist and segment sources are combined here (at fan-out),
+ *   not at send time.
+ * - **Dedupe by `(user_id, signal_id)`** (the `alert_events` UNIQUE key). An
+ *   entity that is both watched and covered by a segment collapses to ONE
+ *   candidate tagged `"watchlist"` — the watchlist always wins the reason tag.
+ *   Among several watched entities for the same signal the lowest `watchlist_id`
+ *   wins, so the result is deterministic.
+ * - **Threshold** applies to both sources.
+ * - **Segment-only cap** — at most `opts.segmentItemCap`
+ *   ({@link DEFAULT_DIGEST_SEGMENT_ITEM_CAP}) segment-sourced candidates per
+ *   user, highest score first; watchlist candidates are never capped.
+ * - **Empty segments / empty watchlist** — with no segments (or no `entities`
+ *   passed) the result is identical to the pre-segments behaviour; a
+ *   segment-driven user with an empty watchlist still gets candidates.
  *
  * Exported separately from {@link fanOutAlerts} so it can be unit-tested with
  * plain arrays (no Supabase client).
@@ -102,13 +165,26 @@ export function buildAlertCandidates(
   contentTags: ContentTagRow[],
   watchlists: WatchlistRow[],
   prefs: PrefRow[],
+  entities: EntitySegmentRow[] = [],
+  opts: { segmentItemCap?: number } = {},
 ): AlertCandidate[] {
-  // user_id -> threshold
+  // user_id -> threshold, and user_id -> entities.segment values they cover.
   const thresholdByUser = new Map<string, number>();
+  const entitySegmentsByUser = new Map<string, Set<string>>();
   for (const p of prefs) {
     if (typeof p.watchlist_min_score === "number" && !Number.isNaN(p.watchlist_min_score)) {
       thresholdByUser.set(p.user_id, p.watchlist_min_score);
     }
+    if (p?.user_id) {
+      const covered = entitySegmentsForUser(p.segments);
+      if (covered.size > 0) entitySegmentsByUser.set(p.user_id, covered);
+    }
+  }
+
+  // entity_id -> entities.segment
+  const segmentByEntity = new Map<string, string>();
+  for (const e of entities) {
+    if (e?.id && e.segment) segmentByEntity.set(e.id, e.segment);
   }
 
   // entity_id -> watchers
@@ -132,27 +208,42 @@ export function buildAlertCandidates(
     }
   }
 
-  const picked = new Map<string, AlertCandidate>();
-  const seenSignal = new Set<string>();
+  // entities.segment value -> users whose segments cover it
+  const usersByEntitySegment = new Map<string, string[]>();
+  for (const [userId, covered] of entitySegmentsByUser) {
+    for (const entitySegment of covered) {
+      const list = usersByEntitySegment.get(entitySegment);
+      if (list) list.push(userId);
+      else usersByEntitySegment.set(entitySegment, [userId]);
+    }
+  }
 
+  // Distinct signals, first occurrence wins (mirrors the old `seenSignal`).
+  const uniqueSignals: SignalRow[] = [];
+  const seenSignal = new Set<string>();
   for (const s of signals) {
     if (!s?.id || seenSignal.has(s.id)) continue;
     seenSignal.add(s.id);
+    uniqueSignals.push(s);
+  }
 
+  const picked = new Map<string, AlertCandidate>();
+
+  // Pass A — watchlist candidates. Runs to completion before the segment pass,
+  // so a watchlist match always wins the `(user_id, signal_id)` slot.
+  for (const s of uniqueSignals) {
     const score =
       typeof s.investment_relevance_score === "number" ? s.investment_relevance_score : 0;
-    const entities = entitiesByContent.get(s.content_id) ?? [];
-
-    for (const entityId of entities) {
-      const watchers = watchersByEntity.get(entityId) ?? [];
-      for (const w of watchers) {
+    const ents = entitiesByContent.get(s.content_id) ?? [];
+    for (const entityId of ents) {
+      for (const w of watchersByEntity.get(entityId) ?? []) {
         const threshold = thresholdByUser.get(w.user_id) ?? DEFAULT_WATCHLIST_MIN_SCORE;
         if (score < threshold) continue;
 
         const key = `${w.user_id}\u0000${s.id}`;
         const existing = picked.get(key);
         // Deterministic tiebreak: keep the lowest watchlist id for this pair.
-        if (!existing || w.id < existing.watchlist_id) {
+        if (!existing || w.id < (existing.watchlist_id ?? "")) {
           picked.set(key, {
             user_id: w.user_id,
             signal_id: s.id,
@@ -160,29 +251,104 @@ export function buildAlertCandidates(
             entity_id: entityId,
             signal_type: s.signal_type,
             score,
+            source: "watchlist",
+            segment: null,
           });
         }
       }
     }
   }
 
-  return Array.from(picked.values()).sort((a, b) => {
-    if (a.user_id !== b.user_id) return a.user_id < b.user_id ? -1 : 1;
-    if (a.signal_id !== b.signal_id) return a.signal_id < b.signal_id ? -1 : 1;
-    return 0;
-  });
+  // Pass B — segment-only candidates, for pairs the watchlist pass did not claim.
+  for (const s of uniqueSignals) {
+    const score =
+      typeof s.investment_relevance_score === "number" ? s.investment_relevance_score : 0;
+    const ents = entitiesByContent.get(s.content_id) ?? [];
+    for (const entityId of ents) {
+      const entitySegment = segmentByEntity.get(entityId);
+      if (!entitySegment) continue;
+      for (const userId of usersByEntitySegment.get(entitySegment) ?? []) {
+        const key = `${userId}\u0000${s.id}`;
+        if (picked.has(key)) continue; // a watchlist (or earlier) match wins
+        const threshold = thresholdByUser.get(userId) ?? DEFAULT_WATCHLIST_MIN_SCORE;
+        if (score < threshold) continue;
+
+        picked.set(key, {
+          user_id: userId,
+          signal_id: s.id,
+          watchlist_id: null,
+          entity_id: entityId,
+          signal_type: s.signal_type,
+          score,
+          source: "segment",
+          segment: displayIdForEntitySegment(entitySegment),
+        });
+      }
+    }
+  }
+
+  const ordered = Array.from(picked.values()).sort(compareCandidates);
+  return applySegmentItemCap(ordered, opts.segmentItemCap);
+}
+
+/** Deterministic candidate ordering: user_id asc, then signal_id asc. */
+function compareCandidates(a: AlertCandidate, b: AlertCandidate): number {
+  if (a.user_id !== b.user_id) return a.user_id < b.user_id ? -1 : 1;
+  if (a.signal_id !== b.signal_id) return a.signal_id < b.signal_id ? -1 : 1;
+  return 0;
+}
+
+/**
+ * Cap the **segment-sourced** candidates per user (audit t_6a6d2a53 §5c).
+ * Watchlist-sourced candidates are never dropped. Segment candidates are ranked
+ * by score desc, then `entity_id` asc, then `signal_id` asc, so the survivors
+ * are deterministic regardless of input order.
+ *
+ * `cap` of `0`, negative or non-finite disables the cap (the same convention as
+ * `maxUsers` / `maxPendingRows` elsewhere in this module).
+ */
+export function applySegmentItemCap(
+  candidates: AlertCandidate[],
+  cap: number = DEFAULT_DIGEST_SEGMENT_ITEM_CAP,
+): AlertCandidate[] {
+  const limit = Number.isFinite(cap) ? Math.max(0, Math.floor(cap)) : cap;
+  if (!Number.isFinite(limit) || limit <= 0) return candidates.slice();
+
+  const segmentByUser = new Map<string, AlertCandidate[]>();
+  for (const c of candidates) {
+    if (c.source !== "segment") continue;
+    const list = segmentByUser.get(c.user_id);
+    if (list) list.push(c);
+    else segmentByUser.set(c.user_id, [c]);
+  }
+
+  const keep = new Set<AlertCandidate>();
+  for (const list of segmentByUser.values()) {
+    const ranked = list.slice().sort((a, b) => {
+      if (a.score !== b.score) return b.score - a.score;
+      if (a.entity_id !== b.entity_id) return a.entity_id < b.entity_id ? -1 : 1;
+      if (a.signal_id === b.signal_id) return 0;
+      return a.signal_id < b.signal_id ? -1 : 1;
+    });
+    for (let i = 0; i < limit && i < ranked.length; i++) keep.add(ranked[i]);
+  }
+
+  return candidates.filter((c) => c.source !== "segment" || keep.has(c));
 }
 
 /**
  * Fan out alerts for a batch of freshly-inserted signal ids.
  *
  * Reads the signal → entity link from `content_tags` (dimension `company`),
- * matches it against `watchlists`, applies the per-user threshold, then inserts
- * the survivors into `alert_events` with `ON CONFLICT DO NOTHING` so retries and
- * the cron's self-chaining invocations never double-alert.
+ * matches it against `watchlists` **and** against users whose stored segments
+ * cover the linked entities' `entities.segment` value, applies the per-user
+ * threshold, then inserts the survivors into `alert_events` with
+ * `ON CONFLICT DO NOTHING` so retries and the cron's self-chaining invocations
+ * never double-alert.
  *
  * Degrades gracefully (logs and returns zeros) when Supabase credentials are
- * unset and no client was injected.
+ * unset and no client was injected, and to watchlist-only fan-out when the
+ * `entities(segment)` or segment-subscriber reads fail.
  *
  * @param signalIds ids of signals inserted by this cron invocation
  * @param opts.supabase optional client (service role) — injected in tests
@@ -237,7 +403,8 @@ export async function fanOutAlerts(
   );
   if (entityIds.length === 0) return { candidates: 0, created: 0 };
 
-  // 3. Who watches those entities.
+  // 3. Who watches those entities. May be empty — segment-driven users get
+  //    candidates without watching anything.
   const { data: watchlists, error: watchError } = await supabase
     .from("watchlists")
     .select("id, user_id, entity_id")
@@ -247,14 +414,56 @@ export async function fanOutAlerts(
     console.error("[alerts] watchlists lookup failed:", watchError.message);
     return { candidates: 0, created: 0 };
   }
-  if (!watchlists || watchlists.length === 0) return { candidates: 0, created: 0 };
+  const watchlistRows = (watchlists ?? []) as WatchlistRow[];
 
-  const userIds = Array.from(new Set(watchlists.map((w) => w.user_id)));
+  // 4. Each entity's segment (membership). Degrade to watchlist-only fan-out on
+  //    error rather than dropping the whole batch.
+  const { data: entityRows, error: entityError } = await supabase
+    .from("entities")
+    .select("id, segment")
+    .in("id", entityIds);
+  if (entityError) {
+    console.warn(
+      "[alerts] entities(segment) lookup failed — fanning out watchlist-only:",
+      entityError.message,
+    );
+  }
+  const entities = ((entityRows ?? []) as EntitySegmentRow[]).filter((e) => !!e?.id);
 
-  // 4. Per-user thresholds.
+  // 5. Users whose stored segments cover one of those entities' segments.
+  //    `user_preferences.segments` holds stored/display ids, so match against
+  //    the display ids that map to the entity segments present in this batch.
+  const entitySegmentsPresent = new Set(
+    entities.map((e) => e.segment).filter((s): s is string => !!s),
+  );
+  const matchingSegmentIds = SEGMENTS.filter((s) =>
+    entitySegmentsPresent.has(s.entitySegment),
+  ).map((s) => s.id);
+
+  const watchUserIds = Array.from(new Set(watchlistRows.map((w) => w.user_id)));
+  let segmentUserIds: string[] = [];
+  if (matchingSegmentIds.length > 0) {
+    const { data: segPrefs, error: segError } = await supabase
+      .from("user_preferences")
+      .select("user_id")
+      .overlaps("segments", matchingSegmentIds);
+    if (segError) {
+      console.warn(
+        "[alerts] segment-subscriber lookup failed — segment fan-out skipped:",
+        segError.message,
+      );
+    } else {
+      segmentUserIds = ((segPrefs ?? []) as { user_id: string }[]).map((p) => p.user_id);
+    }
+  }
+
+  const userIds = Array.from(new Set([...watchUserIds, ...segmentUserIds]));
+  if (userIds.length === 0) return { candidates: 0, created: 0 };
+
+  // 6. Per-user thresholds + segments.
   const { data: prefs, error: prefError } = await supabase
     .from("user_preferences")
-    .select("user_id, watchlist_min_score")
+    .select("user_id, watchlist_min_score, segments")
     .in("user_id", userIds);
 
   if (prefError) {
@@ -262,20 +471,32 @@ export async function fanOutAlerts(
     return { candidates: 0, created: 0 };
   }
 
-  // 5. Pure dedup + threshold.
+  // 7. Pure union + dedup + threshold + segment cap.
   const candidates = buildAlertCandidates(
     signals as SignalRow[],
     (contentTags ?? []) as ContentTagRow[],
-    watchlists as WatchlistRow[],
-    (prefs ?? []) as PrefRow[],
+    watchlistRows,
+    (prefs ?? []) as unknown as PrefRow[],
+    entities,
   );
   if (candidates.length === 0) return { candidates: 0, created: 0 };
 
-  // 6. Layer-1 dedup at the DB: UNIQUE(user_id, signal_id) + DO NOTHING.
+  // 8. Layer-1 dedup at the DB: UNIQUE(user_id, signal_id) + DO NOTHING. The
+  //    reason tag (`source`/`segment`) is selection metadata, not an
+  //    `alert_events` column, so it is stripped before the insert.
+  const rows = candidates.map((c) => ({
+    user_id: c.user_id,
+    signal_id: c.signal_id,
+    watchlist_id: c.watchlist_id,
+    entity_id: c.entity_id,
+    signal_type: c.signal_type,
+    score: c.score,
+  }));
+
   try {
     const { data: inserted, error: insertError } = await supabase
       .from("alert_events")
-      .upsert(candidates, { onConflict: "user_id,signal_id", ignoreDuplicates: true })
+      .upsert(rows, { onConflict: "user_id,signal_id", ignoreDuplicates: true })
       .select("id");
 
     if (insertError) {
