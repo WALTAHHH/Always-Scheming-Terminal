@@ -197,7 +197,7 @@ describe('Profile interests picker (card t_5ba5480e)', () => {
   test('uses the shared TagPicker instead of a free-text datalist input', () => {
     expect(interestsSrc).toContain('import TagPicker from "@/components/TagPicker"')
     expect(interestsSrc).toContain(
-      '<TagPicker selected={interests} onChange={onChange} />'
+      '<TagPicker selected={field.value} onChange={field.setValue} />'
     )
     // The old native, accept-anything input is gone from both sources.
     for (const src of [pageSrc, interestsSrc]) {
@@ -218,21 +218,34 @@ describe('Profile interests picker (card t_5ba5480e)', () => {
     expect(loadBody).not.toContain('/api/tags/themes')
   })
 
-  test('persists the full selection and reverts on failure', () => {
-    const start = pageSrc.indexOf('const handleInterestsChange')
+  test('autosaves through useSaveField and reverts on failure at the card', () => {
+    // R6: the card owns the optimistic value + Undo via the shared hook.
+    expect(interestsSrc).toContain('useSaveField')
+    expect(interestsSrc).toContain('mode: "auto"')
+    expect(interestsSrc).toContain('<SaveStatus')
+    // page.tsx still owns the write and PATCHes the preferences endpoint; it
+    // rejects on failure so the hook rolls back to the server-confirmed value.
+    const start = pageSrc.indexOf('const saveInterests')
     const end = pageSrc.indexOf('const handleToggleSegment')
     expect(start).toBeGreaterThan(-1)
     expect(end).toBeGreaterThan(start)
     const body = pageSrc.slice(start, end)
     expect(body).toContain('"/api/user/preferences"')
     expect(body).toContain('method: "PATCH"')
-    expect(body).toContain('setInterests(previous)') // revert on error
-    expect(body).toContain('setInterestsStatus("error")')
+    expect(body).toContain('throw new Error')
+    // The old local hand-rolled save/revert is gone from the page.
+    expect(pageSrc).not.toContain('setInterestsStatus')
   })
 
   test('surfaces interest save status accessibly', () => {
-    expect(interestsSrc).toContain('aria-live="polite"')
-    expect(interestsSrc).toContain('Saving…')
+    // The status line is the shared, accessible SaveStatus component.
+    expect(interestsSrc).toContain('<SaveStatus')
+    const saveStatus = fs.readFileSync(
+      path.resolve(__dirname, '../../components/profile/SaveStatus.tsx'),
+      'utf-8'
+    )
+    expect(saveStatus).toContain('aria-live="polite"')
+    expect(saveStatus).toContain('Saving…')
   })
 })
 
@@ -333,8 +346,8 @@ describe('P0-1 — every write path is guarded (source assertions)', () => {
 
   test('guards each preferences/DELETE handler with the ready check', () => {
     const handlers: Record<string, [string, string]> = {
-      handleSaveDisplayName: ['const handleSaveDisplayName', 'const handleInterestsChange'],
-      handleInterestsChange: ['const handleInterestsChange', 'const handleToggleSegment'],
+      handleSaveDisplayName: ['const handleSaveDisplayName', 'const saveInterests'],
+      saveInterests: ['const saveInterests', 'const handleToggleSegment'],
       handleToggleSegment: ['const handleToggleSegment', 'const segmentsDirty'],
       handleSaveSegments: ['const handleSaveSegments', 'const getInitials'],
       handleUnwatch: ['const handleUnwatch', 'const saveNotificationPrefs'],
