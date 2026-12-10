@@ -144,3 +144,38 @@ describe("PATCH /api/user/preferences — interest validation", () => {
     expect(bad.status).toBe(400);
   });
 });
+
+describe("PATCH /api/user/preferences — display-name validation (F4 / #34)", () => {
+  it("accepts a valid display name and PATCHes the profile", async () => {
+    wireAuthClient(null);
+    const res = await PATCH(patchRequest({ display_name: "Ada Lovelace" }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true });
+    // The profiles UPDATE ran (authFrom was called with the profiles table).
+    expect(mocks.authFrom).toHaveBeenCalledWith("profiles");
+  });
+
+  it("rejects an empty display name with 400 before touching the DB", async () => {
+    wireAuthClient(null);
+    const res = await PATCH(patchRequest({ display_name: "   " }));
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.field).toBe("display_name");
+    expect(body.error).toMatch(/enter a display name/i);
+    expect(mocks.authFrom).not.toHaveBeenCalled();
+  });
+
+  it("rejects an over-long display name with 400", async () => {
+    wireAuthClient(null);
+    const res = await PATCH(patchRequest({ display_name: "a".repeat(41) }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).field).toBe("display_name");
+  });
+
+  it("rejects a non-string display name with 400", async () => {
+    wireAuthClient(null);
+    const res = await PATCH(patchRequest({ display_name: 42 }));
+    expect(res.status).toBe(400);
+  });
+});
+
