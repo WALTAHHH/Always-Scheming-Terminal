@@ -16,6 +16,7 @@ import {
   sortDigestAlerts,
   groupSortedDigestAlerts,
   digestItemMetaLine,
+  digestItemReason,
   digestHeroTitle,
   renderDigestPreheader,
   clampHeadline,
@@ -427,6 +428,112 @@ describe('digest rendering', () => {
     expect(html).toContain('Company &amp; Co.');
     expect(html).toContain('Buy &amp; sell &gt; 100');
     expect(html).toContain('https://example.com/?q=&quot;test&quot;');
+  });
+});
+
+describe('digest reason copy — watchlist vs followed segments', () => {
+  const input = (alerts: DigestAlert[]): DigestRenderInput => ({
+    alerts,
+    unsubscribeUrl: 'https://example.com/unsubscribe?token=xyz',
+    siteUrl: 'https://example.com',
+  });
+  const base: DigestAlert = {
+    entityName: 'Acme Games',
+    signalType: 'acquisition',
+    summary: 'Acme Games acquires Pixel Forge',
+    score: 0.9,
+    url: 'https://example.com/story',
+    createdAt: '2026-11-17T09:00:00.000Z',
+  };
+
+  it('digestItemReason: watchlist and legacy (no source) items read "On your watchlist"', () => {
+    expect(digestItemReason({ ...base, source: 'watchlist' })).toBe('On your watchlist');
+    expect(digestItemReason(base)).toBe('On your watchlist');
+    expect(digestItemReason({ ...base, source: null })).toBe('On your watchlist');
+  });
+
+  it('digestItemReason: segment items read "Because you follow <segment>"', () => {
+    expect(
+      digestItemReason({ ...base, source: 'segment', segment: 'Platform Holders & Big Tech' }),
+    ).toBe('Because you follow Platform Holders & Big Tech');
+  });
+
+  it('digestItemReason: a segment item with a blank/missing name falls back gracefully', () => {
+    expect(digestItemReason({ ...base, source: 'segment', segment: '   ' })).toBe(
+      'From a segment you follow',
+    );
+    expect(digestItemReason({ ...base, source: 'segment' })).toBe('From a segment you follow');
+  });
+
+  it('HTML shows a reason line per item and escapes "&" in the segment name', () => {
+    const html = renderDigestHtml(
+      input([
+        { ...base, entityName: 'Acme Games', source: 'watchlist' },
+        { ...base, entityName: 'Sony', source: 'segment', segment: 'Platform Holders & Big Tech' },
+      ]),
+    );
+    expect(html).toContain('On your watchlist');
+    expect(html).toContain('Because you follow Platform Holders &amp; Big Tech');
+    // The raw, unescaped "&" must never reach the markup.
+    expect(html).not.toContain('Because you follow Platform Holders & Big Tech');
+  });
+
+  it('plain text shows the literal "&" and both reason lines', () => {
+    const text = renderDigestText(
+      input([
+        { ...base, entityName: 'Acme Games', source: 'watchlist' },
+        { ...base, entityName: 'Sony', source: 'segment', segment: 'Platform Holders & Big Tech' },
+      ]),
+    );
+    expect(text).toContain('On your watchlist');
+    expect(text).toContain('Because you follow Platform Holders & Big Tech');
+  });
+
+  it('preheader mentions segments only when a segment-sourced item is present', () => {
+    expect(renderDigestPreheader([{ ...base, source: 'watchlist' }])).not.toContain(
+      'segments you follow',
+    );
+    expect(
+      renderDigestPreheader([
+        { ...base, entityName: 'Acme Games', source: 'watchlist' },
+        { ...base, entityName: 'Sony', source: 'segment', segment: 'Platform Holders & Big Tech' },
+      ]),
+    ).toContain('Includes updates from segments you follow.');
+  });
+
+  it('HTML footer names the followed segments when segment items are present', () => {
+    const html = renderDigestHtml(
+      input([
+        { ...base, entityName: 'Acme Games', source: 'watchlist' },
+        { ...base, entityName: 'Sony', source: 'segment', segment: 'Platform Holders & Big Tech' },
+      ]),
+    );
+    expect(html).toContain('you follow these segments: Platform Holders &amp; Big Tech');
+  });
+
+  it('HTML footer is segment-only when there are no watchlist items', () => {
+    const html = renderDigestHtml(
+      input([
+        { ...base, entityName: 'Sony', source: 'segment', segment: 'Major Asian Publishers' },
+      ]),
+    );
+    expect(html).toContain(
+      'You get this because you follow these segments: Major Asian Publishers.',
+    );
+  });
+
+  it('no regression: watchlist-only digests keep the original footer wording', () => {
+    const html = renderDigestHtml(input([{ ...base, source: 'watchlist' }]));
+    expect(html).toContain(
+      'You get this because these companies are on your watchlist: Acme Games.',
+    );
+    expect(html).not.toContain('segments');
+  });
+
+  it('the admin sample set renders both reason variants', () => {
+    const html = renderDigestHtml(input(buildSampleDigestAlerts('https://example.com')));
+    expect(html).toContain('On your watchlist');
+    expect(html).toContain('Because you follow Platform Holders &amp; Big Tech');
   });
 });
 

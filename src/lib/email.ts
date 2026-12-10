@@ -272,6 +272,21 @@ export interface DigestAlert {
    * {@link digestRelevance}; present on alerts produced by the digest pipeline.
    */
   relevance?: number;
+  /**
+   * Why this item is in the digest. `'watchlist'` when the entity is on the
+   * user's watchlist, `'segment'` when it matched one of the segments the user
+   * follows. Set by the alert fan-out in `alerts.ts`; watchlist takes
+   * precedence when an item matches both sources. Absent on legacy alerts, which
+   * {@link digestItemReason} treats as `'watchlist'`.
+   */
+  source?: "watchlist" | "segment" | null;
+  /**
+   * Display string of the followed segment that pulled this item in (e.g.
+   * `Platform Holders & Big Tech`), rendered in the reason copy. Only
+   * meaningful when {@link DigestAlert.source} is `'segment'`; may contain `&`,
+   * so callers must escape it for HTML.
+   */
+  segment?: string | null;
 }
 
 /**
@@ -442,6 +457,9 @@ export function renderDigestText(input: DigestRenderInput): string {
       out.push(
         `- [${humanSignalType(a.signalType)}] ${a.summary} (score ${a.score.toFixed(2)})`,
       );
+      // Why this item is here — `On your watchlist` or `Because you follow
+      // <segment>`. Plain text, so the segment string's `&` stays literal.
+      out.push(`  ${digestItemReason(a)}`);
       const link = safeDigestUrl(a.url);
       if (link) out.push(`  ${link}`);
       const meta = digestMetaLine(a);
@@ -450,7 +468,31 @@ export function renderDigestText(input: DigestRenderInput): string {
     out.push("");
   }
   out.push("—");
-  out.push("You get this because you watch companies on your watchlist.");
+  const textSegments = Array.from(
+    new Set(
+      sorted
+        .filter((a) => a.source === "segment")
+        .map((a) => (typeof a.segment === "string" ? a.segment.trim() : ""))
+        .filter((s) => s.length > 0),
+    ),
+  ).sort((a, b) => a.localeCompare(b));
+  const watchlistCompanyNames = Array.from(
+    new Set(sorted.filter((a) => a.source !== "segment").map((a) => a.entityName)),
+  ).sort((a, b) => a.localeCompare(b));
+  if (textSegments.length) {
+    if (watchlistCompanyNames.length) {
+      out.push(
+        `You get this because these companies are on your watchlist: ${watchlistCompanyNames.join(", ")}.`,
+      );
+      out.push(
+        `You also get this because you follow these segments: ${textSegments.join(", ")}.`,
+      );
+    } else {
+      out.push(`You get this because you follow these segments: ${textSegments.join(", ")}.`);
+    }
+  } else {
+    out.push("You get this because you watch companies on your watchlist.");
+  }
   out.push(`Manage your watchlist: ${site}/profile`);
   out.push(`Unsubscribe: ${input.unsubscribeUrl}`);
   if (input.footerAddress) out.push(input.footerAddress);
@@ -602,6 +644,29 @@ export function digestItemMetaLine(alert: DigestAlert): string | null {
   return source || date || null;
 }
 
+/**
+ * Reader-facing reason an item is in the digest — the "why am I seeing this?"
+ * line:
+ *
+ *  - `source === 'segment'` → `Because you follow <segment>` (e.g. `Because you
+ *    follow Platform Holders & Big Tech`). A segment-sourced item whose segment
+ *    name is missing/blank falls back to a generic `From a segment you follow`
+ *    so the line never renders half-built.
+ *  - everything else (incl. `'watchlist'` and legacy alerts with no `source`) →
+ *    `On your watchlist`, matching the digest's watchlist-first history.
+ *
+ * The segment display string may contain `&`; callers escape it for the HTML
+ * part (see {@link renderDigestHtml}). The plain-text part uses the string
+ * verbatim.
+ */
+export function digestItemReason(alert: DigestAlert): string {
+  if (alert?.source === "segment") {
+    const segment = typeof alert.segment === "string" ? alert.segment.trim() : "";
+    return segment ? `Because you follow ${segment}` : "From a segment you follow";
+  }
+  return "On your watchlist";
+}
+
 /** Monday (UTC) of the week containing the newest story, or `null`. */
 function digestWeekStart(alerts: DigestAlert[]): Date | null {
   let newest = "";
@@ -705,6 +770,22 @@ function metaRowHtml(alert: DigestAlert, leftHtml: string | null): string {
   );
 }
 
+/**
+ * Muted "why you're seeing this" line for one item — `On your watchlist` or
+ * `Because you follow <segment>`. Rendered directly under the headline, above
+ * the source/date meta row. The segment display string is HTML-escaped, so a
+ * name like `Platform Holders & Big Tech` renders `&amp;` and never breaks the
+ * markup. Returns `""` only for a falsy alert (never happens for a sorted item).
+ */
+function reasonLineHtml(alert: DigestAlert): string {
+  const reason = digestItemReason(alert);
+  if (!reason) return "";
+  return (
+    `<p class="c-mut" style="margin:3px 0 0;font-size:11px;line-height:15px;color:#9ca3af;">` +
+    `${escapeHtml(reason)}</p>`
+  );
+}
+
 /** Hidden preheader: lead story + the next (up to two) company names. */
 export function renderDigestPreheader(alerts: DigestAlert[]): string {
   const sorted = sortDigestAlerts(alerts);
@@ -715,7 +796,13 @@ export function renderDigestPreheader(alerts: DigestAlert[]): string {
     if (!others.includes(a.entityName) && others.length < 2) others.push(a.entityName);
   }
   const also = others.length ? ` Also: ${others.join(", ")}.` : "";
-  return `${lead}${also}`;
+  // Flag the segment-sourced half of the digest so the inbox preview reflects
+  // why the mail arrived even before it is opened. Only when at least one item
+  // actually came from a followed segment.
+  const fromSegments = sorted.some((a) => a.source === "segment")
+    ? " Includes updates from segments you follow."
+    : "";
+  return `${lead}${also}${fromSegments}`;
 }
 
 /** `<style>` block: mso resets, mobile tweaks and the light-mode overrides. */
@@ -831,6 +918,7 @@ export function renderDigestHtml(input: DigestRenderInput): string {
         return (
           `<tr><td class="${last ? "" : "c-brd-bot"}" style="padding:11px 0;${border}">` +
           `<p style="margin:0;font-size:15px;line-height:21px;">${headlineHtml(a)}</p>` +
+          `${reasonLineHtml(a)}` +
           `${metaRowHtml(a, metaLeft)}` +
           `</td></tr>`
         );
@@ -863,6 +951,7 @@ export function renderDigestHtml(input: DigestRenderInput): string {
           return (
             `<tr><td class="c-brdtop" style="padding:9px 16px 10px;border-top:1px solid #2a2a2a;">` +
             `<p style="margin:0;font-size:15px;line-height:21px;">${headlineHtml(a)}</p>` +
+            `${reasonLineHtml(a)}` +
             `${metaRowHtml(a, metaLeft)}</td></tr>`
           );
         })
@@ -897,11 +986,43 @@ export function renderDigestHtml(input: DigestRenderInput): string {
       : "";
 
   // ── footer ────────────────────────────────────────────────────────────────
-  const reason = companyNames.length
-    ? `You get this because these companies are on your watchlist: ${companyNames
+  // State every reason a reader might be receiving this: watchlisted companies
+  // and/or followed segments. Segment display strings may contain `&`, so they
+  // are escaped like the company names.
+  const segmentNames = Array.from(
+    new Set(
+      sorted
+        .filter((a) => a.source === "segment")
+        .map((a) => (typeof a.segment === "string" ? a.segment.trim() : ""))
+        .filter((s) => s.length > 0),
+    ),
+  ).sort((a, b) => a.localeCompare(b));
+  const hasSegments = sorted.some((a) => a.source === "segment");
+  // Only entities pulled in by the watchlist belong in the "on your watchlist"
+  // half of the footer — a segment-sourced company is not necessarily watched.
+  const watchlistCompanyNames = Array.from(
+    new Set(sorted.filter((a) => a.source !== "segment").map((a) => a.entityName)),
+  ).sort((a, b) => a.localeCompare(b));
+  const companiesPhrase = watchlistCompanyNames.length
+    ? `these companies are on your watchlist: ${watchlistCompanyNames
         .map((n) => escapeHtml(n))
-        .join(", ")}.`
-    : "You get this because you watch companies on your watchlist.";
+        .join(", ")}`
+    : "";
+  const segmentsPhrase = segmentNames.length
+    ? `you follow these segments: ${segmentNames.map((s) => escapeHtml(s)).join(", ")}`
+    : hasSegments
+      ? "you follow these segments"
+      : "";
+  let reason: string;
+  if (companiesPhrase && segmentsPhrase) {
+    reason = `You get this because ${companiesPhrase}, and ${segmentsPhrase}.`;
+  } else if (segmentsPhrase) {
+    reason = `You get this because ${segmentsPhrase}.`;
+  } else if (companiesPhrase) {
+    reason = `You get this because ${companiesPhrase}.`;
+  } else {
+    reason = "You get this because you watch companies on your watchlist.";
+  }
   // Deliberately quiet postal address: present, selectable and last, but low
   // contrast (dark ~#4a4a55 on #0a0a0f, light #9a9aa5 on #fff) so it reads as
   // fine print rather than a headline. Never hidden — CAN-SPAM needs a valid
@@ -1068,6 +1189,7 @@ export function buildSampleDigestAlerts(
       sourceName: "The Game Business",
       ticker: "ACME",
       isPublic: true,
+      source: "watchlist",
     },
     {
       entityName: "Northstar Interactive",
@@ -1083,6 +1205,11 @@ export function buildSampleDigestAlerts(
       sourceName: "PocketGamer.biz",
       ticker: null,
       isPublic: false,
+      // Segment-sourced sample so the admin preview renders the
+      // `Because you follow …` copy (and the `&` escaping) alongside the
+      // watchlist reason above.
+      source: "segment",
+      segment: "Platform Holders & Big Tech",
     },
     {
       entityName: "Cobalt Studios",
@@ -1098,6 +1225,7 @@ export function buildSampleDigestAlerts(
       sourceName: "GamesIndustry.biz",
       ticker: "CBLT",
       isPublic: true,
+      source: "watchlist",
     },
   ];
 
