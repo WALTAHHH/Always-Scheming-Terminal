@@ -76,6 +76,31 @@ export function mapStoredSegments(stored: unknown): SegmentLabel[] {
 export const SEGMENTS_DEFAULT_DISMISSED_KEY = "ast.segments-default-dismissed";
 
 /**
+ * URL query params that mean the user arrived with explicit filter state.
+ * `seg` is included: a segment filter the user picked manually must not be
+ * overwritten by the stored-segment default. The default itself writes `seg`
+ * once applied, so on reload this also suppresses re-seeding while the filter
+ * (and the URL param) persists.
+ */
+export const EXPLICIT_FILTER_PARAMS = [
+  "source",
+  "category",
+  "platform",
+  "theme",
+  "company",
+  "seg",
+  "q",
+  "mode",
+] as const;
+
+/** True when the given query params carry any explicit filter dimension. */
+export function hasExplicitFilterParams(params: {
+  has(key: string): boolean;
+}): boolean {
+  return EXPLICIT_FILTER_PARAMS.some((key) => params.has(key));
+}
+
+/**
  * Decide which `entities.segment` values the first-load default filter should
  * apply, given the user's stored preference strings and the two guards.
  *

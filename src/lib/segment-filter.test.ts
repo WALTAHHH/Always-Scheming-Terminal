@@ -4,6 +4,8 @@ import {
   segmentFromStoredString,
   mapStoredSegments,
   resolveDefaultSegments,
+  hasExplicitFilterParams,
+  EXPLICIT_FILTER_PARAMS,
   SEGMENTS_DEFAULT_DISMISSED_KEY,
 } from './segment-filter'
 
@@ -84,6 +86,34 @@ describe('mapStoredSegments', () => {
 describe('session dismissal key', () => {
   it('is a stable, namespaced key', () => {
     expect(SEGMENTS_DEFAULT_DISMISSED_KEY).toBe('ast.segments-default-dismissed')
+  })
+})
+
+describe('hasExplicitFilterParams (explicit-filter guard)', () => {
+  const params = (...entries: [string, string][]) => new URLSearchParams(entries)
+
+  it('treats an empty URL as no explicit filter state', () => {
+    expect(hasExplicitFilterParams(params())).toBe(false)
+    expect(hasExplicitFilterParams(new URLSearchParams())).toBe(false)
+  })
+
+  it('treats seg= as explicit so a manually picked segment filter is respected', () => {
+    // Regression: excluding `seg` let the stored-segment default overwrite a
+    // manual segment selection on reload.
+    expect(EXPLICIT_FILTER_PARAMS).toContain('seg')
+    expect(hasExplicitFilterParams(params(['seg', 'Platform Holders & Big Tech']))).toBe(true)
+    // `has()` semantics: a present-but-empty param still counts as explicit.
+    expect(hasExplicitFilterParams(params(['seg', '']))).toBe(true)
+  })
+
+  it('treats every other filter param as explicit', () => {
+    for (const key of EXPLICIT_FILTER_PARAMS) {
+      expect(hasExplicitFilterParams(params([key, 'x']))).toBe(true)
+    }
+  })
+
+  it('ignores unrelated query params', () => {
+    expect(hasExplicitFilterParams(params(['utm_source', 'x'], ['page', '2']))).toBe(false)
   })
 })
 

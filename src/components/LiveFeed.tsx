@@ -13,7 +13,11 @@ import { CompanyDrawerPortal, setGlobalItems } from "./CompanyDrawer";
 import { CompanyTrayBoundary } from "./ErrorBoundary";
 import { clusterItems } from "@/lib/cluster";
 import { MobileSwipeView } from "./MobileSwipeView";
-import { resolveDefaultSegments, SEGMENTS_DEFAULT_DISMISSED_KEY } from "@/lib/segment-filter";
+import {
+  hasExplicitFilterParams,
+  resolveDefaultSegments,
+  SEGMENTS_DEFAULT_DISMISSED_KEY,
+} from "@/lib/segment-filter";
 
 interface LiveFeedProps {
   initialItems: FeedItem[];
@@ -307,16 +311,7 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
     // the default itself has been applied it also writes `seg` to the URL, so
     // on reload this guard sees it as explicit and skips re-seeding — the
     // applied filter (and its URL param) persists without the chip reappearing.
-    const hasExplicitFilter = [
-      "source",
-      "category",
-      "platform",
-      "theme",
-      "company",
-      "seg",
-      "q",
-      "mode",
-    ].some((key) => searchParams.has(key));
+    const hasExplicitFilter = hasExplicitFilterParams(searchParams);
 
     fetch("/api/user/preferences")
       .then((r) => (r.ok ? r.json() : null))
