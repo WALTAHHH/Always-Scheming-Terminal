@@ -11,7 +11,7 @@ import { scoreCluster } from "@/lib/importance";
 import { groupByDate } from "@/lib/feed-grouping";
 
 // Parse filters from URL search params
-function parseFiltersFromParams(params: URLSearchParams): FilterState {
+export function parseFiltersFromParams(params: URLSearchParams): FilterState {
   return {
     sources: params.getAll("source"),
     categories: params.getAll("category"),

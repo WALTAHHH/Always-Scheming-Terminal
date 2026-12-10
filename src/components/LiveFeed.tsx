@@ -3,9 +3,8 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useSearchParams } from "next/navigation";
 import type { FeedItem } from "@/lib/database.types";
-import { Feed, matchesFilter } from "./Feed";
+import { Feed, matchesFilter, parseFiltersFromParams } from "./Feed";
 import type { FilterState } from "./FilterBar";
-import { EMPTY_FILTERS } from "./FilterBar";
 import { NewItemsBanner } from "./NewItemsBanner";
 import { SignalPanel, type SourceFilter } from "./SignalPanel";
 import { CompanyTray } from "./CompanyTray";
@@ -127,7 +126,14 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadMoreError, setLoadMoreError] = useState(false);
   const [newCount, setNewCount] = useState(0);
-  const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
+  const searchParams = useSearchParams();
+  // Hydrate filter state from the URL: an explicit filter (e.g. ?seg=…,
+  // ?theme=…) must survive a full page load. Without this the first render
+  // would show unfiltered items and Feed's URL-sync effect would erase the
+  // params 300ms later.
+  const [filters, setFilters] = useState<FilterState>(() =>
+    parseFiltersFromParams(searchParams)
+  );
   // True only while the first-load "your segments" default filter is active —
   // drives the "Filtered to your segments · Clear" chip. Any manual filter
   // change (or Clear) turns it off.
@@ -156,7 +162,6 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
   const topHeightRef = useRef(60);
   // Deep-link entry (digest CTA): `?view=signals&filter=watchlist`. Both are
   // allowlisted; absent/invalid values leave the normal persisted behaviour.
-  const searchParams = useSearchParams();
   const requestedView = parseViewParam(searchParams.get("view"));
   const requestedFilter = parseFilterParam(searchParams.get("filter"));
 
@@ -300,7 +305,9 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
   }, [items]);
 
   // Seed filters from user preferences on mount.
-  //   - interests → theme filter (existing behaviour, unchanged).
+  //   - interests → theme filter (existing behaviour, seeded only when the user
+  //     did not arrive with explicit filter state, so a shared/deep link is
+  //     never overwritten).
   //   - segments  → the default "your segments" filter, applied only when the
   //     user is signed in, has ≥1 segment that maps to a real entities.segment
   //     value, arrived with no explicit filter URL param, and has not cleared
@@ -310,7 +317,8 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
     // including `seg` (a segment filter the user picked in the drawer). Once
     // the default itself has been applied it also writes `seg` to the URL, so
     // on reload this guard sees it as explicit and skips re-seeding — the
-    // applied filter (and its URL param) persists without the chip reappearing.
+    // applied filter (and its URL param, hydrated into `filters` above)
+    // persists without the chip reappearing.
     const hasExplicitFilter = hasExplicitFilterParams(searchParams);
 
     fetch("/api/user/preferences")
@@ -319,12 +327,12 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
         const prefs = data?.preferences;
         if (!prefs) return;
 
+        // Explicit filters (URL params) win over every seeded dimension.
+        if (hasExplicitFilter) return;
+
         if (prefs.interests?.length) {
           setFilters((prev) => ({ ...prev, themes: prefs.interests }));
         }
-
-        // Signed-out / no prefs → nothing to seed. Explicit filters win.
-        if (hasExplicitFilter) return;
 
         let dismissed = false;
         try {
