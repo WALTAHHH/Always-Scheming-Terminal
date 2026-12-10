@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import { ALL_CATEGORIES, ALL_PLATFORMS, ALL_THEMES } from "@/lib/tagger";
+import { SEGMENT_LABELS } from "@/lib/segment-filter";
 
 interface TagOption {
   value: string;
@@ -15,6 +16,8 @@ export interface FilterState {
   platforms: string[];
   themes: string[];
   companies: string[];
+  /** entities.segment values (see src/lib/segment-filter.ts). */
+  segments: string[];
   search: string;
   mode: "and" | "or";
 }
@@ -25,6 +28,7 @@ export const EMPTY_FILTERS: FilterState = {
   platforms: [],
   themes: [],
   companies: [],
+  segments: [],
   search: "",
   mode: "or",
 };
@@ -150,6 +154,7 @@ export function FilterBar({ sources, tagCounts, onFilterChange }: FilterBarProps
     filters.platforms.length +
     filters.themes.length +
     filters.companies.length +
+    filters.segments.length +
     (filters.search.length > 0 ? 1 : 0);
 
   const hasActiveFilters = activeFilterCount > 0;
@@ -185,6 +190,14 @@ export function FilterBar({ sources, tagCounts, onFilterChange }: FilterBarProps
     .sort((a, b) => b.count - a.count);
 
   const companyOptions = toOptions("company");
+
+  // Segments are a fixed dimension (entities.segment values), so options come
+  // from the constant rather than from observed tag counts; counts are derived
+  // client-side via the company→segment map in Feed (tagCounts._segments).
+  const segmentOptions: TagOption[] = SEGMENT_LABELS.map((segment) => ({
+    value: segment,
+    count: tagCounts._segments?.[segment] || 0,
+  }));
 
 
   return (
@@ -299,6 +312,12 @@ export function FilterBar({ sources, tagCounts, onFilterChange }: FilterBarProps
                     onToggleValue={(v) => updateFilters({ companies: toggleInArray(filters.companies, v) })}
                   />
                 )}
+                <FilterSection
+                  label="Segment"
+                  options={segmentOptions}
+                  selected={filters.segments}
+                  onToggleValue={(v) => updateFilters({ segments: toggleInArray(filters.segments, v) })}
+                />
               </div>
             </div>
 
