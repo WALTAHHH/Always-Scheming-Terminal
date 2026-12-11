@@ -80,11 +80,17 @@ export default function IdentityCard({
 
       <div className="space-y-4">
         <div>
-          <label className="block text-sm font-medium text-ast-muted mb-2">
+          {/* a11y: explicit label association — the field's only name was its
+              placeholder, which is not a reliable accessible name. */}
+          <label
+            htmlFor="identity-display-name"
+            className="block text-sm font-medium text-ast-muted mb-2"
+          >
             Display Name
           </label>
           <div className="flex gap-2">
             <input
+              id="identity-display-name"
               type="text"
               value={displayName}
               onChange={(e) => onDisplayNameChange(e.target.value)}
@@ -133,10 +139,16 @@ export default function IdentityCard({
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-ast-muted mb-2">
+          {/* a11y (axe `label`, critical): the read-only email input had no
+              accessible name — the visible "Email" label was not associated. */}
+          <label
+            htmlFor="identity-email"
+            className="block text-sm font-medium text-ast-muted mb-2"
+          >
             Email
           </label>
           <input
+            id="identity-email"
             type="text"
             value={email}
             readOnly

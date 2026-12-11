@@ -142,14 +142,20 @@ export default function NotificationsCard({
           {/* R4 digest-dependency hint (§6c, §6 wireframe): the weekly digest
               only sends signals for companies you follow, so point a first-time
               user at the Companies card. Deliberately does not disable the
-              toggle — the preference is still savable before following anyone. */}
+              toggle — the preference is still savable before following anyone.
+              a11y (axe link-in-text-block): the link sits inside a paragraph, so
+              it must not be distinguishable by colour alone — it carries a
+              permanent underline drawn with the accent theme token. */}
           {!hasFollowing && (
             <p
               className="text-xs text-ast-muted mt-2 pl-7"
               data-testid="digest-following-hint"
             >
               Hint: Follow at least one company to receive alerts.{" "}
-              <a href="#following" className="text-ast-accent hover:underline">
+              <a
+                href="#following"
+                className="text-ast-accent underline decoration-ast-accent/60 underline-offset-2 hover:decoration-ast-accent"
+              >
                 Companies you follow
               </a>
             </p>

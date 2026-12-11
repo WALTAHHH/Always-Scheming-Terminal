@@ -405,9 +405,9 @@ export default function ProfilePage() {
     return (
       <div className="min-h-screen bg-ast-bg">
         <Header />
-        <div className="max-w-[976px] mx-auto px-4 pt-8 pb-24 sm:pb-8">
+        <main id="main" className="max-w-[976px] mx-auto px-4 pt-8 pb-24 sm:pb-8">
           <ProfileSkeleton />
-        </div>
+        </main>
       </div>
     );
   }
@@ -419,7 +419,11 @@ export default function ProfilePage() {
           reachable at 390px; reclaims the normal 2rem on sm+ where the
           button does not overlap the single column. */}
       <Header />
-      <div className="max-w-[976px] mx-auto px-4 pt-8 pb-24 sm:pb-8">
+      {/* a11y (axe landmark-one-main + region): every page section must sit in
+          a landmark. One <main> wraps the whole profile content — the anchor
+          rail and all cards — so no page content is left outside a landmark.
+          There is exactly one <main> in this document (Header supplies none). */}
+      <main id="main" className="max-w-[976px] mx-auto px-4 pt-8 pb-24 sm:pb-8">
         {loadState === "error" && (
           <LoadErrorBanner onRetry={() => setReloadKey((k) => k + 1)} />
         )}
@@ -504,7 +508,7 @@ export default function ProfilePage() {
           </section>
           </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }
