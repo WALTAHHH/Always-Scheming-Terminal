@@ -12,7 +12,9 @@ import {
 import IdentityCard from "@/components/profile/IdentityCard";
 import InterestsCard from "@/components/profile/InterestsCard";
 import SegmentsCard from "@/components/profile/SegmentsCard";
-import FollowingCard from "@/components/profile/FollowingCard";
+import FollowingCard, {
+  type UnwatchFailure,
+} from "@/components/profile/FollowingCard";
 import NotificationsCard from "@/components/profile/NotificationsCard";
 import SubscriptionCard from "@/components/profile/SubscriptionCard";
 import AccountCard from "@/components/profile/AccountCard";
@@ -101,7 +103,9 @@ export default function ProfilePage() {
   // Following / notification preferences (spec §5.4–§5.5).
   const [watchlist, setWatchlist] = useState<WatchlistEntry[]>([]);
   const [unwatching, setUnwatching] = useState<string | null>(null);
-  const [unwatchError, setUnwatchError] = useState<string | null>(null);
+  // R4: keep the failing row's id with the message so FollowingCard can offer
+  // a Retry that re-fires the DELETE for that exact entity.
+  const [unwatchError, setUnwatchError] = useState<UnwatchFailure | null>(null);
   // Full notification_prefs blob, round-tripped so toggling the digest never
   // clobbers other keys. Held in a ref: the digest save merges into the latest
   // blob without the save lifecycle re-rendering on every write.
@@ -355,7 +359,10 @@ export default function ProfilePage() {
         prev.filter((entry) => entry.entity_id !== entityId)
       );
     } else {
-      setUnwatchError("Couldn't unfollow that company — please try again.");
+      setUnwatchError({
+        entityId,
+        message: "Couldn't unfollow that company — please try again.",
+      });
     }
     setUnwatching(null);
   };
@@ -491,6 +498,7 @@ export default function ProfilePage() {
           <NotificationsCard
             digest={digestField}
             relevance={relevanceField}
+            hasFollowing={watchlist.length > 0}
             writesDisabled={writesDisabled}
           />
 

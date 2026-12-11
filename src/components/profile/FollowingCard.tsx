@@ -1,17 +1,23 @@
 "use client";
 
 /**
- * E3 — `FollowingCard` (spec §7 E3, IA §2 "Companies you follow").
+ * E3 + R4 — `FollowingCard` (spec §7 E3/R4, IA §2 "Companies you follow").
  *
- * The /profile "Following" section: the list of watched companies with the
+ * The /profile coverage section listing the watched companies with the
  * per-row unfollow control, the pending/error states, and the pinned empty
  * state.
  *
- * Pure presentational extraction of the markup that used to live inline in
- * `app/profile/page.tsx` — no behaviour change. The watchlist, the in-flight id,
- * the error message and the DELETE handler stay in the page; this component
- * receives values + callbacks as props. The two copy constants (`FOLLOWING_EMPTY_STATE`,
- * `UNKNOWN_COMPANY`) move here with the markup, since only this card renders them.
+ * R4 (spec §6c, wireframes §6):
+ *   - the card title is "Companies you follow" (was "Following"), with the
+ *     count appended when the list is non-empty;
+ *   - a failed unfollow now offers "Retry" next to the message, re-firing the
+ *     DELETE for the row that failed instead of making the user hunt for it;
+ *   - the card carries the `#following` anchor the digest card's dependency
+ *     hint links to.
+ *
+ * Presentational only: the watchlist, the in-flight id, the failure state and
+ * the DELETE handler stay in the page; this component receives values +
+ * callbacks as props.
  */
 
 import ProfileCard from "./ProfileCard";
@@ -19,6 +25,7 @@ import type { WatchlistEntry } from "@/lib/watchlist";
 
 // Exact empty-state copy for the Following section (spec §5.4). Kept as a
 // literal constant so source-assertion/copy tests can match it verbatim.
+// §8: this wording is pinned — do not change it without updating its test.
 const FOLLOWING_EMPTY_STATE =
   "You're not watching any companies yet. Open any company from the feed and tap ★ Watch.";
 
@@ -27,13 +34,22 @@ const FOLLOWING_EMPTY_STATE =
 // user nothing and looks like a bug.
 const UNKNOWN_COMPANY = "Unknown company";
 
+/**
+ * The last failed unfollow. R4 keeps the entity_id alongside the message so the
+ * error row can offer a Retry that re-fires the DELETE for that exact row.
+ */
+export interface UnwatchFailure {
+  entityId: string;
+  message: string;
+}
+
 export interface FollowingCardProps {
   /** The watched companies to list (empty ⇒ pinned empty state). */
   watchlist: WatchlistEntry[];
   /** entity_id of the row whose DELETE is in flight, or null. */
   unwatching: string | null;
-  /** Message shown when the last unfollow failed, or null. */
-  unwatchError: string | null;
+  /** The failed unfollow (message + row id) shown with a Retry, or null. */
+  unwatchError: UnwatchFailure | null;
   /** P0-1: true while writes are gated off (load failed) — unfollow is inert. */
   writesDisabled: boolean;
   /** Fired with the entity_id when the user clicks a row's unfollow button. */
@@ -48,7 +64,24 @@ export default function FollowingCard({
   onUnwatch,
 }: FollowingCardProps) {
   return (
-    <ProfileCard title="Following">
+    <ProfileCard
+      title={
+        <>
+          Companies you follow
+          {watchlist.length > 0 && (
+            <span className="font-normal text-ast-muted">
+              {" "}
+              ({watchlist.length})
+            </span>
+          )}
+        </>
+      }
+    >
+      {/* Anchor target for the digest card's "follow a company" hint (§6c).
+          ProfileCard has no id prop yet — R1 owns the rail anchors, so keep
+          this local to the card rather than widening the shell here. */}
+      <span id="following" className="block scroll-mt-24" aria-hidden="true" />
+
       <p className="text-sm text-ast-muted mb-4">
         Companies you watch. When a high-importance signal lands on one, it
         shows up in your alerts and weekly digest.
@@ -114,8 +147,21 @@ export default function FollowingCard({
             })}
           </ul>
           {unwatchError && (
-            <p className="mt-3 text-sm text-red-400" role="alert">
-              {unwatchError}
+            <p
+              className="mt-3 text-sm text-red-400"
+              role="alert"
+              data-testid="following-error"
+            >
+              {unwatchError.message}{" "}
+              <button
+                type="button"
+                onClick={() => onUnwatch(unwatchError.entityId)}
+                disabled={writesDisabled || unwatching !== null}
+                aria-disabled={writesDisabled || unwatching !== null}
+                className="underline underline-offset-2 hover:text-red-300 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Retry
+              </button>
             </p>
           )}
         </>

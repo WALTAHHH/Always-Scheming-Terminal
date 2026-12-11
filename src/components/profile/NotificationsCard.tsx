@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * R3 — `NotificationsCard` (spec §7 R3, §4 "Notification controls").
+ * E3 + R3 + R4 — `NotificationsCard` (spec §7 R3, §4 "Notification controls").
  *
  * The /profile "Notifications" section:
  *
@@ -14,6 +14,10 @@
  * hook (spec §3): each shows its own `Saving…` → `✓ Saved · Undo` →
  * `Couldn't save — Retry` line next to itself, with a 5 s Undo and rollback to
  * the last server-confirmed value on failure.
+ *
+ * R4 (spec §6c, §4b): when the user follows no company, the digest would send
+ * nothing, so a hint row points up to the "Companies you follow" card. The
+ * toggle stays usable — the preference is savable before following anyone.
  *
  * The card owns no fetch and no state: the page owns the save lifecycle and
  * passes the two `SaveField`s (from `useSaveField`) plus the P0-1 write gate as
@@ -34,6 +38,12 @@ export interface NotificationsCardProps {
   digest: SaveField<boolean>;
   /** Relevance-level save field — value is `watchlist_min_score`. */
   relevance: SaveField<number>;
+  /**
+   * R4: whether the user follows at least one company. The digest only sends
+   * for companies you follow, so with none the card shows the dependency hint
+   * (§6c "Notifications, Following empty"). The toggle stays usable.
+   */
+  hasFollowing: boolean;
   /** P0-1: true while writes are gated off (load failed) — every control is inert. */
   writesDisabled: boolean;
 }
@@ -85,6 +95,7 @@ function RelevanceRadio({
 export default function NotificationsCard({
   digest,
   relevance,
+  hasFollowing,
   writesDisabled,
 }: NotificationsCardProps) {
   // A stored value that is none of the three presets (set before this change)
@@ -127,6 +138,22 @@ export default function NotificationsCard({
               disabled={writesDisabled}
             />
           </div>
+
+          {/* R4 digest-dependency hint (§6c, §6 wireframe): the weekly digest
+              only sends signals for companies you follow, so point a first-time
+              user at the Companies card. Deliberately does not disable the
+              toggle — the preference is still savable before following anyone. */}
+          {!hasFollowing && (
+            <p
+              className="text-xs text-ast-muted mt-2 pl-7"
+              data-testid="digest-following-hint"
+            >
+              Hint: Follow at least one company to receive alerts.{" "}
+              <a href="#following" className="text-ast-accent hover:underline">
+                Companies you follow
+              </a>
+            </p>
+          )}
         </div>
 
         {/* Relevance level — segmented control, commit on click (§4a). */}
