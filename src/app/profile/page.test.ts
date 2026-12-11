@@ -345,9 +345,7 @@ describe('P0-1 — every write path is guarded (source assertions)', () => {
       handleToggleSegment: ['const handleToggleSegment', 'const segmentsDirty'],
       handleSaveSegments: ['const handleSaveSegments', 'const getInitials'],
       handleUnwatch: ['const handleUnwatch', 'const saveNotificationPrefs'],
-      saveNotificationPrefs: ['const saveNotificationPrefs', 'const handleToggleDigest'],
-      handleToggleDigest: ['const handleToggleDigest', 'const handleMinScoreChange'],
-      handleMinScoreChange: ['const handleMinScoreChange', 'if (loadState === "loading")'],
+      saveNotificationPrefs: ['const saveNotificationPrefs', 'const saveDigest'],
     }
 
     for (const [name, [startMarker, endMarker]] of Object.entries(handlers)) {
@@ -526,6 +524,87 @@ describe('Profile segments save bar — no overlap (card t_11475758)', () => {
   test('the page container reserves bottom padding for the FeedbackButton', () => {
     // pb-24 on <640px, normal 2rem on sm+.
     expect(pageSrc).toContain('px-4 pt-8 pb-24 sm:pb-8')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Card t_404a664b (R3): relevance segmented control (0.90/0.75/0.50) + digest
+// copy, committed on click through the shared useSaveField hook.
+// ---------------------------------------------------------------------------
+
+describe('R3 — notifications: relevance levels + digest copy', () => {
+  const pageSrc = fs.readFileSync(path.resolve(__dirname, 'page.tsx'), 'utf-8')
+  const cardSrc = fs.readFileSync(
+    path.resolve(__dirname, '../../components/profile/NotificationsCard.tsx'),
+    'utf-8'
+  )
+
+  test('the raw 0.75 slider is gone from the notifications card', () => {
+    expect(cardSrc).not.toContain('type="range"')
+    expect(cardSrc).not.toContain('Alert threshold')
+    expect(cardSrc).not.toContain('onMinScoreChange')
+  })
+
+  test('renders the three approved relevance levels from the shared module', () => {
+    expect(cardSrc).toContain('NOTIFICATION_LEVELS.map')
+    expect(cardSrc).toContain('from "@/lib/notification-levels"')
+    // The three labels are defined in the module, not hard-coded twice.
+    const levels = fs.readFileSync(
+      path.resolve(__dirname, '../../lib/notification-levels.ts'),
+      'utf-8'
+    )
+    expect(levels).toContain('Top signals only')
+    expect(levels).toContain('Balanced')
+    expect(levels).toContain('Broad')
+    expect(levels).toContain('0.9')
+    expect(levels).toContain('0.75')
+    expect(levels).toContain('0.5')
+  })
+
+  test('the digest copy states Monday UTC / Sunday afternoon Pacific accurately', () => {
+    expect(cardSrc).toContain('Email me a weekly digest')
+    expect(cardSrc).toMatch(/Mondays \(UTC\)/)
+    expect(cardSrc).toMatch(/Sunday afternoon in Pacific/)
+    // The old vague "Weekly Watchlist Digest" label is gone.
+    expect(cardSrc).not.toContain('Weekly Watchlist Digest')
+  })
+
+  test('both controls commit on click via the shared useSaveField hook', () => {
+    // The page owns the lifecycle and wires one hook per control.
+    expect(pageSrc).toContain('import { useSaveField } from "@/components/profile/useSaveField"')
+    expect(pageSrc).toMatch(/useSaveField<boolean>\(\{[\s\S]*?save: saveDigest/)
+    expect(pageSrc).toMatch(/useSaveField<number>\(\{[\s\S]*?save: saveRelevance/)
+    // Writes are gated on a successful load (spec §3 rule 5).
+    expect(pageSrc).toMatch(/useSaveField<boolean>\(\{[\s\S]*?enabled: loadState === "ready"/)
+    // The card renders the shared status line next to each control.
+    expect(cardSrc).toContain('import SaveStatus from "./SaveStatus"')
+    expect((cardSrc.match(/<SaveStatus/g) ?? []).length).toBe(2)
+    // Commit-on-click: the radios/toggle call setValue, never a fetch.
+    expect(cardSrc).toContain('digest.setValue(!digest.value)')
+    expect(cardSrc).toContain('relevance.setValue(level.value)')
+    expect(cardSrc).not.toContain('fetch(')
+  })
+
+  test('a non-preset stored value is surfaced as Custom, never coerced', () => {
+    expect(cardSrc).toContain('customLevelLabel(customValue)')
+    expect(cardSrc).toContain('notificationLevelForValue(relevance.value) === null')
+  })
+
+  test('the card is wired into the page with the two save fields', () => {
+    expect(pageSrc).toContain('<NotificationsCard')
+    expect(pageSrc).toContain('digest={digestField}')
+    expect(pageSrc).toContain('relevance={relevanceField}')
+    expect(pageSrc).toContain('writesDisabled={writesDisabled}')
+  })
+
+  test('the notification save paths stay guarded on a successful load (P0-1)', () => {
+    for (const marker of ['const saveDigest', 'const saveRelevance']) {
+      const start = pageSrc.indexOf(marker)
+      expect(start, marker).toBeGreaterThan(-1)
+      expect(pageSrc.slice(start, start + 200)).toContain(
+        'if (loadState !== "ready") return'
+      )
+    }
   })
 })
 

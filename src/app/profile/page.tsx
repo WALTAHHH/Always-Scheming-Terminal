@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { createAuthBrowserClient } from "@/lib/supabase";
 import { Profile, UserPreferences } from "@/lib/database.types";
@@ -20,6 +20,7 @@ import { validateDisplayName } from "@/lib/display-name";
 import { useUnsavedGuard } from "@/components/profile/useUnsavedGuard";
 import { Header } from "@/components/Header";
 import ProfileNav from "@/components/profile/ProfileNav";
+import { useSaveField } from "@/components/profile/useSaveField";
 import {
   getInitialLoadState,
   isLoadablePreferencesPayload,
@@ -101,15 +102,14 @@ export default function ProfilePage() {
   const [watchlist, setWatchlist] = useState<WatchlistEntry[]>([]);
   const [unwatching, setUnwatching] = useState<string | null>(null);
   const [unwatchError, setUnwatchError] = useState<string | null>(null);
-  // Full notification_prefs blob, round-tripped so we don't clobber other keys.
-  const [notificationPrefs, setNotificationPrefs] = useState<
-    Record<string, unknown>
-  >({});
+  // Full notification_prefs blob, round-tripped so toggling the digest never
+  // clobbers other keys. Held in a ref: the digest save merges into the latest
+  // blob without the save lifecycle re-rendering on every write.
+  const notificationPrefsRef = useRef<Record<string, unknown>>({});
+  // Server-confirmed values loaded from preferences. The editable copies are
+  // owned by the useSaveField hooks below (spec §3: one save model).
   const [digestEnabled, setDigestEnabled] = useState(false);
   const [minScore, setMinScore] = useState(DEFAULT_WATCHLIST_MIN_SCORE);
-  const [prefsStatus, setPrefsStatus] = useState<
-    "idle" | "saving" | "saved" | "error"
-  >("idle");
 
   // Only a fully-loaded page may mutate server state. Every write handler checks
   // this first (defence in depth) and every control renders disabled when it is
@@ -161,7 +161,7 @@ export default function ProfilePage() {
         // explicit `true` shows the toggle ON (matching `isDigestEnabled`).
         // The legacy `digest` key is ignored.
         const blob = (prefs.notification_prefs ?? {}) as Record<string, unknown>;
-        setNotificationPrefs(blob);
+        notificationPrefsRef.current = blob;
         setDigestEnabled(blob.watchlist_email === true);
         setMinScore(
           typeof prefs.watchlist_min_score === "number"
@@ -194,13 +194,6 @@ export default function ProfilePage() {
     const timer = setTimeout(() => setSegmentStatus("idle"), 2500);
     return () => clearTimeout(timer);
   }, [segmentStatus]);
-
-  // Auto-dismiss the notification-prefs "Saved" confirmation.
-  useEffect(() => {
-    if (prefsStatus !== "saved") return;
-    const timer = setTimeout(() => setPrefsStatus("idle"), 2500);
-    return () => clearTimeout(timer);
-  }, [prefsStatus]);
 
   // Auto-dismiss the interest "Saved" confirmation.
   useEffect(() => {
@@ -367,47 +360,57 @@ export default function ProfilePage() {
     setUnwatching(null);
   };
 
-  // --- Notification preferences (spec §5.5) -------------------------------
+  // --- Notification preferences (spec §5.5, §4) ---------------------------
   // Persist a partial update through the existing PATCH /api/user/preferences.
+  // It THROWS on failure (rather than swallowing it) so the shared useSaveField
+  // hook can roll back to the last server-confirmed value (spec §3 rule 4).
   const saveNotificationPrefs = async (payload: Record<string, unknown>) => {
     // P0-1: never PATCH unless the real preferences loaded.
     if (loadState !== "ready") return;
-    setPrefsStatus("saving");
-    try {
-      const response = await fetch("/api/user/preferences", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (!response.ok) {
-        throw new Error(`Failed to save preferences (${response.status})`);
-      }
-      setPrefsStatus("saved");
-    } catch (err) {
-      console.error("Failed to save notification preferences", err);
-      setPrefsStatus("error");
+    const response = await fetch("/api/user/preferences", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+      throw new Error(`Failed to save preferences (${response.status})`);
     }
   };
 
-  // Weekly digest on/off. `watchlist_email` is the single canonical gate read
-  // by the fan-out + unsubscribe routes; the legacy `digest` key is dropped
-  // from the blob so the UI and the backend can never disagree again.
-  const handleToggleDigest = async () => {
-    if (loadState !== "ready") return;
-    const next = !digestEnabled;
+  // Weekly digest on/off. `watchlist_email` is the single canonical gate read by
+  // the fan-out + unsubscribe routes; the legacy `digest` key is dropped from
+  // the blob so the UI and the backend can never disagree again. Merges into the
+  // latest round-tripped blob so no other notification_prefs key is clobbered.
+  const saveDigest = async (next: boolean): Promise<boolean> => {
+    if (loadState !== "ready") return next;
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { digest: _legacyDigest, ...rest } = notificationPrefs;
+    const { digest: _legacyDigest, ...rest } = notificationPrefsRef.current;
     const nextBlob = { ...rest, watchlist_email: next };
-    setDigestEnabled(next);
-    setNotificationPrefs(nextBlob);
     await saveNotificationPrefs({ notification_prefs: nextBlob });
+    notificationPrefsRef.current = nextBlob;
+    return next;
   };
 
-  const handleMinScoreChange = async (value: number) => {
-    if (loadState !== "ready") return;
-    setMinScore(value);
-    await saveNotificationPrefs({ watchlist_min_score: value });
+  // Relevance level (spec §4a): the selected preset stores `watchlist_min_score`.
+  const saveRelevance = async (next: number): Promise<number> => {
+    if (loadState !== "ready") return next;
+    await saveNotificationPrefs({ watchlist_min_score: next });
+    return next;
   };
+
+  // Commit-on-click autosave + 5 s Undo (spec §3 / §4). One hook per control so
+  // each renders its own status line next to itself. Writes are gated on a
+  // successful load (rule 5), so a failed GET leaves both controls read-only.
+  const digestField = useSaveField<boolean>({
+    initialValue: digestEnabled,
+    save: saveDigest,
+    enabled: loadState === "ready",
+  });
+  const relevanceField = useSaveField<number>({
+    initialValue: minScore,
+    save: saveRelevance,
+    enabled: loadState === "ready",
+  });
 
   if (loadState === "loading") {
     return (
@@ -486,12 +489,9 @@ export default function ProfilePage() {
 
           {/* 5. Notifications — spec §5.5 (replaces the disabled stub) */}
           <NotificationsCard
-            digestEnabled={digestEnabled}
-            minScore={minScore}
-            status={prefsStatus}
+            digest={digestField}
+            relevance={relevanceField}
             writesDisabled={writesDisabled}
-            onToggleDigest={handleToggleDigest}
-            onMinScoreChange={handleMinScoreChange}
           />
 
           {/* 6. Subscription (stub) */}
