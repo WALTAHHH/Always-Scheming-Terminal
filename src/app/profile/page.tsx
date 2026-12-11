@@ -11,6 +11,7 @@ import {
   type WatchlistEntry,
 } from "@/lib/watchlist";
 import TagPicker from "@/components/TagPicker";
+import IdentityCard from "@/components/profile/IdentityCard";
 import {
   getInitialLoadState,
   isLoadablePreferencesPayload,
@@ -387,63 +388,15 @@ export default function ProfilePage() {
 
         <div className="space-y-6">
           {/* 1. Identity */}
-          <section className="bg-ast-surface border border-ast-border rounded-lg p-6">
-            <h2 className="text-lg font-semibold text-ast-text mb-4">Identity</h2>
-            
-            <div className="flex items-center gap-4 mb-4">
-              <div className="w-16 h-16 rounded-full bg-ast-accent/20 border-2 border-ast-accent/40 flex items-center justify-center text-ast-accent text-xl font-semibold">
-                {getInitials(displayName || email)}
-              </div>
-              <div className="flex-1">
-                <div className="text-sm text-ast-muted mb-1">Avatar</div>
-                <div className="text-xs text-ast-muted">Initials from your name or email</div>
-              </div>
-            </div>
-
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-ast-muted mb-2">
-                  Display Name
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    disabled={writesDisabled}
-                    aria-disabled={writesDisabled}
-                    className="flex-1 px-3 py-2 bg-ast-bg border border-ast-border rounded text-ast-text focus:outline-none focus:ring-2 focus:ring-ast-accent disabled:opacity-50 disabled:cursor-not-allowed"
-                    placeholder="Your display name"
-                  />
-                  <button
-                    onClick={handleSaveDisplayName}
-                    disabled={saving || writesDisabled}
-                    aria-disabled={saving || writesDisabled}
-                    className="px-4 py-2 bg-ast-accent text-ast-bg rounded font-medium hover:bg-ast-accent/90 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {saving ? "Saving..." : "Save"}
-                  </button>
-                </div>
-                {displayName === email.split('@')[0] && (
-                  <p className="text-xs text-ast-muted mt-2">
-                    Auto-set from your email — feel free to update
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-ast-muted mb-2">
-                  Email
-                </label>
-                <input
-                  type="text"
-                  value={email}
-                  readOnly
-                  className="w-full px-3 py-2 bg-ast-bg/50 border border-ast-border rounded text-ast-muted cursor-not-allowed"
-                />
-              </div>
-            </div>
-          </section>
+          <IdentityCard
+            displayName={displayName}
+            email={email}
+            initials={getInitials(displayName || email)}
+            saving={saving}
+            writesDisabled={writesDisabled}
+            onDisplayNameChange={setDisplayName}
+            onSave={handleSaveDisplayName}
+          />
 
           {/* 2. Interests */}
           <section className="bg-ast-surface border border-ast-border rounded-lg p-6">
