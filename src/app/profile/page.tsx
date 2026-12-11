@@ -17,6 +17,7 @@ import NotificationsCard from "@/components/profile/NotificationsCard";
 import SubscriptionCard from "@/components/profile/SubscriptionCard";
 import AccountCard from "@/components/profile/AccountCard";
 import { validateDisplayName } from "@/lib/display-name";
+import { useUnsavedGuard } from "@/components/profile/useUnsavedGuard";
 import {
   getInitialLoadState,
   isLoadablePreferencesPayload,
@@ -285,6 +286,17 @@ export default function ProfilePage() {
   const segmentsDirty =
     segments.length !== savedSegments.length ||
     segments.some((s) => !savedSegments.includes(s));
+
+  // F3 (P0-2): display name and segments are the two explicit-Save controls
+  // (Matt, Dec 10), so a navigation away while either has uncommitted edits
+  // silently discards them. `displayNameDirty` is true while the field differs
+  // from the server-confirmed name — including the window while a save is in
+  // flight, since `profile` only adopts the new value on success. The guard
+  // arms only while one of these two edits is pending; committed autosave
+  // controls (chips, digest toggle, relevance level) never trigger it.
+  const displayNameDirty = displayName !== (profile?.display_name ?? "");
+  const unsavedEdits = displayNameDirty || segmentsDirty;
+  useUnsavedGuard(unsavedEdits);
 
   const handleSaveSegments = async () => {
     // P0-1: never PATCH unless the real preferences loaded.
