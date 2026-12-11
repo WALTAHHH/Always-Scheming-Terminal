@@ -143,7 +143,7 @@ export default function SegmentsCard({
           onClick={onSave}
           disabled={!dirty || status === "saving" || writesDisabled}
           aria-disabled={!dirty || status === "saving" || writesDisabled}
-          className="px-4 py-2 bg-ast-accent text-ast-bg rounded font-medium hover:bg-ast-accent/90 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="px-4 py-2 bg-ast-accent text-ast-bg rounded font-medium hover:bg-ast-accent/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ast-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-ast-bg disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {status === "saving" ? "Saving..." : "Save preferences"}
         </button>
