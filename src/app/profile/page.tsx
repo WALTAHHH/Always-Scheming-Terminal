@@ -87,10 +87,6 @@ export default function ProfilePage() {
   const [displayNameError, setDisplayNameError] = useState<string | null>(null);
   const [interests, setInterests] = useState<string[]>([]);
   const [segments, setSegments] = useState<string[]>([]);
-  // Interest save state (mirrors the segments/notification patterns).
-  const [interestsStatus, setInterestsStatus] = useState<
-    "idle" | "saving" | "saved" | "error"
-  >("idle");
 
   // Segment save state (issue #112): explicit Save button + dirty tracking.
   // The checkbox list autosaved silently before, so users had no visible
@@ -199,13 +195,6 @@ export default function ProfilePage() {
     return () => clearTimeout(timer);
   }, [segmentStatus]);
 
-  // Auto-dismiss the interest "Saved" confirmation.
-  useEffect(() => {
-    if (interestsStatus !== "saved") return;
-    const timer = setTimeout(() => setInterestsStatus("idle"), 2500);
-    return () => clearTimeout(timer);
-  }, [interestsStatus]);
-
   // F4: auto-dismiss the display-name "Saved" confirmation.
   useEffect(() => {
     if (displayNameStatus !== "saved") return;
@@ -261,30 +250,23 @@ export default function ProfilePage() {
   // F4: the display name differs from the last server-confirmed value.
   const displayNameDirty = displayName !== savedDisplayName;
 
-  // Persist the full interest selection (auto-saved, like before). The picker
-  // only produces values that exist in the tag catalogue or that were already
-  // saved, so a 400 means the catalogue changed under us — revert and surface it.
-  const handleInterestsChange = async (next: string[]) => {
+  // R6: write the full interest selection. The InterestsCard owns the optimistic
+  // value, the serialised in-flight queue and the 5s Undo via useSaveField; this
+  // handler is only the network call. It must reject on failure so the hook can
+  // roll back to the last server-confirmed selection and surface Retry.
+  const saveInterests = async (next: string[]): Promise<string[] | void> => {
     // P0-1: never PATCH unless the real preferences loaded.
     if (loadState !== "ready") return;
-    const previous = interests;
-    setInterests(next);
-    setInterestsStatus("saving");
-    try {
-      const response = await fetch("/api/user/preferences", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ interests: next }),
-      });
-      if (!response.ok) {
-        throw new Error(`Failed to save interests (${response.status})`);
-      }
-      setInterestsStatus("saved");
-    } catch (err) {
-      console.error("Failed to save interests", err);
-      setInterests(previous); // revert the optimistic update
-      setInterestsStatus("error");
+    const response = await fetch("/api/user/preferences", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ interests: next }),
+    });
+    if (!response.ok) {
+      throw new Error(`Failed to save interests (${response.status})`);
     }
+    // PATCH responds { success: true } with no echoed value → return void so the
+    // hook keeps the attempted selection as the confirmed one.
   };
 
   // Toggle a segment locally only — the change is persisted when the user
@@ -469,10 +451,9 @@ export default function ProfilePage() {
 
           {/* 2. Interests */}
           <InterestsCard
-            interests={interests}
-            status={interestsStatus}
+            initialValue={interests}
+            save={saveInterests}
             writesDisabled={writesDisabled}
-            onChange={handleInterestsChange}
           />
 
           {/* 3. Segments */}
