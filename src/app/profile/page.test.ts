@@ -410,7 +410,65 @@ describe('P0-1 — no refetch on re-render (audit S6)', () => {
 
   test('renders the loading UI only while the request is in flight', () => {
     expect(src).toContain('if (loadState === "loading")')
-    expect(src).toContain('Loading...')
+    // §6c (R1): the centred "Loading..." text is replaced by a page skeleton.
+    expect(src).toContain('function ProfileSkeleton()')
+    expect(src).toContain('data-testid="profile-skeleton"')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Card t_7eb077be (R1): IA shell — Header mount, anchor nav, 720px, skeleton.
+// ---------------------------------------------------------------------------
+describe('R1 — IA shell (§2/§6/§7)', () => {
+  const src = fs.readFileSync(path.resolve(__dirname, 'page.tsx'), 'utf-8')
+  const navSrc = fs.readFileSync(
+    path.resolve(__dirname, '../../components/profile/ProfileNav.tsx'),
+    'utf-8'
+  )
+
+  test('mounts the existing site Header (§8: do not restyle it)', () => {
+    expect(src).toContain('import { Header } from "@/components/Header"')
+    expect(src).toContain('<Header />')
+    // The bespoke back button is replaced by the mounted Header.
+    expect(src).not.toContain('Back to Terminal')
+  })
+
+  test('renders the anchor nav shell', () => {
+    expect(src).toContain(
+      'import ProfileNav from "@/components/profile/ProfileNav"'
+    )
+    expect(src).toContain('<ProfileNav />')
+  })
+
+  test('desktop rail is lg-only and sticky; mobile strip is sticky too', () => {
+    expect(navSrc).toContain('profile-nav-rail')
+    expect(navSrc).toContain('profile-nav-strip')
+    // rail hidden below lg, strip hidden at lg+.
+    expect(navSrc).toMatch(/hidden lg:block/)
+    expect(navSrc).toMatch(/lg:hidden/)
+    expect(navSrc).toContain('min-h-11') // 44px tap targets (§2)
+    expect(navSrc).toContain('top-24') // sticky rail offset (§2)
+  })
+
+  test('content column is capped at 720px (§2 layout token)', () => {
+    expect(src).toContain('max-w-[720px]')
+  })
+
+  test('skeleton replaces the centred Loading text', () => {
+    // The old centred "Loading..." DOM node is gone (a comment may still name it).
+    expect(src).not.toContain('>Loading...')
+    expect(src).toContain('profile-skeleton')
+  })
+
+  test('every nav anchor resolves to a section id in page.tsx', () => {
+    const ids = [...navSrc.matchAll(/id:\s*"([a-z-]+)"/g)].map((m) => m[1])
+    // Basics, Interests, Segments, Companies, Digest, Plan & API.
+    expect(ids.length).toBe(6)
+    for (const id of ids) {
+      expect(src, `page.tsx is missing section id="${id}"`).toContain(
+        `id="${id}"`
+      )
+    }
   })
 })
 

@@ -18,6 +18,8 @@ import SubscriptionCard from "@/components/profile/SubscriptionCard";
 import AccountCard from "@/components/profile/AccountCard";
 import { validateDisplayName } from "@/lib/display-name";
 import { useUnsavedGuard } from "@/components/profile/useUnsavedGuard";
+import { Header } from "@/components/Header";
+import ProfileNav from "@/components/profile/ProfileNav";
 import {
   getInitialLoadState,
   isLoadablePreferencesPayload,
@@ -35,6 +37,25 @@ const DEFAULT_WATCHLIST_MIN_SCORE = 0.75;
 //   'error'   — request failed (network throw, non-OK status, or a body with no
 //               `preferences` object); render read-only + the Retry banner so a
 //               later edit can never PATCH empty defaults over the real data.
+// §6c: page-level loading skeleton — a header bar + 5 card shells, matching
+// the admin `animate-pulse` pattern. Replaces the centred "Loading..." text.
+function ProfileSkeleton() {
+  return (
+    <div data-testid="profile-skeleton" aria-hidden="true" className="animate-pulse">
+      <div className="mb-6 h-7 w-40 rounded bg-ast-surface" />
+      <div className="space-y-6">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <div key={i} className="rounded-lg border border-ast-border bg-ast-surface p-6">
+            <div className="mb-4 h-4 w-32 rounded bg-ast-bg" />
+            <div className="mb-2 h-3 w-3/4 rounded bg-ast-bg/70" />
+            <div className="h-3 w-1/2 rounded bg-ast-bg/70" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function ProfilePage() {
   const router = useRouter();
   // P1-8/S6: createAuthBrowserClient() returns a new client on every call, so
@@ -289,12 +310,12 @@ export default function ProfilePage() {
 
   // F3 (P0-2): display name and segments are the two explicit-Save controls
   // (Matt, Dec 10), so a navigation away while either has uncommitted edits
-  // silently discards them. `displayNameDirty` is true while the field differs
-  // from the server-confirmed name — including the window while a save is in
-  // flight, since `profile` only adopts the new value on success. The guard
-  // arms only while one of these two edits is pending; committed autosave
-  // controls (chips, digest toggle, relevance level) never trigger it.
-  const displayNameDirty = displayName !== (profile?.display_name ?? "");
+  // silently discards them. `displayNameDirty` (defined above) is true while the
+  // field differs from the server-confirmed name — including the window while a
+  // save is in flight, since `savedDisplayName` only adopts the new value on
+  // success. The guard arms only while one of these two edits is pending;
+  // committed autosave controls (chips, digest toggle, relevance level) never
+  // trigger it.
   const unsavedEdits = displayNameDirty || segmentsDirty;
   useUnsavedGuard(unsavedEdits);
 
@@ -390,8 +411,11 @@ export default function ProfilePage() {
 
   if (loadState === "loading") {
     return (
-      <div className="min-h-screen bg-ast-bg flex items-center justify-center">
-        <div className="text-ast-muted">Loading...</div>
+      <div className="min-h-screen bg-ast-bg">
+        <Header />
+        <div className="max-w-[976px] mx-auto px-4 pt-8 pb-24 sm:pb-8">
+          <ProfileSkeleton />
+        </div>
       </div>
     );
   }
@@ -402,23 +426,19 @@ export default function ProfilePage() {
           (fixed bottom-6 right-6) so the last card (Sign Out) is fully
           reachable at 390px; reclaims the normal 2rem on sm+ where the
           button does not overlap the single column. */}
-      <div className="max-w-3xl mx-auto px-4 pt-8 pb-24 sm:pb-8">
+      <Header />
+      <div className="max-w-[976px] mx-auto px-4 pt-8 pb-24 sm:pb-8">
         {loadState === "error" && (
           <LoadErrorBanner onRetry={() => setReloadKey((k) => k + 1)} />
         )}
 
-        <button
-          onClick={() => router.push("/")}
-          className="inline-flex items-center gap-2 px-3 py-1.5 mb-6 rounded border border-ast-border text-sm text-ast-text hover:border-ast-accent hover:text-ast-accent transition-colors"
-        >
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-          </svg>
-          Back to Terminal
-        </button>
         <h1 className="text-2xl font-bold text-ast-text mb-6">Profile Settings</h1>
 
-        <div className="space-y-6">
+        {/* IA shell (§2): 200px anchor rail (lg+) + 24px gap + 720px content.
+            On mobile the rail collapses to a sticky anchor strip. */}
+        <div className="lg:flex lg:gap-6">
+          <ProfileNav />
+          <div className="min-w-0 flex-1 max-w-[720px] space-y-6">
           {/* 1. Identity */}
           <IdentityCard
             displayName={displayName}
@@ -479,6 +499,7 @@ export default function ProfilePage() {
 
           {/* 7. Account */}
           <AccountCard onSignOut={handleSignOut} />
+          </div>
         </div>
       </div>
     </div>
