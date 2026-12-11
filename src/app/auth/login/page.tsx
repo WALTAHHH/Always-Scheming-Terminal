@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createAuthBrowserClient } from "@/lib/supabase";
 import { safeRedirectTarget } from "@/lib/safe-redirect";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
+import { LOGIN_TABPANEL_ID, nextTab, tabDomId, type LoginTab } from "./tabs";
 
 /**
  * Where to send the user after a successful sign-in.
@@ -39,6 +40,26 @@ export default function LoginPage() {
   const [resetPasswordMessage, setResetPasswordMessage] = useState<{type: 'error' | 'success', text: string} | null>(null);
   const router = useRouter();
   const supabase = createAuthBrowserClient();
+
+  // Refs to the two tab buttons so arrow-key navigation can move focus to the
+  // newly-selected tab (roving tabindex, WAI-ARIA Tabs pattern).
+  const tabRefs = useRef<Partial<Record<LoginTab, HTMLButtonElement | null>>>({});
+
+  const selectTab = (tab: LoginTab) => {
+    setIsSignUp(tab === "request-access");
+    setError("");
+    setSuccess("");
+  };
+
+  // Automatic activation: Left/Right (wrapping) plus Home/End move focus and
+  // selection together. Other keys fall through to the browser default.
+  const handleTabKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const target = nextTab(isSignUp ? "request-access" : "sign-in", event.key);
+    if (!target) return;
+    event.preventDefault();
+    selectTab(target);
+    tabRefs.current[target]?.focus();
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -132,10 +153,21 @@ export default function LoginPage() {
         {/* Card */}
         <div className="bg-ast-surface border border-ast-border rounded-lg overflow-hidden">
           {/* Tab strip */}
-          <div className="flex border-b border-ast-border">
+          <div
+            role="tablist"
+            aria-label="Sign in or request access"
+            className="flex border-b border-ast-border"
+            onKeyDown={handleTabKeyDown}
+          >
             <button
+              ref={(el) => { tabRefs.current["sign-in"] = el; }}
               type="button"
-              onClick={() => { setIsSignUp(false); setError(""); setSuccess(""); }}
+              role="tab"
+              id={tabDomId("sign-in")}
+              aria-selected={!isSignUp}
+              aria-controls={LOGIN_TABPANEL_ID}
+              tabIndex={!isSignUp ? 0 : -1}
+              onClick={() => selectTab("sign-in")}
               className={`flex-1 py-3 text-xs font-mono font-medium tracking-wider uppercase transition-colors ${
                 !isSignUp
                   ? "text-ast-accent border-b-2 border-ast-accent bg-ast-accent/5"
@@ -145,8 +177,14 @@ export default function LoginPage() {
               Sign In
             </button>
             <button
+              ref={(el) => { tabRefs.current["request-access"] = el; }}
               type="button"
-              onClick={() => { setIsSignUp(true); setError(""); setSuccess(""); }}
+              role="tab"
+              id={tabDomId("request-access")}
+              aria-selected={isSignUp}
+              aria-controls={LOGIN_TABPANEL_ID}
+              tabIndex={isSignUp ? 0 : -1}
+              onClick={() => selectTab("request-access")}
               className={`flex-1 py-3 text-xs font-mono font-medium tracking-wider uppercase transition-colors ${
                 isSignUp
                   ? "text-ast-accent border-b-2 border-ast-accent bg-ast-accent/5"
@@ -158,7 +196,13 @@ export default function LoginPage() {
           </div>
 
           {/* Form */}
-          <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          <form
+            onSubmit={handleSubmit}
+            role="tabpanel"
+            id={LOGIN_TABPANEL_ID}
+            aria-labelledby={isSignUp ? tabDomId("request-access") : tabDomId("sign-in")}
+            className="p-6 space-y-4"
+          >
             <div>
               <label htmlFor="email-input" className="block text-[10px] font-mono text-ast-muted uppercase tracking-wider mb-1.5">
                 Email
