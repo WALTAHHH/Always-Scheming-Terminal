@@ -10,26 +10,15 @@ import {
   unwatchEntity,
   type WatchlistEntry,
 } from "@/lib/watchlist";
-import TagPicker from "@/components/TagPicker";
 import IdentityCard from "@/components/profile/IdentityCard";
+import InterestsCard from "@/components/profile/InterestsCard";
+import SegmentsCard from "@/components/profile/SegmentsCard";
 import {
   getInitialLoadState,
   isLoadablePreferencesPayload,
   LoadErrorBanner,
   type LoadState,
 } from "./load-state";
-
-// 9 segments from company-list-v1.md
-const SEGMENTS = [
-  { name: 'Platform Holders & Big Tech', description: 'Microsoft (Xbox), Sony (PlayStation), Nintendo, Apple, Google, Meta, Valve, Epic, Roblox' },
-  { name: 'Major Western Publishers', description: 'EA, Take-Two, Ubisoft, Embracer, CD Projekt, Devolver' },
-  { name: 'Major Asian Publishers', description: 'Tencent, NetEase, Nexon, Krafton, Bandai Namco, Capcom, Square Enix, Sega, miHoYo, Sea Limited' },
-  { name: 'Mobile-First / F2P Specialists', description: 'Supercell, AppLovin, Scopely, Scopely Explore, Dream Games, Voodoo' },
-  { name: 'PC/Console Studios & Indies', description: 'Larian, Annapurna, Riot, FromSoftware, Activision Blizzard, Bethesda, Bungie' },
-  { name: 'Mid-Market / European Publishers', description: 'Paradox, Keywords Studios, Team17, Warner Bros Games, Frontier, Embracer labels' },
-  { name: 'Infrastructure / Middleware / Services', description: 'Unity, Discord, Xsolla, Overwolf, ironSource, Twitch, Niantic Spatial' },
-  { name: 'Investment / Holding / Corporate', description: 'Savvy Games Group, Kadokawa, tencent holding stakes, private equity' },
-];
 
 // Default watchlist alert threshold (spec §2.3 + Matt's decision: 0.75, not 0.65).
 // Mirrors the DB default on user_preferences.watchlist_min_score.
@@ -399,98 +388,22 @@ export default function ProfilePage() {
           />
 
           {/* 2. Interests */}
-          <section className="bg-ast-surface border border-ast-border rounded-lg p-6">
-            <h2 className="text-lg font-semibold text-ast-text mb-4">Interests</h2>
-            <p className="text-sm text-ast-muted mb-4">
-              Topics you care about — pick from the existing tags below.
-            </p>
-
-            <div
-              aria-disabled={writesDisabled}
-              data-testid="interests-controls"
-              className={writesDisabled ? "opacity-50 pointer-events-none" : undefined}
-            >
-              <TagPicker selected={interests} onChange={handleInterestsChange} />
-            </div>
-
-            <div className="mt-3 flex items-center gap-3" aria-live="polite">
-              {interestsStatus === "saving" && (
-                <span className="text-sm text-ast-muted">Saving…</span>
-              )}
-              {interestsStatus === "saved" && (
-                <span className="text-sm text-ast-accent" role="status">
-                  ✓ Saved
-                </span>
-              )}
-              {interestsStatus === "error" && (
-                <span className="text-sm text-red-400" role="alert">
-                  Failed to save — try again
-                </span>
-              )}
-            </div>
-          </section>
+          <InterestsCard
+            interests={interests}
+            status={interestsStatus}
+            writesDisabled={writesDisabled}
+            onChange={handleInterestsChange}
+          />
 
           {/* 3. Segments */}
-          <section className="bg-ast-surface border border-ast-border rounded-lg p-6">
-            <h2 className="text-lg font-semibold text-ast-text mb-4">Entity Segments</h2>
-            <p className="text-sm text-ast-muted mb-4">
-              Industry segments you want to follow
-            </p>
-
-            <div className="space-y-2">
-              {SEGMENTS.map((segment) => (
-                <label
-                  key={segment.name}
-                  className="flex items-center gap-3 p-2 hover:bg-ast-bg/50 rounded cursor-pointer"
-                >
-                  <input
-                    type="checkbox"
-                    checked={segments.includes(segment.name)}
-                    onChange={() => handleToggleSegment(segment.name)}
-                    disabled={writesDisabled}
-                    aria-disabled={writesDisabled}
-                    className="w-4 h-4 rounded border-ast-border text-ast-accent focus:ring-ast-accent disabled:opacity-50 disabled:cursor-not-allowed"
-                  />
-                  <div className="flex-1">
-                    <div className="text-sm text-ast-text">{segment.name}</div>
-                    <div className="text-xs text-ast-muted">{segment.description}</div>
-                  </div>
-                </label>
-              ))}
-            </div>
-
-            {/* Explicit save trigger for segments (issue #112).
-                Kept as an explicit button (do not change the save model).
-                Rendered in normal flow directly under the segment list —
-                deliberately NOT sticky/positioned — so it can never overlay
-                the first segment row on desktop or mobile. */}
-            <div className="mt-4 pt-4 border-t border-ast-border flex items-center gap-3">
-              <button
-                onClick={handleSaveSegments}
-                disabled={!segmentsDirty || segmentStatus === "saving" || writesDisabled}
-                aria-disabled={!segmentsDirty || segmentStatus === "saving" || writesDisabled}
-                className="px-4 py-2 bg-ast-accent text-ast-bg rounded font-medium hover:bg-ast-accent/90 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {segmentStatus === "saving" ? "Saving..." : "Save preferences"}
-              </button>
-
-              {segmentStatus === "saved" && (
-                <span className="text-sm text-ast-accent" role="status">
-                  ✓ Saved
-                </span>
-              )}
-              {segmentStatus === "error" && (
-                <span className="text-sm text-red-400" role="alert">
-                  Failed to save — try again
-                </span>
-              )}
-              {segmentStatus === "idle" && segmentsDirty && (
-                <span className="text-sm text-ast-muted">
-                  Unsaved changes
-                </span>
-              )}
-            </div>
-          </section>
+          <SegmentsCard
+            segments={segments}
+            dirty={segmentsDirty}
+            status={segmentStatus}
+            writesDisabled={writesDisabled}
+            onToggle={handleToggleSegment}
+            onSave={handleSaveSegments}
+          />
 
           {/* 4. Following (watched companies) — spec §5.4 */}
           <section className="bg-ast-surface border border-ast-border rounded-lg p-6">
