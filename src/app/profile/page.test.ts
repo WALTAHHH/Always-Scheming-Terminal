@@ -124,18 +124,21 @@ describe('Profile segments save trigger (issue #112)', () => {
 })
 
 describe('Following list rendering (AST t_9e83034c)', () => {
-  const filePath = path.resolve(__dirname, 'page.tsx')
-  const content = fs.readFileSync(filePath, 'utf-8')
+  // E3: the Following markup moved to FollowingCard.tsx; the watchlist state and
+  // the unfollow handler stay in page.tsx. Read both sources.
+  const pageContent = fs.readFileSync(path.resolve(__dirname, 'page.tsx'), 'utf-8')
+  const following = fs.readFileSync(
+    path.resolve(__dirname, '../../components/profile/FollowingCard.tsx'),
+    'utf-8'
+  )
 
-  // Isolate the Following section so assertions cannot be satisfied by
-  // unrelated markup elsewhere on the page.
-  const start = content.indexOf('{/* 4. Following (watched companies)')
-  const end = content.indexOf('{/* 5. Notifications')
-  const following = start > -1 && end > start ? content.slice(start, end) : ''
-
-  test('the Following section is locatable', () => {
-    expect(start).toBeGreaterThan(-1)
-    expect(end).toBeGreaterThan(start)
+  test('the Following section is extracted and wired into the page', () => {
+    // The card owns the section markup + the pinned empty state.
+    expect(following).toContain('data-testid="following-empty"')
+    expect(following).toContain('FOLLOWING_EMPTY_STATE')
+    // The page still wires the card's unfollow to the DELETE handler.
+    expect(pageContent).toContain('<FollowingCard')
+    expect(pageContent).toContain('onUnwatch={handleUnwatch}')
   })
 
   test('never falls back to the raw entity_id', () => {
@@ -147,7 +150,7 @@ describe('Following list rendering (AST t_9e83034c)', () => {
   })
 
   test('uses a human fallback label for unresolved entities', () => {
-    expect(content).toContain('const UNKNOWN_COMPANY = "Unknown company"')
+    expect(following).toContain('const UNKNOWN_COMPANY = "Unknown company"')
     expect(following).toContain('UNKNOWN_COMPANY')
   })
 
@@ -180,8 +183,9 @@ describe('Following list rendering (AST t_9e83034c)', () => {
   })
 
   test('a failed unfollow surfaces an error instead of silently reverting', () => {
-    expect(content).toContain('setUnwatchError(')
-    expect(content).toContain('role="alert"')
+    // The message is produced by the page handler; the card renders it.
+    expect(pageContent).toContain('setUnwatchError(')
+    expect(following).toContain('role="alert"')
   })
 })
 
@@ -355,8 +359,25 @@ describe('P0-1 — every write path is guarded (source assertions)', () => {
   })
 
   test('renders controls disabled from the writesDisabled gate', () => {
-    expect(src).toContain('disabled={writesDisabled}')
-    expect(src).toContain('aria-disabled={writesDisabled}')
+    // E1–E3: the controls now live in the extracted card components; assert the
+    // gate is applied where the controls are actually rendered.
+    const cardDir = path.resolve(__dirname, '../../components/profile')
+    const cards = [
+      'IdentityCard',
+      'SegmentsCard',
+      'NotificationsCard',
+      'FollowingCard',
+    ]
+      .map((n) => fs.readFileSync(path.join(cardDir, `${n}.tsx`), 'utf-8'))
+      .join('\n')
+    expect(cards).toContain('disabled={writesDisabled}')
+    expect(cards).toContain('aria-disabled={writesDisabled}')
+    // InterestsCard applies the gate to its picker wrapper.
+    const interests = fs.readFileSync(
+      path.join(cardDir, 'InterestsCard.tsx'),
+      'utf-8'
+    )
+    expect(interests).toContain('aria-disabled={writesDisabled}')
   })
 
   test('treats a non-OK / malformed response as an error (never defaults)', () => {
