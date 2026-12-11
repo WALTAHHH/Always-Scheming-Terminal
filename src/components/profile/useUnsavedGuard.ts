@@ -68,7 +68,11 @@ export interface DocumentLike {
     listener: ClickListener,
     capture?: boolean
   ): void;
-  removeEventListener(type: "click", listener: ClickListener): void;
+  removeEventListener(
+    type: "click",
+    listener: ClickListener,
+    capture?: boolean
+  ): void;
 }
 
 export interface UnsavedGuardOptions {
@@ -163,7 +167,12 @@ export class UnsavedGuard {
   detach(): void {
     if (!this.attached) return;
     this.win?.removeEventListener("beforeunload", this.handleBeforeUnload);
-    this.doc?.removeEventListener("click", this.handleClick);
+    // Must pass the same capture flag used in attach(): the DOM matches a
+    // listener by (type, callback, capture), so removing the capture-phase
+    // click listener without `true` is a silent no-op that leaks it — it would
+    // stay armed on `document` after the edit is saved and across route
+    // changes, and a later click could re-trigger a stale guard.
+    this.doc?.removeEventListener("click", this.handleClick, true);
     this.attached = false;
   }
 
