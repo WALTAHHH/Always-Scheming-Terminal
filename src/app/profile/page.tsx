@@ -34,6 +34,28 @@ import {
 // Mirrors the DB default on user_preferences.watchlist_min_score.
 const DEFAULT_WATCHLIST_MIN_SCORE = 0.75;
 
+// a11y (WCAG 2.4.1 — axe `skip-link`, "Bypass Blocks"): a keyboard/AT user must
+// be able to jump past the repeated Header chrome straight to the page's main
+// content. This link is the FIRST focusable element on the page, is visually
+// hidden until it receives focus (Tailwind `sr-only` → `not-sr-only` on :focus,
+// so sighted keyboard users see it the moment they Tab), and targets the single
+// `<main id="main">` this page owns.
+//
+// Deliberately PROFILE-ONLY rather than in the shared Header: no other route in
+// the app renders an element with `id="main"` (admin / api-explorer / login /
+// home all use a bare `<main>` with no id), so a site-wide skip link would be a
+// dead fragment on every page but this one.
+function SkipLink() {
+  return (
+    <a
+      href="#main"
+      className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[100] focus:rounded focus:border focus:border-ast-border focus:bg-ast-surface focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-ast-text focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-ast-accent"
+    >
+      Skip to main content
+    </a>
+  );
+}
+
 // P0-1: writes are only ever allowed once the preferences GET has succeeded.
 //   'loading' — request in flight; render the loading UI, no controls.
 //   'ready'   — preferences loaded; every control may write.
@@ -404,6 +426,7 @@ export default function ProfilePage() {
   if (loadState === "loading") {
     return (
       <div className="min-h-screen bg-ast-bg">
+        <SkipLink />
         <Header />
         <main id="main" className="max-w-[976px] mx-auto px-4 pt-8 pb-24 sm:pb-8">
           <ProfileSkeleton />
@@ -418,6 +441,7 @@ export default function ProfilePage() {
           (fixed bottom-6 right-6) so the last card (Sign Out) is fully
           reachable at 390px; reclaims the normal 2rem on sm+ where the
           button does not overlap the single column. */}
+      <SkipLink />
       <Header />
       {/* a11y (axe landmark-one-main + region): every page section must sit in
           a landmark. One <main> wraps the whole profile content — the anchor
