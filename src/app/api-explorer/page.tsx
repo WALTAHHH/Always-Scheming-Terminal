@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { ThemeToggle } from "@/components/Header";
+import { createAuthBrowserClient } from "@/lib/supabase";
+import { prefillRequestEmail, readSessionEmail } from "./session-email";
 // JSON tokenization for syntax highlighting
 function tokenizeJson(json: string): { type: string; value: string }[] {
   const tokens: { type: string; value: string }[] = [];
@@ -125,6 +127,9 @@ export default function ApiExplorerPage() {
   const [requestSubmitted, setRequestSubmitted] = useState(false);
   const [requestLoading, setRequestLoading] = useState(false);
   const DEMO_API_KEY = "ast_demo_7f3a2b1c4d5e6f7a8b9c0d1e2f3a4b5c";
+  // Memoised so the session-read effect below has a stable dependency and runs
+  // exactly once (mirrors the profile page's auth-client handling, audit S6).
+  const supabase = useMemo(() => createAuthBrowserClient(), []);
 
   // Load API key from localStorage on mount
   useEffect(() => {
@@ -145,6 +150,20 @@ export default function ApiExplorerPage() {
       localStorage.removeItem("ast_api_explorer_key");
     }
   }, [apiKey]);
+
+  // M9 (#106): seed the request email from the signed-in session, once.
+  // A later session arrival never clobbers a value the user has already typed
+  // (see prefillRequestEmail); logged-out users keep the static placeholder.
+  useEffect(() => {
+    let cancelled = false;
+    readSessionEmail(supabase).then((email) => {
+      if (cancelled || !email) return;
+      setRequestEmail((prev) => prefillRequestEmail(prev, email));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [supabase]);
 
   const endpoints = [
       { 
