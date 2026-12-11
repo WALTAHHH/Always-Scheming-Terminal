@@ -431,7 +431,8 @@ export default function ProfilePage() {
         <div className="lg:flex lg:gap-6">
           <ProfileNav />
           <div className="min-w-0 flex-1 max-w-[720px] space-y-6">
-          {/* 1. Identity */}
+          {/* 1. Identity — #basics */}
+          <section id="basics" className="scroll-mt-28">
           <IdentityCard
             displayName={displayName}
             email={email}
@@ -448,15 +449,19 @@ export default function ProfilePage() {
             }}
             onSave={handleSaveDisplayName}
           />
+          </section>
 
-          {/* 2. Interests */}
+          {/* 2. Interests — #interests */}
+          <section id="interests" className="scroll-mt-28">
           <InterestsCard
             initialValue={interests}
             save={saveInterests}
             writesDisabled={writesDisabled}
           />
+          </section>
 
-          {/* 3. Segments */}
+          {/* 3. Segments — #segments */}
+          <section id="segments" className="scroll-mt-28">
           <SegmentsCard
             segments={segments}
             dirty={segmentsDirty}
@@ -465,8 +470,10 @@ export default function ProfilePage() {
             onToggle={handleToggleSegment}
             onSave={handleSaveSegments}
           />
+          </section>
 
-          {/* 4. Following (watched companies) — spec §5.4 */}
+          {/* 4. Following (watched companies) — #companies, spec §5.4 */}
+          <section id="companies" className="scroll-mt-28">
           <FollowingCard
             watchlist={watchlist}
             unwatching={unwatching}
@@ -474,20 +481,27 @@ export default function ProfilePage() {
             writesDisabled={writesDisabled}
             onUnwatch={handleUnwatch}
           />
+          </section>
 
-          {/* 5. Notifications — spec §5.5 (replaces the disabled stub) */}
+          {/* 5. Notifications — #digest, spec §5.5 (replaces the disabled stub) */}
+          <section id="digest" className="scroll-mt-28">
           <NotificationsCard
             digest={digestField}
             relevance={relevanceField}
             hasFollowing={watchlist.length > 0}
             writesDisabled={writesDisabled}
           />
+          </section>
 
-          {/* 6. Subscription (stub) */}
+          {/* 6. Subscription (stub) — #plan */}
+          <section id="plan" className="scroll-mt-28">
           <SubscriptionCard tier={profile?.subscription_tier} />
+          </section>
 
-          {/* 7. Account */}
+          {/* 7. Account — #account */}
+          <section id="account" className="scroll-mt-28">
           <AccountCard onSignOut={handleSignOut} />
+          </section>
           </div>
         </div>
       </div>

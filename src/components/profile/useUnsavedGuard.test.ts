@@ -324,8 +324,11 @@ describe("Profile page — unsaved guard wiring (F3)", () => {
 
   it("derives dirtiness from display name and segments only", () => {
     // Display-name dirty: local value differs from the server-confirmed name.
+    // F4 tracks the last server-confirmed name explicitly in `savedDisplayName`
+    // (its rollback baseline), so the comparison is against that — the value
+    // `profile.display_name` mirrors — rather than the profile object.
     expect(src).toMatch(
-      /const displayNameDirty\s*=\s*displayName\s*!==\s*\(profile\?\.display_name\s*\?\?\s*""\)/
+      /const displayNameDirty\s*=\s*displayName\s*!==\s*savedDisplayName/
     );
     // Combined gate feeds the hook.
     expect(src).toMatch(
