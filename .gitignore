@@ -33,6 +33,9 @@ yarn-error.log*
 # env files (can opt-in for committing if needed)
 .env*
 
+# QA session cookies minted by scripts/qa-login.mjs (never commit tokens)
+qa-session-cookies.json
+
 # vercel
 .vercel
 
