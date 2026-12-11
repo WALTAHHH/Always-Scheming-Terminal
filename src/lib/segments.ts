@@ -113,6 +113,24 @@ const ID_BY_ENTITY_SEGMENT: ReadonlyMap<string, string> = new Map(
 );
 
 /**
+ * The eight stored ids — the only values that may legitimately appear in
+ * `user_preferences.segments`. Derived from {@link SEGMENTS} so the catalogue
+ * and the validator can never drift.
+ */
+export const SEGMENT_IDS: readonly string[] = SEGMENTS.map((s) => s.id);
+
+const SEGMENT_ID_SET: ReadonlySet<string> = new Set(SEGMENT_IDS);
+
+/**
+ * Type guard: is `value` one of the canonical stored segment ids? Used by the
+ * PATCH route to validate `user_preferences.segments` against the catalogue
+ * (profile-redesign.md §5 / §7 R7) instead of trusting the client's raw array.
+ */
+export function isKnownSegmentId(value: unknown): value is string {
+  return typeof value === "string" && SEGMENT_ID_SET.has(value);
+}
+
+/**
  * The `entities.segment` membership value a stored/display segment id maps to,
  * or `null` when the id is unknown (stale / typo'd / not one of the 8).
  */
