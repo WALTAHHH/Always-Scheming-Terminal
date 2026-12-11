@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 
 /**
  * /profile information architecture (spec §2 + wireframes §6a/§6b).
@@ -50,6 +50,39 @@ export const PROFILE_NAV_ITEMS: ProfileNavItem[] =
 export const PROFILE_SECTION_IDS: string[] = PROFILE_NAV_ITEMS.map(
   (item) => item.id
 );
+
+/**
+ * Minimal structural view of the two DOM APIs the focus helper touches, so the
+ * behaviour is unit-testable in the repo's node-only vitest environment (no
+ * jsdom). A real `Document`/`HTMLElement` satisfies both.
+ */
+export interface FocusTargetLike {
+  focus: (options?: FocusOptions) => void;
+}
+export interface FocusDocumentLike {
+  getElementById: (id: string) => FocusTargetLike | null;
+}
+
+/**
+ * Move keyboard focus to the section a rail anchor points at (a11y bug: the
+ * page scrolled but focus stayed on `<body>`). `preventScroll` keeps the
+ * browser's native anchor scroll — and therefore each section's `scroll-mt-28`
+ * scroll-margin — in charge, so we don't add a second, competing scroll.
+ *
+ * Returns true when a target existed and was focused, so the caller can fall
+ * back to the browser's default hash navigation when it did not.
+ */
+export function focusSection(
+  id: string,
+  doc: FocusDocumentLike | null = typeof document === "undefined"
+    ? null
+    : document
+): boolean {
+  const target = doc?.getElementById(id) ?? null;
+  if (!target) return false;
+  target.focus({ preventScroll: true });
+  return true;
+}
 
 /**
  * Scroll-spy: reports the id of the topmost section currently in the viewport
@@ -104,6 +137,23 @@ function useActiveSection(ids: string[]): string | null {
 export default function ProfileNav() {
   const active = useActiveSection(PROFILE_SECTION_IDS);
 
+  // Move focus to the target section on activation. We do NOT preventDefault:
+  // the native hash jump still runs after this handler, so the section's
+  // scroll-margin and the URL hash keep working — we only add the focus move
+  // the browser never did. Modified/middle clicks (new tab, …) are left alone.
+  const handleAnchorClick = (event: MouseEvent<HTMLAnchorElement>, id: string) => {
+    if (
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    focusSection(id);
+  };
+
   return (
     <>
       {/* Mobile: horizontal scroll strip of anchors, sticky under the Header. */}
@@ -117,6 +167,7 @@ export default function ProfileNav() {
             <li key={item.id} className="shrink-0">
               <a
                 href={`#${item.id}`}
+                onClick={(event) => handleAnchorClick(event, item.id)}
                 aria-current={active === item.id ? "true" : undefined}
                 className={`inline-flex min-h-11 items-center whitespace-nowrap rounded px-3 text-sm transition-colors ${
                   active === item.id
@@ -148,6 +199,7 @@ export default function ProfileNav() {
                   <li key={item.id}>
                     <a
                       href={`#${item.id}`}
+                      onClick={(event) => handleAnchorClick(event, item.id)}
                       aria-current={active === item.id ? "true" : undefined}
                       className={`block border-l-2 px-2 py-1 text-sm transition-colors ${
                         active === item.id

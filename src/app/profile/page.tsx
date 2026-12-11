@@ -436,7 +436,7 @@ export default function ProfilePage() {
           <ProfileNav />
           <div className="min-w-0 flex-1 max-w-[720px] space-y-6">
           {/* 1. Identity — #basics */}
-          <section id="basics" className="scroll-mt-28">
+          <section id="basics" tabIndex={-1} className="scroll-mt-28">
           <IdentityCard
             displayName={displayName}
             email={email}
@@ -456,7 +456,7 @@ export default function ProfilePage() {
           </section>
 
           {/* 2. Interests — #interests */}
-          <section id="interests" className="scroll-mt-28">
+          <section id="interests" tabIndex={-1} className="scroll-mt-28">
           <InterestsCard
             initialValue={interests}
             save={saveInterests}
@@ -465,7 +465,7 @@ export default function ProfilePage() {
           </section>
 
           {/* 3. Segments — #segments */}
-          <section id="segments" className="scroll-mt-28">
+          <section id="segments" tabIndex={-1} className="scroll-mt-28">
           <SegmentsCard
             segments={segments}
             dirty={segmentsDirty}
@@ -477,7 +477,7 @@ export default function ProfilePage() {
           </section>
 
           {/* 4. Following (watched companies) — #companies, spec §5.4 */}
-          <section id="companies" className="scroll-mt-28">
+          <section id="companies" tabIndex={-1} className="scroll-mt-28">
           <FollowingCard
             watchlist={watchlist}
             unwatching={unwatching}
@@ -488,7 +488,7 @@ export default function ProfilePage() {
           </section>
 
           {/* 5. Notifications — #digest, spec §5.5 (replaces the disabled stub) */}
-          <section id="digest" className="scroll-mt-28">
+          <section id="digest" tabIndex={-1} className="scroll-mt-28">
           <NotificationsCard
             digest={digestField}
             relevance={relevanceField}
@@ -498,12 +498,12 @@ export default function ProfilePage() {
           </section>
 
           {/* 6. Subscription (stub) — #plan */}
-          <section id="plan" className="scroll-mt-28">
+          <section id="plan" tabIndex={-1} className="scroll-mt-28">
           <SubscriptionCard tier={profile?.subscription_tier} />
           </section>
 
           {/* 7. Account — #account */}
-          <section id="account" className="scroll-mt-28">
+          <section id="account" tabIndex={-1} className="scroll-mt-28">
           <AccountCard onSignOut={handleSignOut} />
           </section>
           </div>
