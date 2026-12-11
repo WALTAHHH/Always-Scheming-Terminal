@@ -100,6 +100,27 @@ export function migrateLegacyLayout(raw: string | null): LayoutMode | null {
   return null;
 }
 
+// Resolve the layout a first load should use. Precedence, highest first:
+//   1. an allowlisted `?view=` deep link (the weekly digest CTA),
+//   2. the user's saved `ast.layout` choice,
+//   3. the legacy `ast-panel-visibility` blob (migrated forward),
+//   4. DEFAULT_LAYOUT — `split`, i.e. feed and signals side by side.
+// Kept pure so the precedence is unit-testable without touching localStorage;
+// the caller just supplies the two raw storage values.
+export function resolveInitialLayout({
+  requestedView = null,
+  savedLayout = null,
+  legacyPanels = null,
+}: {
+  requestedView?: LayoutMode | null;
+  savedLayout?: string | null;
+  legacyPanels?: string | null;
+}): LayoutMode {
+  if (requestedView) return requestedView;
+  if (savedLayout !== null) return parseLayout(savedLayout);
+  return migrateLegacyLayout(legacyPanels) ?? DEFAULT_LAYOUT;
+}
+
 // Detect mobile/PWA for single-panel mode
 function useIsMobile() {
   const [isMobile, setIsMobile] = useState(false);
@@ -204,19 +225,15 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
     }
 
     // A deep link wins over the remembered layout; only fall back to storage
-    // when the URL did not request a valid view.
-    if (requestedView) {
-      setLayout(requestedView);
-      return;
-    }
-    const savedLayout = localStorage.getItem(LAYOUT_STORAGE_KEY);
-    if (savedLayout !== null) {
-      setLayout(parseLayout(savedLayout));
-    } else {
-      // Migrate the legacy panel-visibility blob, if present.
-      const migrated = migrateLegacyLayout(localStorage.getItem(STORAGE_KEY_PANELS));
-      if (migrated) setLayout(migrated);
-    }
+    // when the URL did not request a valid view. With neither, this resolves to
+    // DEFAULT_LAYOUT (split) — the default for a first-time desktop visitor.
+    setLayout(
+      resolveInitialLayout({
+        requestedView,
+        savedLayout: localStorage.getItem(LAYOUT_STORAGE_KEY),
+        legacyPanels: localStorage.getItem(STORAGE_KEY_PANELS),
+      })
+    );
   }, [requestedView]);
 
   // Horizontal drag (left/right split)
