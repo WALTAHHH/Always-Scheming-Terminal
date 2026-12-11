@@ -1,4 +1,6 @@
 import { describe, it, expect } from "vitest";
+import fs from "fs";
+import path from "path";
 import {
   SEGMENTS,
   entitySegmentForId,
@@ -62,5 +64,63 @@ describe("segment constants + mapping (profile-redesign.md §5)", () => {
     expect(entitySegmentsForUser([]).size).toBe(0);
     expect(entitySegmentsForUser(null).size).toBe(0);
     expect(entitySegmentsForUser(undefined).size).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Card R2 (t_76c6bc93) — segments redesign: definition copy + DB guard.
+// ---------------------------------------------------------------------------
+
+describe("segment definition copy (card R2, issue #33)", () => {
+  it("gives every segment a non-empty, single-line label and definition", () => {
+    for (const s of SEGMENTS) {
+      expect(s.label.trim().length).toBeGreaterThan(0);
+      expect(s.definition.trim().length).toBeGreaterThan(0);
+      // One-line by design: the card renders it under the label, not as prose.
+      expect(s.label).not.toContain("\n");
+      expect(s.definition).not.toContain("\n");
+    }
+  });
+
+  it("keeps the label identical to the stored id (stored string stays the id)", () => {
+    for (const s of SEGMENTS) {
+      expect(s.label).toBe(s.id);
+    }
+    expect(new Set(SEGMENTS.map((s) => s.definition)).size).toBe(8);
+  });
+});
+
+describe("segment ids exist as distinct entities.segment values (card R2 DB guard)", () => {
+  // Read the seed migration — the in-repo source of truth for `entities.segment`
+  // membership — so the guard runs without a live DB. Parsing every
+  // `INSERT INTO entities` block and collecting the segment column (the quoted
+  // value that sits immediately before the numeric/NULL market_cap_b field).
+  const seedPath = path.resolve(__dirname, "../../supabase/migrations/011_seed_entities.sql");
+  const seed = fs.readFileSync(seedPath, "utf-8");
+
+  const segmentValues = (() => {
+    const out: string[] = [];
+    for (const block of seed.match(/INSERT INTO entities\b[\s\S]*?;/g) ?? []) {
+      out.push(...(block.match(/'([^']+)',\s*(?:NULL|[\d.]+),\s*'/g) ?? []).map(
+        (m) => m.slice(1, m.indexOf("',")),
+      ));
+    }
+    return out;
+  })();
+
+  const distinct = new Set(segmentValues);
+
+  it("has exactly 8 distinct entities.segment values — there is no 9th", () => {
+    expect(distinct.size).toBe(8);
+  });
+
+  it("matches the 8 constant entity segments exactly (no unknown, no missing)", () => {
+    expect(distinct).toEqual(new Set(SEGMENTS.map((s) => s.entitySegment)));
+  });
+
+  it("seeds at least one entity for every constant id", () => {
+    for (const s of SEGMENTS) {
+      expect(segmentValues.filter((v) => v === s.entitySegment).length).toBeGreaterThan(0);
+    }
   });
 });
