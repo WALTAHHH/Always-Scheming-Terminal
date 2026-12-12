@@ -1,4 +1,4 @@
--- 025_ea_private.sql
+-- 027_ea_private.sql
 --
 -- Electronic Arts is no longer publicly traded.
 --
