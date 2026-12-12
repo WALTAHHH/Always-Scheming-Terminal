@@ -31,7 +31,10 @@ import ProfilePage from './page'
 import { isLoadablePreferencesPayload, LoadErrorBanner } from './load-state'
 
 describe('Profile page UX fixes', () => {
-  const filePath = path.resolve(__dirname, 'page.tsx')
+  const filePath = path.resolve(
+    __dirname,
+    '../../components/profile/IdentityCard.tsx'
+  )
   const content = fs.readFileSync(filePath, 'utf-8')
 
   test('email field is visually read-only', () => {
@@ -73,39 +76,46 @@ describe('Profile utility functions', () => {
 })
 
 describe('Profile segments save trigger (issue #112)', () => {
-  const filePath = path.resolve(__dirname, 'page.tsx')
-  const content = fs.readFileSync(filePath, 'utf-8')
+  // E2: the segments markup moved to the SegmentsCard component; the handlers
+  // and the dirty flag stay in page.tsx. Read both sources.
+  const pageSrc = fs.readFileSync(path.resolve(__dirname, 'page.tsx'), 'utf-8')
+  const segSrc = fs.readFileSync(
+    path.resolve(__dirname, '../../components/profile/SegmentsCard.tsx'),
+    'utf-8'
+  )
 
   test('an explicit "Save preferences" button exists for segments', () => {
-    expect(content).toContain('Save preferences')
-    expect(content).toContain('onClick={handleSaveSegments}')
+    expect(segSrc).toContain('Save preferences')
+    expect(segSrc).toContain('onClick={onSave}')
+    // The page still wires the card's explicit Save to the PATCH handler.
+    expect(pageSrc).toContain('onSave={handleSaveSegments}')
   })
 
   test('save button is disabled until the selection is dirty', () => {
-    expect(content).toContain('const segmentsDirty')
-    expect(content).toContain('disabled={!segmentsDirty')
+    expect(pageSrc).toContain('const segmentsDirty')
+    expect(segSrc).toContain('disabled={!dirty')
   })
 
   test('shows saved and error feedback for the segment save', () => {
-    expect(content).toContain('✓ Saved')
-    expect(content).toContain('Failed to save — try again')
+    expect(segSrc).toContain('✓ Saved')
+    expect(segSrc).toContain('Failed to save — try again')
   })
 
   test('toggling a segment no longer autosaves silently', () => {
-    const start = content.indexOf('const handleToggleSegment')
-    const end = content.indexOf('const segmentsDirty')
+    const start = pageSrc.indexOf('const handleToggleSegment')
+    const end = pageSrc.indexOf('const segmentsDirty')
     expect(start).toBeGreaterThan(-1)
     expect(end).toBeGreaterThan(start)
-    const toggleBody = content.slice(start, end)
+    const toggleBody = pageSrc.slice(start, end)
     expect(toggleBody).not.toContain('fetch(')
   })
 
   test('saving segments PATCHes the preferences API and reports status', () => {
-    const start = content.indexOf('const handleSaveSegments')
-    const end = content.indexOf('const getInitials')
+    const start = pageSrc.indexOf('const handleSaveSegments')
+    const end = pageSrc.indexOf('const getInitials')
     expect(start).toBeGreaterThan(-1)
     expect(end).toBeGreaterThan(start)
-    const saveBody = content.slice(start, end)
+    const saveBody = pageSrc.slice(start, end)
     expect(saveBody).toContain('"/api/user/preferences"')
     expect(saveBody).toContain('method: "PATCH"')
     expect(saveBody).toContain('setSegmentStatus("saved")')
@@ -114,18 +124,21 @@ describe('Profile segments save trigger (issue #112)', () => {
 })
 
 describe('Following list rendering (AST t_9e83034c)', () => {
-  const filePath = path.resolve(__dirname, 'page.tsx')
-  const content = fs.readFileSync(filePath, 'utf-8')
+  // E3: the Following markup moved to FollowingCard.tsx; the watchlist state and
+  // the unfollow handler stay in page.tsx. Read both sources.
+  const pageContent = fs.readFileSync(path.resolve(__dirname, 'page.tsx'), 'utf-8')
+  const following = fs.readFileSync(
+    path.resolve(__dirname, '../../components/profile/FollowingCard.tsx'),
+    'utf-8'
+  )
 
-  // Isolate the Following section so assertions cannot be satisfied by
-  // unrelated markup elsewhere on the page.
-  const start = content.indexOf('{/* 4. Following (watched companies)')
-  const end = content.indexOf('{/* 5. Notifications')
-  const following = start > -1 && end > start ? content.slice(start, end) : ''
-
-  test('the Following section is locatable', () => {
-    expect(start).toBeGreaterThan(-1)
-    expect(end).toBeGreaterThan(start)
+  test('the Following section is extracted and wired into the page', () => {
+    // The card owns the section markup + the pinned empty state.
+    expect(following).toContain('data-testid="following-empty"')
+    expect(following).toContain('FOLLOWING_EMPTY_STATE')
+    // The page still wires the card's unfollow to the DELETE handler.
+    expect(pageContent).toContain('<FollowingCard')
+    expect(pageContent).toContain('onUnwatch={handleUnwatch}')
   })
 
   test('never falls back to the raw entity_id', () => {
@@ -137,7 +150,7 @@ describe('Following list rendering (AST t_9e83034c)', () => {
   })
 
   test('uses a human fallback label for unresolved entities', () => {
-    expect(content).toContain('const UNKNOWN_COMPANY = "Unknown company"')
+    expect(following).toContain('const UNKNOWN_COMPANY = "Unknown company"')
     expect(following).toContain('UNKNOWN_COMPANY')
   })
 
@@ -170,72 +183,172 @@ describe('Following list rendering (AST t_9e83034c)', () => {
   })
 
   test('a failed unfollow surfaces an error instead of silently reverting', () => {
-    expect(content).toContain('setUnwatchError(')
-    expect(content).toContain('role="alert"')
+    // The message is produced by the page handler; the card renders it.
+    expect(pageContent).toContain('setUnwatchError(')
+    expect(following).toContain('role="alert"')
+  })
+})
+
+describe('R4 — "Companies you follow" card polish', () => {
+  // R4 (spec §7, §6c, §8): title, digest-dependency hint, unfollow retry.
+  // The pinned empty copy must survive verbatim.
+  const cardDir = path.resolve(__dirname, '../../components/profile')
+  const pageSrc = fs.readFileSync(path.resolve(__dirname, 'page.tsx'), 'utf-8')
+  const followingSrc = fs.readFileSync(
+    path.join(cardDir, 'FollowingCard.tsx'),
+    'utf-8'
+  )
+  const notificationsSrc = fs.readFileSync(
+    path.join(cardDir, 'NotificationsCard.tsx'),
+    'utf-8'
+  )
+
+  test('the card title reads "Companies you follow", not "Following"', () => {
+    expect(followingSrc).toContain('Companies you follow')
+    expect(followingSrc).not.toContain('title="Following"')
+  })
+
+  test('shows the followed-company count in the title when non-empty', () => {
+    expect(followingSrc).toContain('({watchlist.length})')
+  })
+
+  test('keeps the pinned empty-state copy verbatim (§8)', () => {
+    expect(followingSrc).toContain(
+      '"You\'re not watching any companies yet. Open any company from the feed and tap ★ Watch."'
+    )
+  })
+
+  test('the digest card hints that alerts depend on following a company', () => {
+    expect(notificationsSrc).toContain(
+      'Hint: Follow at least one company to receive alerts.'
+    )
+    // Only shown while the list is empty, and it links up to the card.
+    expect(notificationsSrc).toContain('{!hasFollowing && (')
+    expect(notificationsSrc).toContain('href="#following"')
+    // The Companies card owns the anchor the hint targets.
+    expect(followingSrc).toContain('id="following"')
+    // The page derives the flag from the loaded watchlist.
+    expect(pageSrc).toContain('hasFollowing={watchlist.length > 0}')
+  })
+
+  test('the digest toggle stays usable with nothing followed', () => {
+    // Spec §6c: hint row only; the toggle is not disabled by hasFollowing.
+    expect(notificationsSrc).not.toMatch(/hasFollowing[^\n]*disabled/)
+  })
+
+  test('a failed unfollow offers a Retry that re-fires that row\'s DELETE', () => {
+    // The page keeps the failing row's id alongside the message…
+    expect(pageSrc).toContain('const [unwatchError, setUnwatchError] = useState<UnwatchFailure | null>(null)')
+    expect(pageSrc).toMatch(/setUnwatchError\(\{[\s\S]{0,120}entityId,/)
+    // …so the card's Retry can call the handler with that exact entity.
+    expect(followingSrc).toContain('onClick={() => onUnwatch(unwatchError.entityId)}')
+    expect(followingSrc).toContain('Retry')
+    // Retry is inert while another DELETE is in flight or writes are gated.
+    expect(followingSrc).toContain('disabled={writesDisabled || unwatching !== null}')
+  })
+
+  test('renders the renamed card, the hint and the anchor in the error state', () => {
+    const html = renderToString(React.createElement(ProfilePage))
+
+    expect(html).toContain('Companies you follow')
+    expect(html).toContain('data-testid="digest-following-hint"')
+    expect(html).toContain('Follow at least one company to receive alerts.')
+    expect(html).toContain('id="following"')
+    // Empty watchlist on a failed load ⇒ the pinned copy, no retry row.
+    // (React escapes the apostrophe, so match the escaped-safe middle.)
+    expect(html).toContain('not watching any companies yet. Open any company from the feed and tap ★ Watch.')
+    expect(html).not.toContain('data-testid="following-error"')
   })
 })
 
 describe('Profile interests picker (card t_5ba5480e)', () => {
-  const filePath = path.resolve(__dirname, 'page.tsx')
-  const content = fs.readFileSync(filePath, 'utf-8')
+  // E2: the interests markup moved to InterestsCard; the handler and the load
+  // effect stay in page.tsx. Read both sources.
+  const pageSrc = fs.readFileSync(path.resolve(__dirname, 'page.tsx'), 'utf-8')
+  const interestsSrc = fs.readFileSync(
+    path.resolve(__dirname, '../../components/profile/InterestsCard.tsx'),
+    'utf-8'
+  )
 
   test('uses the shared TagPicker instead of a free-text datalist input', () => {
-    expect(content).toContain('import TagPicker from "@/components/TagPicker"')
-    expect(content).toContain(
-      '<TagPicker selected={interests} onChange={handleInterestsChange} />'
+    expect(interestsSrc).toContain('import TagPicker from "@/components/TagPicker"')
+    expect(interestsSrc).toContain(
+      '<TagPicker selected={field.value} onChange={field.setValue} />'
     )
-    // The old native, accept-anything input is gone.
-    expect(content).not.toContain('datalist')
-    expect(content).not.toContain('theme-suggestions')
-    expect(content).not.toContain('handleAddInterest')
-    expect(content).not.toContain('availableThemes')
-    expect(content).not.toContain('interestInput')
+    // The old native, accept-anything input is gone from both sources.
+    for (const src of [pageSrc, interestsSrc]) {
+      expect(src).not.toContain('datalist')
+      expect(src).not.toContain('theme-suggestions')
+      expect(src).not.toContain('handleAddInterest')
+      expect(src).not.toContain('availableThemes')
+      expect(src).not.toContain('interestInput')
+    }
   })
 
   test('does not prefetch the tag catalogue on page load', () => {
     // Tags are lazy-loaded inside TagPicker, not by the page effect.
-    const start = content.indexOf('const fetchData = async () => {')
-    const end = content.indexOf('fetchData();')
+    const start = pageSrc.indexOf('const fetchData = async () => {')
+    const end = pageSrc.indexOf('fetchData();')
     expect(start).toBeGreaterThan(-1)
-    const loadBody = content.slice(start, end)
+    const loadBody = pageSrc.slice(start, end)
     expect(loadBody).not.toContain('/api/tags/themes')
   })
 
-  test('persists the full selection and reverts on failure', () => {
-    const start = content.indexOf('const handleInterestsChange')
-    const end = content.indexOf('const handleToggleSegment')
+  test('autosaves through useSaveField and reverts on failure at the card', () => {
+    // R6: the card owns the optimistic value + Undo via the shared hook.
+    expect(interestsSrc).toContain('useSaveField')
+    expect(interestsSrc).toContain('mode: "auto"')
+    expect(interestsSrc).toContain('<SaveStatus')
+    // page.tsx still owns the write and PATCHes the preferences endpoint; it
+    // rejects on failure so the hook rolls back to the server-confirmed value.
+    const start = pageSrc.indexOf('const saveInterests')
+    const end = pageSrc.indexOf('const handleToggleSegment')
     expect(start).toBeGreaterThan(-1)
     expect(end).toBeGreaterThan(start)
-    const body = content.slice(start, end)
+    const body = pageSrc.slice(start, end)
     expect(body).toContain('"/api/user/preferences"')
     expect(body).toContain('method: "PATCH"')
-    expect(body).toContain('setInterests(previous)') // revert on error
-    expect(body).toContain('setInterestsStatus("error")')
+    expect(body).toContain('throw new Error')
+    // The old local hand-rolled save/revert is gone from the page.
+    expect(pageSrc).not.toContain('setInterestsStatus')
   })
 
   test('surfaces interest save status accessibly', () => {
-    expect(content).toContain('aria-live="polite"')
-    expect(content).toContain('Saving…')
+    // The status line is the shared, accessible SaveStatus component.
+    expect(interestsSrc).toContain('<SaveStatus')
+    const saveStatus = fs.readFileSync(
+      path.resolve(__dirname, '../../components/profile/SaveStatus.tsx'),
+      'utf-8'
+    )
+    expect(saveStatus).toContain('aria-live="polite"')
+    expect(saveStatus).toContain('Saving…')
   })
 })
 
-// Card t_e690b33d: prod renamed entity 'Niantic' to 'Scopely Explore' (parent
-// Scopely, 'Niantic' kept as former_name) and added a new 'Niantic Spatial'
-// entity under Infrastructure / Middleware. The segment-picker descriptions
-// are hard-coded copy and must match the DB.
-describe('Profile segment descriptions — Niantic rename', () => {
-  const filePath = path.resolve(__dirname, 'page.tsx')
+// Card t_e690b33d, reworked by R2 (t_76c6bc93): prod renamed entity 'Niantic'
+// to 'Scopely Explore' (parent Scopely, 'Niantic' kept as former_name) and
+// added a new 'Niantic Spatial' under Infrastructure / Middleware. The old
+// profile segment descriptions were hard-coded copy, which is exactly why they
+// drifted. R2 removes the hard-coded rosters: SegmentsCard now derives its
+// "e.g." examples from `entities.segment` at runtime, so a DB-side rename can
+// never leave a stale name in the picker again. These assertions pin that.
+describe('Profile segment examples — DB-derived, no hard-coded roster (card R2)', () => {
+  const filePath = path.resolve(
+    __dirname,
+    '../../components/profile/SegmentsCard.tsx'
+  )
   const content = fs.readFileSync(filePath, 'utf-8')
 
-  test('Mobile-First / F2P lists Scopely Explore, not bare Niantic', () => {
-    expect(content).toContain('Scopely Explore')
-    expect(content).not.toMatch(/Scopely,\s*Dream Games,\s*Niantic\b/)
-    // Former standalone 'Niantic' entry in the mobile segment is gone.
-    expect(content).not.toMatch(/Dream Games,\s*Niantic,\s*Voodoo/)
+  test('examples are read from the entities table, mapped by segment', () => {
+    expect(content).toContain('.from("entities")')
+    expect(content).toContain('displayIdForEntitySegment')
   })
 
-  test('Infrastructure / Middleware lists Niantic Spatial', () => {
-    expect(content).toMatch(/ironSource,\s*Twitch,\s*Niantic Spatial/)
+  test('no hard-coded company roster is left to drift from the DB', () => {
+    // The former inline examples are gone.
+    expect(content).not.toContain('Scopely Explore')
+    expect(content).not.toMatch(/Dream Games,\s*Niantic\b/)
+    expect(content).not.toContain('ironSource, Twitch, Niantic Spatial')
   })
 })
 
@@ -312,14 +425,12 @@ describe('P0-1 — every write path is guarded (source assertions)', () => {
 
   test('guards each preferences/DELETE handler with the ready check', () => {
     const handlers: Record<string, [string, string]> = {
-      handleSaveDisplayName: ['const handleSaveDisplayName', 'const handleInterestsChange'],
-      handleInterestsChange: ['const handleInterestsChange', 'const handleToggleSegment'],
+      handleSaveDisplayName: ['const handleSaveDisplayName', 'const saveInterests'],
+      saveInterests: ['const saveInterests', 'const handleToggleSegment'],
       handleToggleSegment: ['const handleToggleSegment', 'const segmentsDirty'],
       handleSaveSegments: ['const handleSaveSegments', 'const getInitials'],
       handleUnwatch: ['const handleUnwatch', 'const saveNotificationPrefs'],
-      saveNotificationPrefs: ['const saveNotificationPrefs', 'const handleToggleDigest'],
-      handleToggleDigest: ['const handleToggleDigest', 'const handleMinScoreChange'],
-      handleMinScoreChange: ['const handleMinScoreChange', 'if (loadState === "loading")'],
+      saveNotificationPrefs: ['const saveNotificationPrefs', 'const saveDigest'],
     }
 
     for (const [name, [startMarker, endMarker]] of Object.entries(handlers)) {
@@ -334,8 +445,25 @@ describe('P0-1 — every write path is guarded (source assertions)', () => {
   })
 
   test('renders controls disabled from the writesDisabled gate', () => {
-    expect(src).toContain('disabled={writesDisabled}')
-    expect(src).toContain('aria-disabled={writesDisabled}')
+    // E1–E3: the controls now live in the extracted card components; assert the
+    // gate is applied where the controls are actually rendered.
+    const cardDir = path.resolve(__dirname, '../../components/profile')
+    const cards = [
+      'IdentityCard',
+      'SegmentsCard',
+      'NotificationsCard',
+      'FollowingCard',
+    ]
+      .map((n) => fs.readFileSync(path.join(cardDir, `${n}.tsx`), 'utf-8'))
+      .join('\n')
+    expect(cards).toContain('disabled={writesDisabled}')
+    expect(cards).toContain('aria-disabled={writesDisabled}')
+    // InterestsCard applies the gate to its picker wrapper.
+    const interests = fs.readFileSync(
+      path.join(cardDir, 'InterestsCard.tsx'),
+      'utf-8'
+    )
+    expect(interests).toContain('aria-disabled={writesDisabled}')
   })
 
   test('treats a non-OK / malformed response as an error (never defaults)', () => {
@@ -368,7 +496,65 @@ describe('P0-1 — no refetch on re-render (audit S6)', () => {
 
   test('renders the loading UI only while the request is in flight', () => {
     expect(src).toContain('if (loadState === "loading")')
-    expect(src).toContain('Loading...')
+    // §6c (R1): the centred "Loading..." text is replaced by a page skeleton.
+    expect(src).toContain('function ProfileSkeleton()')
+    expect(src).toContain('data-testid="profile-skeleton"')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Card t_7eb077be (R1): IA shell — Header mount, anchor nav, 720px, skeleton.
+// ---------------------------------------------------------------------------
+describe('R1 — IA shell (§2/§6/§7)', () => {
+  const src = fs.readFileSync(path.resolve(__dirname, 'page.tsx'), 'utf-8')
+  const navSrc = fs.readFileSync(
+    path.resolve(__dirname, '../../components/profile/ProfileNav.tsx'),
+    'utf-8'
+  )
+
+  test('mounts the existing site Header (§8: do not restyle it)', () => {
+    expect(src).toContain('import { Header } from "@/components/Header"')
+    expect(src).toContain('<Header />')
+    // The bespoke back button is replaced by the mounted Header.
+    expect(src).not.toContain('Back to Terminal')
+  })
+
+  test('renders the anchor nav shell', () => {
+    expect(src).toContain(
+      'import ProfileNav from "@/components/profile/ProfileNav"'
+    )
+    expect(src).toContain('<ProfileNav />')
+  })
+
+  test('desktop rail is lg-only and sticky; mobile strip is sticky too', () => {
+    expect(navSrc).toContain('profile-nav-rail')
+    expect(navSrc).toContain('profile-nav-strip')
+    // rail hidden below lg, strip hidden at lg+.
+    expect(navSrc).toMatch(/hidden lg:block/)
+    expect(navSrc).toMatch(/lg:hidden/)
+    expect(navSrc).toContain('min-h-11') // 44px tap targets (§2)
+    expect(navSrc).toContain('top-24') // sticky rail offset (§2)
+  })
+
+  test('content column is capped at 720px (§2 layout token)', () => {
+    expect(src).toContain('max-w-[720px]')
+  })
+
+  test('skeleton replaces the centred Loading text', () => {
+    // The old centred "Loading..." DOM node is gone (a comment may still name it).
+    expect(src).not.toContain('>Loading...')
+    expect(src).toContain('profile-skeleton')
+  })
+
+  test('every nav anchor resolves to a section id in page.tsx', () => {
+    const ids = [...navSrc.matchAll(/id:\s*"([a-z-]+)"/g)].map((m) => m[1])
+    // Basics, Interests, Segments, Companies, Digest, Plan & API.
+    expect(ids.length).toBe(6)
+    for (const id of ids) {
+      expect(src, `page.tsx is missing section id="${id}"`).toContain(
+        `id="${id}"`
+      )
+    }
   })
 })
 
@@ -380,24 +566,24 @@ describe('P0-1 — no refetch on re-render (audit S6)', () => {
 // page container so the global fixed FeedbackButton never covers content at
 // 390px. These are source assertions: they pin the chosen approach.
 describe('Profile segments save bar — no overlap (card t_11475758)', () => {
-  const filePath = path.resolve(__dirname, 'page.tsx')
-  const content = fs.readFileSync(filePath, 'utf-8')
+  // E2: the segments markup (and the save bar) now lives entirely in
+  // SegmentsCard.tsx — that file IS the segments section. The page container
+  // padding assertion still reads page.tsx.
+  const pageSrc = fs.readFileSync(path.resolve(__dirname, 'page.tsx'), 'utf-8')
+  const segments = fs.readFileSync(
+    path.resolve(__dirname, '../../components/profile/SegmentsCard.tsx'),
+    'utf-8'
+  )
 
-  // Isolate the segments section so the assertions cannot be satisfied by an
-  // unrelated sticky element elsewhere on the page.
-  const segStart = content.indexOf('{/* 3. Segments */}')
-  const segEnd = content.indexOf('{/* 4. Following (watched companies)')
-  const segments =
-    segStart > -1 && segEnd > segStart ? content.slice(segStart, segEnd) : ''
-
-  test('the segments section is locatable', () => {
-    expect(segStart).toBeGreaterThan(-1)
-    expect(segEnd).toBeGreaterThan(segStart)
+  test('the segments card renders the list and the save bar', () => {
+    expect(segments).toContain('Entity Segments')
+    expect(segments).toContain('SEGMENTS.map')
+    expect(segments).toContain('Save preferences')
   })
 
   test('the save bar is no longer sticky/positioned over the list', () => {
     // The exact overlay recipe that caused the bug must be gone.
-    expect(content).not.toContain('sticky bottom-4')
+    expect(pageSrc).not.toContain('sticky bottom-4')
     expect(segments).not.toContain('sticky bottom-4')
     // And no stray sticky/absolute positioning class is reintroduced in the
     // section (the prose comments may mention the words; classes may not).
@@ -407,8 +593,8 @@ describe('Profile segments save bar — no overlap (card t_11475758)', () => {
 
   test('the save bar keeps its explicit button (#112 model unchanged)', () => {
     expect(segments).toContain('Save preferences')
-    expect(segments).toContain('onClick={handleSaveSegments}')
-    expect(segments).toContain('disabled={!segmentsDirty')
+    expect(segments).toContain('onClick={onSave}')
+    expect(segments).toContain('disabled={!dirty')
   })
 
   test('the save bar sits in normal flow directly under the segment list', () => {
@@ -422,7 +608,88 @@ describe('Profile segments save bar — no overlap (card t_11475758)', () => {
 
   test('the page container reserves bottom padding for the FeedbackButton', () => {
     // pb-24 on <640px, normal 2rem on sm+.
-    expect(content).toContain('px-4 pt-8 pb-24 sm:pb-8')
+    expect(pageSrc).toContain('px-4 pt-8 pb-24 sm:pb-8')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Card t_404a664b (R3): relevance segmented control (0.90/0.75/0.50) + digest
+// copy, committed on click through the shared useSaveField hook.
+// ---------------------------------------------------------------------------
+
+describe('R3 — notifications: relevance levels + digest copy', () => {
+  const pageSrc = fs.readFileSync(path.resolve(__dirname, 'page.tsx'), 'utf-8')
+  const cardSrc = fs.readFileSync(
+    path.resolve(__dirname, '../../components/profile/NotificationsCard.tsx'),
+    'utf-8'
+  )
+
+  test('the raw 0.75 slider is gone from the notifications card', () => {
+    expect(cardSrc).not.toContain('type="range"')
+    expect(cardSrc).not.toContain('Alert threshold')
+    expect(cardSrc).not.toContain('onMinScoreChange')
+  })
+
+  test('renders the three approved relevance levels from the shared module', () => {
+    expect(cardSrc).toContain('NOTIFICATION_LEVELS.map')
+    expect(cardSrc).toContain('from "@/lib/notification-levels"')
+    // The three labels are defined in the module, not hard-coded twice.
+    const levels = fs.readFileSync(
+      path.resolve(__dirname, '../../lib/notification-levels.ts'),
+      'utf-8'
+    )
+    expect(levels).toContain('Top signals only')
+    expect(levels).toContain('Balanced')
+    expect(levels).toContain('Broad')
+    expect(levels).toContain('0.9')
+    expect(levels).toContain('0.75')
+    expect(levels).toContain('0.5')
+  })
+
+  test('the digest copy states Monday UTC / Sunday afternoon Pacific accurately', () => {
+    expect(cardSrc).toContain('Email me a weekly digest')
+    expect(cardSrc).toMatch(/Mondays \(UTC\)/)
+    expect(cardSrc).toMatch(/Sunday afternoon in Pacific/)
+    // The old vague "Weekly Watchlist Digest" label is gone.
+    expect(cardSrc).not.toContain('Weekly Watchlist Digest')
+  })
+
+  test('both controls commit on click via the shared useSaveField hook', () => {
+    // The page owns the lifecycle and wires one hook per control.
+    expect(pageSrc).toContain('import { useSaveField } from "@/components/profile/useSaveField"')
+    expect(pageSrc).toMatch(/useSaveField<boolean>\(\{[\s\S]*?save: saveDigest/)
+    expect(pageSrc).toMatch(/useSaveField<number>\(\{[\s\S]*?save: saveRelevance/)
+    // Writes are gated on a successful load (spec §3 rule 5).
+    expect(pageSrc).toMatch(/useSaveField<boolean>\(\{[\s\S]*?enabled: loadState === "ready"/)
+    // The card renders the shared status line next to each control.
+    expect(cardSrc).toContain('import SaveStatus from "./SaveStatus"')
+    expect((cardSrc.match(/<SaveStatus/g) ?? []).length).toBe(2)
+    // Commit-on-click: the radios/toggle call setValue, never a fetch.
+    expect(cardSrc).toContain('digest.setValue(!digest.value)')
+    expect(cardSrc).toContain('relevance.setValue(level.value)')
+    expect(cardSrc).not.toContain('fetch(')
+  })
+
+  test('a non-preset stored value is surfaced as Custom, never coerced', () => {
+    expect(cardSrc).toContain('customLevelLabel(customValue)')
+    expect(cardSrc).toContain('notificationLevelForValue(relevance.value) === null')
+  })
+
+  test('the card is wired into the page with the two save fields', () => {
+    expect(pageSrc).toContain('<NotificationsCard')
+    expect(pageSrc).toContain('digest={digestField}')
+    expect(pageSrc).toContain('relevance={relevanceField}')
+    expect(pageSrc).toContain('writesDisabled={writesDisabled}')
+  })
+
+  test('the notification save paths stay guarded on a successful load (P0-1)', () => {
+    for (const marker of ['const saveDigest', 'const saveRelevance']) {
+      const start = pageSrc.indexOf(marker)
+      expect(start, marker).toBeGreaterThan(-1)
+      expect(pageSrc.slice(start, start + 200)).toContain(
+        'if (loadState !== "ready") return'
+      )
+    }
   })
 })
 
