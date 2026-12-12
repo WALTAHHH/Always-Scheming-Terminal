@@ -10,25 +10,15 @@ import {
   unwatchEntity,
   type WatchlistEntry,
 } from "@/lib/watchlist";
-import TagPicker from "@/components/TagPicker";
+import IdentityCard from "@/components/profile/IdentityCard";
+import InterestsCard from "@/components/profile/InterestsCard";
+import SegmentsCard from "@/components/profile/SegmentsCard";
 import {
   getInitialLoadState,
   isLoadablePreferencesPayload,
   LoadErrorBanner,
   type LoadState,
 } from "./load-state";
-
-// 9 segments from company-list-v1.md
-const SEGMENTS = [
-  { name: 'Platform Holders & Big Tech', description: 'Microsoft (Xbox), Sony (PlayStation), Nintendo, Apple, Google, Meta, Valve, Epic, Roblox' },
-  { name: 'Major Western Publishers', description: 'EA, Take-Two, Ubisoft, Embracer, CD Projekt, Devolver' },
-  { name: 'Major Asian Publishers', description: 'Tencent, NetEase, Nexon, Krafton, Bandai Namco, Capcom, Square Enix, Sega, miHoYo, Sea Limited' },
-  { name: 'Mobile-First / F2P Specialists', description: 'Supercell, AppLovin, Scopely, Scopely Explore, Dream Games, Voodoo' },
-  { name: 'PC/Console Studios & Indies', description: 'Larian, Annapurna, Riot, FromSoftware, Activision Blizzard, Bethesda, Bungie' },
-  { name: 'Mid-Market / European Publishers', description: 'Paradox, Keywords Studios, Team17, Warner Bros Games, Frontier, Embracer labels' },
-  { name: 'Infrastructure / Middleware / Services', description: 'Unity, Discord, Xsolla, Overwolf, ironSource, Twitch, Niantic Spatial' },
-  { name: 'Investment / Holding / Corporate', description: 'Savvy Games Group, Kadokawa, tencent holding stakes, private equity' },
-];
 
 // Default watchlist alert threshold (spec §2.3 + Matt's decision: 0.75, not 0.65).
 // Mirrors the DB default on user_preferences.watchlist_min_score.
@@ -71,10 +61,6 @@ export default function ProfilePage() {
   const [displayName, setDisplayName] = useState("");
   const [interests, setInterests] = useState<string[]>([]);
   const [segments, setSegments] = useState<string[]>([]);
-  // Interest save state (mirrors the segments/notification patterns).
-  const [interestsStatus, setInterestsStatus] = useState<
-    "idle" | "saving" | "saved" | "error"
-  >("idle");
 
   // Segment save state (issue #112): explicit Save button + dirty tracking.
   // The checkbox list autosaved silently before, so users had no visible
@@ -187,13 +173,6 @@ export default function ProfilePage() {
     return () => clearTimeout(timer);
   }, [prefsStatus]);
 
-  // Auto-dismiss the interest "Saved" confirmation.
-  useEffect(() => {
-    if (interestsStatus !== "saved") return;
-    const timer = setTimeout(() => setInterestsStatus("idle"), 2500);
-    return () => clearTimeout(timer);
-  }, [interestsStatus]);
-
   const handleSignOut = async () => {
     await supabase.auth.signOut();
     router.push("/auth/login");
@@ -221,30 +200,23 @@ export default function ProfilePage() {
     }
   };
 
-  // Persist the full interest selection (auto-saved, like before). The picker
-  // only produces values that exist in the tag catalogue or that were already
-  // saved, so a 400 means the catalogue changed under us — revert and surface it.
-  const handleInterestsChange = async (next: string[]) => {
+  // R6: write the full interest selection. The InterestsCard owns the optimistic
+  // value, the serialised in-flight queue and the 5s Undo via useSaveField; this
+  // handler is only the network call. It must reject on failure so the hook can
+  // roll back to the last server-confirmed selection and surface Retry.
+  const saveInterests = async (next: string[]): Promise<string[] | void> => {
     // P0-1: never PATCH unless the real preferences loaded.
     if (loadState !== "ready") return;
-    const previous = interests;
-    setInterests(next);
-    setInterestsStatus("saving");
-    try {
-      const response = await fetch("/api/user/preferences", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ interests: next }),
-      });
-      if (!response.ok) {
-        throw new Error(`Failed to save interests (${response.status})`);
-      }
-      setInterestsStatus("saved");
-    } catch (err) {
-      console.error("Failed to save interests", err);
-      setInterests(previous); // revert the optimistic update
-      setInterestsStatus("error");
+    const response = await fetch("/api/user/preferences", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ interests: next }),
+    });
+    if (!response.ok) {
+      throw new Error(`Failed to save interests (${response.status})`);
     }
+    // PATCH responds { success: true } with no echoed value → return void so the
+    // hook keeps the attempted selection as the confirmed one.
   };
 
   // Toggle a segment locally only — the change is persisted when the user
@@ -387,157 +359,32 @@ export default function ProfilePage() {
 
         <div className="space-y-6">
           {/* 1. Identity */}
-          <section className="bg-ast-surface border border-ast-border rounded-lg p-6">
-            <h2 className="text-lg font-semibold text-ast-text mb-4">Identity</h2>
-            
-            <div className="flex items-center gap-4 mb-4">
-              <div className="w-16 h-16 rounded-full bg-ast-accent/20 border-2 border-ast-accent/40 flex items-center justify-center text-ast-accent text-xl font-semibold">
-                {getInitials(displayName || email)}
-              </div>
-              <div className="flex-1">
-                <div className="text-sm text-ast-muted mb-1">Avatar</div>
-                <div className="text-xs text-ast-muted">Initials from your name or email</div>
-              </div>
-            </div>
-
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-ast-muted mb-2">
-                  Display Name
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    disabled={writesDisabled}
-                    aria-disabled={writesDisabled}
-                    className="flex-1 px-3 py-2 bg-ast-bg border border-ast-border rounded text-ast-text focus:outline-none focus:ring-2 focus:ring-ast-accent disabled:opacity-50 disabled:cursor-not-allowed"
-                    placeholder="Your display name"
-                  />
-                  <button
-                    onClick={handleSaveDisplayName}
-                    disabled={saving || writesDisabled}
-                    aria-disabled={saving || writesDisabled}
-                    className="px-4 py-2 bg-ast-accent text-ast-bg rounded font-medium hover:bg-ast-accent/90 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {saving ? "Saving..." : "Save"}
-                  </button>
-                </div>
-                {displayName === email.split('@')[0] && (
-                  <p className="text-xs text-ast-muted mt-2">
-                    Auto-set from your email — feel free to update
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-ast-muted mb-2">
-                  Email
-                </label>
-                <input
-                  type="text"
-                  value={email}
-                  readOnly
-                  className="w-full px-3 py-2 bg-ast-bg/50 border border-ast-border rounded text-ast-muted cursor-not-allowed"
-                />
-              </div>
-            </div>
-          </section>
+          <IdentityCard
+            displayName={displayName}
+            email={email}
+            initials={getInitials(displayName || email)}
+            saving={saving}
+            writesDisabled={writesDisabled}
+            onDisplayNameChange={setDisplayName}
+            onSave={handleSaveDisplayName}
+          />
 
           {/* 2. Interests */}
-          <section className="bg-ast-surface border border-ast-border rounded-lg p-6">
-            <h2 className="text-lg font-semibold text-ast-text mb-4">Interests</h2>
-            <p className="text-sm text-ast-muted mb-4">
-              Topics you care about — pick from the existing tags below.
-            </p>
-
-            <div
-              aria-disabled={writesDisabled}
-              data-testid="interests-controls"
-              className={writesDisabled ? "opacity-50 pointer-events-none" : undefined}
-            >
-              <TagPicker selected={interests} onChange={handleInterestsChange} />
-            </div>
-
-            <div className="mt-3 flex items-center gap-3" aria-live="polite">
-              {interestsStatus === "saving" && (
-                <span className="text-sm text-ast-muted">Saving…</span>
-              )}
-              {interestsStatus === "saved" && (
-                <span className="text-sm text-ast-accent" role="status">
-                  ✓ Saved
-                </span>
-              )}
-              {interestsStatus === "error" && (
-                <span className="text-sm text-red-400" role="alert">
-                  Failed to save — try again
-                </span>
-              )}
-            </div>
-          </section>
+          <InterestsCard
+            initialValue={interests}
+            save={saveInterests}
+            writesDisabled={writesDisabled}
+          />
 
           {/* 3. Segments */}
-          <section className="bg-ast-surface border border-ast-border rounded-lg p-6">
-            <h2 className="text-lg font-semibold text-ast-text mb-4">Entity Segments</h2>
-            <p className="text-sm text-ast-muted mb-4">
-              Industry segments you want to follow
-            </p>
-
-            <div className="space-y-2">
-              {SEGMENTS.map((segment) => (
-                <label
-                  key={segment.name}
-                  className="flex items-center gap-3 p-2 hover:bg-ast-bg/50 rounded cursor-pointer"
-                >
-                  <input
-                    type="checkbox"
-                    checked={segments.includes(segment.name)}
-                    onChange={() => handleToggleSegment(segment.name)}
-                    disabled={writesDisabled}
-                    aria-disabled={writesDisabled}
-                    className="w-4 h-4 rounded border-ast-border text-ast-accent focus:ring-ast-accent disabled:opacity-50 disabled:cursor-not-allowed"
-                  />
-                  <div className="flex-1">
-                    <div className="text-sm text-ast-text">{segment.name}</div>
-                    <div className="text-xs text-ast-muted">{segment.description}</div>
-                  </div>
-                </label>
-              ))}
-            </div>
-
-            {/* Explicit save trigger for segments (issue #112).
-                Kept as an explicit button (do not change the save model).
-                Rendered in normal flow directly under the segment list —
-                deliberately NOT sticky/positioned — so it can never overlay
-                the first segment row on desktop or mobile. */}
-            <div className="mt-4 pt-4 border-t border-ast-border flex items-center gap-3">
-              <button
-                onClick={handleSaveSegments}
-                disabled={!segmentsDirty || segmentStatus === "saving" || writesDisabled}
-                aria-disabled={!segmentsDirty || segmentStatus === "saving" || writesDisabled}
-                className="px-4 py-2 bg-ast-accent text-ast-bg rounded font-medium hover:bg-ast-accent/90 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {segmentStatus === "saving" ? "Saving..." : "Save preferences"}
-              </button>
-
-              {segmentStatus === "saved" && (
-                <span className="text-sm text-ast-accent" role="status">
-                  ✓ Saved
-                </span>
-              )}
-              {segmentStatus === "error" && (
-                <span className="text-sm text-red-400" role="alert">
-                  Failed to save — try again
-                </span>
-              )}
-              {segmentStatus === "idle" && segmentsDirty && (
-                <span className="text-sm text-ast-muted">
-                  Unsaved changes
-                </span>
-              )}
-            </div>
-          </section>
+          <SegmentsCard
+            segments={segments}
+            dirty={segmentsDirty}
+            status={segmentStatus}
+            writesDisabled={writesDisabled}
+            onToggle={handleToggleSegment}
+            onSave={handleSaveSegments}
+          />
 
           {/* 4. Following (watched companies) — spec §5.4 */}
           <section className="bg-ast-surface border border-ast-border rounded-lg p-6">
