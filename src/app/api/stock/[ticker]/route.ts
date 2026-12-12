@@ -7,6 +7,11 @@ import {
   quoteHasPrice,
   type ChartMeta,
 } from "@/lib/stock-quote";
+import {
+  buildFxRate,
+  fxConversionFor,
+  type FxRate,
+} from "@/lib/fx";
 
 const yahooFinance = new YahooFinance({ suppressNotices: ["yahooSurvey"] });
 
@@ -94,6 +99,12 @@ export interface StockResponse {
   quote: StockQuote | null;
   history: StockHistory[];
   fundamentals?: StockFundamentals | null;
+  /**
+   * Spot FX rate that converts the quote currency to USD, present only for a
+   * non-USD quote whose pair Yahoo could resolve. `null` when the quote is USD
+   * or the FX lookup had no usable rate — the drawer then keeps local currency.
+   */
+  fx?: FxRate | null;
   error?: string;
   /**
    * True when the symbol has no data (delisted / renamed / unknown). This is
@@ -226,6 +237,41 @@ async function fetchFundamentals(ticker: string): Promise<StockFundamentals | nu
   }
 }
 
+// ── FX cache ──
+// A separate short-lived cache keyed by Yahoo FX symbol, so converting a page
+// full of foreign tickers does not re-hit Yahoo for the same pair. 10 min is
+// well within "spot rate for the chart is fine for v1".
+const FX_TTL = 10 * 60 * 1000;
+const fxCache = new Map<string, { rate: FxRate; timestamp: number }>();
+
+/**
+ * Fetch (or reuse) the spot USD rate for a non-USD quote currency. Returns
+ * `null` for USD, an unmappable currency, or when Yahoo has no usable rate —
+ * never throws, so a flaky FX endpoint degrades to "show local currency"
+ * instead of failing the whole quote.
+ */
+async function fetchFxRate(currency: string): Promise<FxRate | null> {
+  const conversion = fxConversionFor(currency);
+  if (!conversion) return null;
+
+  const cached = fxCache.get(conversion.ticker);
+  if (cached && Date.now() - cached.timestamp < FX_TTL) {
+    return cached.rate;
+  }
+
+  try {
+    const raw = await yahooFinance.quote(conversion.ticker);
+    const rate = buildFxRate(currency, raw);
+    if (rate) {
+      fxCache.set(conversion.ticker, { rate, timestamp: Date.now() });
+      return rate;
+    }
+  } catch (error) {
+    console.error(`FX fetch error for ${conversion.ticker}:`, error);
+  }
+  return null;
+}
+
 // Map range strings to yahoo-finance2 period format
 const RANGE_MAP: Record<string, { period1: Date; interval: "1d" | "1wk" | "1mo" | "1h" | "5m" }> = {
   "1d": { period1: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000), interval: "5m" },
@@ -345,7 +391,12 @@ export async function GET(
       return NextResponse.json({ quote: null, history, unavailable: true });
     }
 
-    const response: StockResponse = { quote, history };
+    // Resolve a spot FX rate for a non-USD quote so the drawer can offer a
+    // "Show in USD" view. Failures degrade to `null` (local currency), never a
+    // failed quote.
+    const fx = await fetchFxRate(quote.currency);
+
+    const response: StockResponse = { quote, history, fx };
 
     // Cache successful responses
     setCache(cacheKey, response);

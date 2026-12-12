@@ -101,3 +101,70 @@ describe("GET /api/stock/[ticker]", () => {
     expect(body.error).toBe("fetch failed");
   });
 });
+
+describe("GET /api/stock/[ticker] — FX for the 'Show in USD' toggle", () => {
+  it("resolves a USD rate for a non-USD quote", async () => {
+    // First quote call is the ticker (JPY); the second is the FX pair.
+    yahoo.quote.mockImplementation((symbol: string) => {
+      if (symbol === "EURUSD=X") return Promise.resolve({ regularMarketPrice: 1.08 });
+      return Promise.resolve({
+        symbol: "ETL.PA",
+        regularMarketPrice: 42,
+        regularMarketChange: 1,
+        regularMarketChangePercent: 2.4,
+        marketCap: 5e9,
+        regularMarketPreviousClose: 41,
+        fiftyTwoWeekHigh: 55,
+        fiftyTwoWeekLow: 30,
+        currency: "EUR",
+        exchange: "PAR",
+      });
+    });
+    yahoo.chart.mockResolvedValue({
+      meta: { symbol: "ETL.PA", currency: "EUR", regularMarketPrice: 42 },
+      quotes: [],
+    });
+
+    const body = await (await call("ETL.PA")).json();
+
+    expect(body.error).toBeUndefined();
+    expect(body.quote.currency).toBe("EUR");
+    expect(body.fx).toMatchObject({ currency: "EUR", ticker: "EURUSD=X", rate: 1.08 });
+  });
+
+  it("returns fx: null for a USD quote (no lookup, nothing to convert)", async () => {
+    yahoo.quote.mockResolvedValue({
+      symbol: "MSFT",
+      regularMarketPrice: 400,
+      currency: "USD",
+    });
+    yahoo.chart.mockResolvedValue({ meta: { symbol: "MSFT", currency: "USD" }, quotes: [] });
+
+    const body = await (await call("MSFT")).json();
+
+    expect(body.quote.currency).toBe("USD");
+    expect(body.fx).toBeNull();
+  });
+
+  it("degrades to fx: null (not an error) when the FX pair is unavailable", async () => {
+    yahoo.quote.mockImplementation((symbol: string) => {
+      if (symbol === "CHEUSD=X") return Promise.reject(new Error("No data found"));
+      return Promise.resolve({
+        symbol: "NESN.SW",
+        regularMarketPrice: 90,
+        currency: "CHE",
+        exchange: "EBS",
+      });
+    });
+    yahoo.chart.mockResolvedValue({
+      meta: { symbol: "NESN.SW", currency: "CHE", regularMarketPrice: 90 },
+      quotes: [],
+    });
+
+    const body = await (await call("NESN.SW")).json();
+
+    expect(body.error).toBeUndefined();
+    expect(body.quote.currency).toBe("CHE");
+    expect(body.fx).toBeNull();
+  });
+});
