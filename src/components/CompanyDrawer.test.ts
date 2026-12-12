@@ -6,12 +6,32 @@ describe('CompanyDrawer UX fixes', () => {
   const filePath = path.resolve(__dirname, 'CompanyDrawer.tsx');
   const content = fs.readFileSync(filePath, 'utf-8');
 
-  test('chart container has max-height constraint (≤192px)', () => {
-    // Look for max-h-48 class on chart container
-    // The chart container is the div wrapping InteractiveChart (line ~601)
-    // It should have max-h-48 class
-    const chartContainerRegex = /<div[^>]*className=[\"'][^\"']*max-h-48[^\"']*[\"'][^>]*>/;
-    expect(content).toMatch(chartContainerRegex);
+  test('chart wrapper height matches the chart so it cannot overflow the range buttons', () => {
+    // Regression guard (t_7805f077): the chart root is h-80, but it was wrapped
+    // in a `max-h-48` (192px) container. Because max-height does not shrink a
+    // fixed-height child, the 320px chart overflowed 128px down and overlaid the
+    // 1D/1W/1M/3M/YTD/1Y/ALL buttons, swallowing their clicks. The wrapper must
+    // now be the same height as the chart (h-80) — no clipping constraint.
+    expect(content).not.toMatch(
+      /<div[^>]*className=["'][^"']*max-h-48[^"']*["'][^>]*>\s*<InteractiveChart/
+    );
+    expect(content).toMatch(
+      /<div[^>]*className=["'][^"']*\bh-80\b[^"']*["'][^>]*>\s*<InteractiveChart/
+    );
+    // The chart root is still h-80 — the two heights must agree.
+    expect(content).toContain(
+      'className="h-80 w-full relative select-none cursor-crosshair"'
+    );
+  });
+
+  test('chart SVG receives pointer events so hover fires (not pointer-events-none)', () => {
+    // Regression guard (t_7805f077): the <svg> carries onMouseMove/onTouchMove
+    // but also had `pointer-events-none`, so pointer events passed straight
+    // through and hover never fired. The class must be gone.
+    const interactiveSvg = content.match(/<svg[^>]*ref=\{svgRef\}[\s\S]*?>/)?.[0] ?? '';
+    expect(interactiveSvg).toContain('onMouseMove');
+    expect(interactiveSvg).toContain('onTouchMove');
+    expect(interactiveSvg).not.toContain('pointer-events-none');
   });
 
   test('scroll hint appears when relatedItems.length > 0', () => {
