@@ -528,7 +528,10 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
   }, [companyData]);
 
   useEffect(() => {
-    if (!companyData || !companyData.ticker) return;
+    // Private (delisted / no-longer-traded) entities have no live quote to fetch.
+    // Skip the Yahoo call entirely so a stale historical ticker left on the row
+    // can never fire a failed quote request (AST t_64cba19d — EA went private).
+    if (!companyData || !companyData.ticker || companyData.is_public === false) return;
 
     const fetchStock = async () => {
       setLoading(true);
@@ -648,7 +651,7 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
         <div className="px-5 py-4 border-b border-ast-border flex items-center justify-between">
           <div>
             <h2 id="drawer-title" className="text-lg font-semibold text-ast-text">{companyData?.canonical_name || companyName}</h2>
-            {companyData?.ticker && !companyData?.parent_id && (
+            {companyData?.ticker && !companyData?.parent_id && companyData.is_public && (
               <span className="text-ast-accent text-sm">{companyData.ticker} · {companyData.exchange}</span>
             )}
             {companyData?.parent_id && (
@@ -683,7 +686,7 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
         </div>
 
         <div className="flex-1 overflow-y-auto relative">
-          {!companyData || !companyData.ticker ? (
+          {!companyData || !companyData.ticker || companyData.is_public === false ? (
             <div className="p-5 space-y-3">
               {companyData?.segment && (
                 <div className="text-ast-muted text-xs uppercase tracking-wide">{companyData.segment}</div>
