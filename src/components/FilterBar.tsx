@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import { ALL_CATEGORIES, ALL_PLATFORMS, ALL_THEMES } from "@/lib/tagger";
 import { SEGMENT_LABELS } from "@/lib/segment-filter";
+import { dedupeFacets } from "@/lib/filter-facets";
 
 interface TagOption {
   value: string;
@@ -185,9 +186,12 @@ export function FilterBar({ sources, tagCounts, onFilterChange }: FilterBarProps
     count: tagCounts.theme?.[theme] || 0,
   })).sort((a, b) => b.count - a.count);
 
-  const sourceOptions: TagOption[] = sources
-    .map((s) => ({ value: s.name, count: tagCounts._sources?.[s.name] || 0 }))
-    .sort((a, b) => b.count - a.count);
+  // Collapse duplicate publisher rows (same normalized name) into one entry
+  // with the summed count, so the SOURCE facet never lists the same source
+  // twice even if duplicate `sources` rows recur. See filter-facets.ts.
+  const sourceOptions: TagOption[] = dedupeFacets(
+    sources.map((s) => ({ value: s.name, count: tagCounts._sources?.[s.name] || 0 }))
+  ).sort((a, b) => b.count - a.count);
 
   const companyOptions = toOptions("company");
 
