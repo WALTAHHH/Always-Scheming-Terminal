@@ -6,7 +6,11 @@ import { fetchEntityByAlias, type EntityData } from "@/lib/entity-client";
 import { fetchWatchedEntityIds } from "@/lib/watchlist";
 import { createAuthBrowserClient } from "@/lib/supabase";
 import type { StockResponse, StockQuote, StockHistory } from "@/app/api/stock/[ticker]/route";
+import { resolveUsdDisplay, type FxRate } from "@/lib/fx";
 import type { FeedItem } from "@/lib/database.types";
+
+/** localStorage key for the persisted "Show in USD" preference. */
+const SHOW_USD_STORAGE_KEY = "ast-drawer-show-usd";
 
 // Global state for the drawer (avoids context issues with SSR)
 let globalOpenCompany: ((name: string) => void) | null = null;
@@ -81,6 +85,11 @@ const RANGE_CONFIG: Record<ChartRange, { range: string; label: string }> = {
   "all": { range: "5y", label: "ALL" },
 };
 
+// Default chart range for a freshly-opened drawer (t_21b0b117): 1 month.
+// Kept as a named constant so the initial state and the per-company reset
+// below can never drift apart.
+const DEFAULT_CHART_RANGE: ChartRange = "1mo";
+
 function formatCurrency(value: number, currency: string = "USD"): string {
   return new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -89,11 +98,26 @@ function formatCurrency(value: number, currency: string = "USD"): string {
   }).format(value);
 }
 
-function formatMarketCap(value: number): string {
-  if (value >= 1e12) return `$${(value / 1e12).toFixed(2)}T`;
-  if (value >= 1e9) return `$${(value / 1e9).toFixed(2)}B`;
-  if (value >= 1e6) return `$${(value / 1e6).toFixed(2)}M`;
-  return `$${value.toFixed(0)}`;
+/** The symbol Intl uses for a currency (falls back to "$" on an unknown code). */
+function currencySymbol(currency: string): string {
+  try {
+    const parts = new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 0,
+    }).formatToParts(0);
+    return parts.find((p) => p.type === "currency")?.value ?? "$";
+  } catch {
+    return "$";
+  }
+}
+
+function formatMarketCap(value: number, currency: string = "USD"): string {
+  const symbol = currencySymbol(currency);
+  if (value >= 1e12) return `${symbol}${(value / 1e12).toFixed(2)}T`;
+  if (value >= 1e9) return `${symbol}${(value / 1e9).toFixed(2)}B`;
+  if (value >= 1e6) return `${symbol}${(value / 1e6).toFixed(2)}M`;
+  return `${symbol}${value.toFixed(0)}`;
 }
 
 function formatDateShort(dateStr: string): string {
@@ -318,7 +342,7 @@ function InteractiveChart({
       <svg
         ref={svgRef}
         viewBox={`0 0 ${width} ${height}`}
-        className={`w-full h-full pointer-events-none transition-opacity duration-200 ${isLoading ? 'opacity-50' : ''}`}
+        className={`w-full h-full transition-opacity duration-200 ${isLoading ? 'opacity-50' : ''}`}
         preserveAspectRatio="none"
         onMouseMove={handleMouseMove}
         onTouchMove={handleTouchMove}
@@ -496,7 +520,7 @@ interface DrawerContentProps {
 export function DrawerContent({ companyName, companyData, onClose }: DrawerContentProps) {
   const [stockData, setStockData] = useState<StockResponse | null>(null);
   const [loading, setLoading] = useState(false);
-  const [chartRange, setChartRange] = useState<ChartRange>("3mo");
+  const [chartRange, setChartRange] = useState<ChartRange>(DEFAULT_CHART_RANGE);
   const [hoverPrice, setHoverPrice] = useState<number | null>(null);
   const [hoverDate, setHoverDate] = useState<string | null>(null);
   const [pendingRange, setPendingRange] = useState<ChartRange | null>(null);
@@ -508,6 +532,31 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
   const [watchPending, setWatchPending] = useState(false);
   // Set when a toggle fails; the star must never revert silently (t_7a718c60).
   const [watchError, setWatchError] = useState<string | null>(null);
+
+  // "Show in USD" preference for a non-USD quote. Default off; persisted across
+  // drawer opens in localStorage. Read in an effect (not during render) so the
+  // server-rendered markup and the first client render stay identical.
+  const [showUsd, setShowUsd] = useState(false);
+
+  useEffect(() => {
+    try {
+      setShowUsd(localStorage.getItem(SHOW_USD_STORAGE_KEY) === "1");
+    } catch {
+      /* localStorage unavailable (private mode) — keep the default off */
+    }
+  }, []);
+
+  const handleToggleUsd = useCallback(() => {
+    setShowUsd((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SHOW_USD_STORAGE_KEY, next ? "1" : "0");
+      } catch {
+        /* persistence is best-effort; the toggle still works this session */
+      }
+      return next;
+    });
+  }, []);
   
   // Cache previous history to prevent flicker during range changes
   const prevHistoryRef = useRef<StockHistory[]>([]);
@@ -526,6 +575,15 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
       })
       .slice(0, 8);
   }, [companyData]);
+
+  // Reset the range to the default when the drawer opens for a different
+  // company (t_21b0b117). Keyed on the company identity — not the range — so a
+  // manual selection survives a same-company data refresh but never leaks
+  // across a company switch (e.g. hopping between entities via the tray).
+  useEffect(() => {
+    setChartRange(DEFAULT_CHART_RANGE);
+    setPendingRange(null);
+  }, [companyData?.id, companyName]);
 
   useEffect(() => {
     if (!companyData || !companyData.ticker) return;
@@ -636,9 +694,42 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
   };
 
   const quote = stockData?.quote;
+  const fx: FxRate | null = stockData?.fx ?? null;
   // Use cached history during loading to prevent flicker
   const history = stockData?.history?.length ? stockData.history : prevHistoryRef.current;
   const isPositive = (quote?.change ?? 0) >= 0;
+
+  // ── Optional USD view (t_4ced94a8) ──
+  // Only offered for a non-USD quote whose spot rate Yahoo resolved. `display`
+  // picks the currency to render and the multiplier for every local figure, so
+  // price, change, market cap, 52W range and the whole chart history move
+  // together. Default off; the preference is persisted in localStorage.
+  const display = resolveUsdDisplay(quote?.currency, showUsd, fx);
+  const rate = display.rate;
+  const canConvertToUsd =
+    !!quote && quote.currency?.toUpperCase() !== "USD" && !!fx && fx.rate > 0;
+
+  const displayPrice = (quote?.price ?? 0) * rate;
+  const displayChange = (quote?.change ?? 0) * rate;
+  const displayMarketCap = (quote?.marketCap ?? 0) * rate;
+  const displayHigh = (quote?.fiftyTwoWeekHigh ?? 0) * rate;
+  const displayLow = (quote?.fiftyTwoWeekLow ?? 0) * rate;
+  const displayPreviousClose =
+    quote?.previousClose != null ? quote.previousClose * rate : undefined;
+
+  // Chart history in the display currency (spot-rate conversion for v1). The
+  // hover tooltip is interpolated from this series, so it inherits the currency.
+  const chartHistory: StockHistory[] = useMemo(
+    () => history.map((h) => ({ date: h.date, close: h.close * rate })),
+    [history, rate]
+  );
+
+  // Drop a lingering hover readout when the currency flips so a stale price is
+  // never formatted with the new currency symbol.
+  useEffect(() => {
+    setHoverPrice(null);
+    setHoverDate(null);
+  }, [display.active]);
 
   return (
     <div className="fixed inset-0 z-[9999]">
@@ -721,19 +812,47 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
                   </div>
                 ) : quote && quote.price != null ? (
                   <>
-                    {/* Show hover price or current price */}
+                    {/* Show hover price or current price (display currency may be USD) */}
                     <div className="flex items-baseline gap-3">
                       <span className="text-3xl font-semibold text-ast-text">
-                        {formatCurrency(hoverPrice ?? quote.price, quote.currency)}
+                        {formatCurrency(hoverPrice ?? displayPrice, display.currency)}
                       </span>
                       {hoverPrice === null ? (
                         <span className={isPositive ? "text-ast-mint" : "text-ast-pink"}>
-                          {isPositive ? "▲" : "▼"} {formatCurrency(Math.abs(quote.change ?? 0), quote.currency)} ({(quote.changePercent ?? 0).toFixed(2)}%)
+                          {isPositive ? "▲" : "▼"} {formatCurrency(Math.abs(displayChange), display.currency)} ({(quote.changePercent ?? 0).toFixed(2)}%)
                         </span>
                       ) : (
                         <span className="text-ast-muted text-sm">{hoverDate}</span>
                       )}
                     </div>
+                    {/* Optional USD conversion for a non-USD quote (t_4ced94a8). */}
+                    {quote.currency?.toUpperCase() !== "USD" && (
+                      <div className="mt-2 flex items-center gap-2 text-[11px]">
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={showUsd}
+                          aria-label="Show prices in USD"
+                          disabled={!canConvertToUsd}
+                          onClick={handleToggleUsd}
+                          title={canConvertToUsd ? "Convert this quote to US dollars" : "FX rate unavailable"}
+                          className={`inline-flex items-center gap-1.5 h-6 px-2 rounded-full border transition-colors ${
+                            display.active
+                              ? "border-ast-accent text-ast-accent"
+                              : "border-ast-border text-ast-muted hover:text-ast-text"
+                          } ${!canConvertToUsd ? "opacity-50 cursor-not-allowed" : ""}`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={`w-2 h-2 rounded-full ${display.active ? "bg-ast-accent" : "bg-ast-border"}`}
+                          />
+                          {display.active ? "Showing USD" : "Show in USD"}
+                        </button>
+                        {!canConvertToUsd && (
+                          <span className="text-ast-muted">FX rate unavailable</span>
+                        )}
+                      </div>
+                    )}
                   </>
                 ) : (
                   <div className="text-ast-muted text-sm">Unable to load price data</div>
@@ -744,15 +863,15 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
               {quote && quote.price != null && (
                 <div className="grid grid-cols-3 gap-4 px-5 py-3 border-b border-ast-border bg-ast-surface/30">
                   <div className="text-center">
-                    <div className="text-sm font-medium text-ast-text">{formatMarketCap(quote.marketCap ?? 0)}</div>
+                    <div className="text-sm font-medium text-ast-text">{formatMarketCap(displayMarketCap, display.currency)}</div>
                     <div className="text-[10px] text-ast-muted">Market Cap</div>
                   </div>
                   <div className="text-center">
-                    <div className="text-sm font-medium text-ast-text">{formatCurrency(quote.fiftyTwoWeekHigh ?? 0, quote.currency)}</div>
+                    <div className="text-sm font-medium text-ast-text">{formatCurrency(displayHigh, display.currency)}</div>
                     <div className="text-[10px] text-ast-muted">52W High</div>
                   </div>
                   <div className="text-center">
-                    <div className="text-sm font-medium text-ast-text">{formatCurrency(quote.fiftyTwoWeekLow ?? 0, quote.currency)}</div>
+                    <div className="text-sm font-medium text-ast-text">{formatCurrency(displayLow, display.currency)}</div>
                     <div className="text-[10px] text-ast-muted">52W Low</div>
                   </div>
                 </div>
@@ -760,12 +879,14 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
 
               {/* Chart section */}
               <div className="px-5 py-4 border-b border-ast-border">
-                <div className="max-h-48">
+                {/* Height matches the chart (h-80) so it can't overflow and
+                    overlay the range buttons below (that swallowed clicks). */}
+                <div className="h-80">
                   <InteractiveChart 
-                    history={history} 
+                    history={chartHistory} 
                     isPositive={isPositive}
-                    currency={quote?.currency || "USD"}
-                    previousClose={quote?.previousClose}
+                    currency={display.currency}
+                    previousClose={displayPreviousClose}
                     newsItems={relatedItems}
                     isLoading={loading || pendingRange !== null}
                     onHover={(price, date) => {

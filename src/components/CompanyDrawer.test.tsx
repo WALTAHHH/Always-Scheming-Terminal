@@ -33,6 +33,16 @@ function render(companyData: EntityData | null) {
   );
 }
 
+// A public, listed entity — needed for the chart (and its range selector) to
+// render at all; a private entity short-circuits to "no public market data".
+const listedEntity: EntityData = {
+  ...entity,
+  id: "ent-listed",
+  ticker: "ACME",
+  exchange: "NASDAQ",
+  is_public: true,
+};
+
 describe("CompanyDrawer watch star (spec §5.1)", () => {
   it("renders the watch star in the header when the entity id is known", () => {
     const html = render(entity);
@@ -156,5 +166,65 @@ describe("CompanyDrawer deep link (?company=)", () => {
     // once on mount and routes it through the same setter the drawer uses.
     expect(source).toContain("parseCompanyDeepLink(window.location.search)");
     expect(source).toContain("if (name) setSelectedCompany(name)");
+  });
+});
+
+describe("CompanyDrawer default chart range (t_21b0b117)", () => {
+  it("defaults the chart range to 1mo (not 3mo)", () => {
+    expect(source).toContain('const DEFAULT_CHART_RANGE: ChartRange = "1mo";');
+    expect(source).toContain("useState<ChartRange>(DEFAULT_CHART_RANGE)");
+    // The old 3mo default must be gone.
+    expect(source).not.toContain('useState<ChartRange>("3mo")');
+  });
+
+  it("renders the 1M range button as the selected default", () => {
+    const html = render(listedEntity);
+    // The selected button carries the accent + semibold classes and the 1M label.
+    expect(html).toMatch(/text-ast-accent font-semibold[^>]*>1M<\/button>/);
+  });
+
+  it("resets the range to the default when the drawer opens for a different company", () => {
+    // The reset is keyed on the company identity (id + name), never on the
+    // range, so a manual selection survives a same-company refresh.
+    expect(source).toContain("setChartRange(DEFAULT_CHART_RANGE)");
+    expect(source).toContain("}, [companyData?.id, companyName]);");
+  });
+});
+
+describe("CompanyDrawer 'Show in USD' toggle (t_4ced94a8)", () => {
+  it("renders a role=switch control only for a non-USD quote", () => {
+    expect(source).toContain('role="switch"');
+    expect(source).toContain('aria-label="Show prices in USD"');
+    expect(source).toContain('Show in USD');
+    // Gated on a quote whose currency is not USD.
+    expect(source).toMatch(/currency\?\.toUpperCase\(\)\s*!==\s*"USD"/);
+  });
+
+  it("defaults off and persists the choice in localStorage", () => {
+    expect(source).toContain("ast-drawer-show-usd");
+    expect(source).toContain("useState(false)");
+    expect(source).toMatch(/localStorage\.getItem\(SHOW_USD_STORAGE_KEY\) === "1"/);
+    expect(source).toMatch(/localStorage\.setItem\(\s*SHOW_USD_STORAGE_KEY/);
+  });
+
+  it("converts price, change, market cap, 52W range and chart via the shared helper", () => {
+    expect(source).toContain('import { resolveUsdDisplay, type FxRate } from "@/lib/fx"');
+    expect(source).toContain("resolveUsdDisplay(quote?.currency, showUsd, fx)");
+    // Every displayed figure is scaled by the resolved rate, not the raw value.
+    expect(source).toContain("(quote?.price ?? 0) * rate");
+    expect(source).toContain("(quote?.change ?? 0) * rate");
+    expect(source).toContain("(quote?.marketCap ?? 0) * rate");
+    expect(source).toContain("(quote?.fiftyTwoWeekHigh ?? 0) * rate");
+    expect(source).toContain("(quote?.fiftyTwoWeekLow ?? 0) * rate");
+    // Chart history is converted before it reaches the chart.
+    expect(source).toContain("close: h.close * rate");
+    expect(source).toContain("history={chartHistory}");
+    expect(source).toContain("currency={display.currency}");
+  });
+
+  it("disables the switch when no FX rate is available", () => {
+    expect(source).toContain("canConvertToUsd");
+    expect(source).toContain("disabled={!canConvertToUsd}");
+    expect(source).toContain("FX rate unavailable");
   });
 });
