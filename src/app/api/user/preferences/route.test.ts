@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   authFrom: vi.fn(),
+  capturedPrefsUpdate: null as Record<string, unknown> | null,
   serviceClient: { rpc: vi.fn(), from: vi.fn() } as {
     rpc: ReturnType<typeof vi.fn>;
     from: ReturnType<typeof vi.fn>;
@@ -23,26 +24,38 @@ vi.mock("@/lib/supabase", () => ({
 import { PATCH } from "./route";
 
 /**
- * Wire the auth-scoped client: `select("interests")…maybeSingle()` returns the
- * currently-stored preferences row; every `update(...).eq(...)` resolves clean.
+ * Wire the auth-scoped client. `select(...)…maybeSingle()` returns the
+ * currently-stored preferences row (interests plus any `extra` columns the
+ * route reads — `segments`, `notification_prefs`); every `update(...).eq(...)`
+ * resolves clean and records the user_preferences payload it was handed.
  */
-function wireAuthClient(storedInterests: string[] | null) {
+function wireAuthClient(
+  storedInterests: string[] | null,
+  extra: { segments?: string[]; notification_prefs?: unknown } = {},
+) {
+  const hasExtra = Object.keys(extra).length > 0;
   mocks.authFrom.mockImplementation((table: string) => ({
     select: vi.fn(() => ({
       eq: vi.fn(() => ({
         maybeSingle: vi.fn(() =>
           Promise.resolve({
             data:
-              table === "user_preferences" && storedInterests
-                ? { interests: storedInterests }
+              table === "user_preferences" && (storedInterests || hasExtra)
+                ? {
+                    ...(storedInterests ? { interests: storedInterests } : {}),
+                    ...extra,
+                  }
                 : null,
             error: null,
           })
         ),
       })),
     })),
-    update: vi.fn(() => ({
-      eq: vi.fn(() => Promise.resolve({ data: null, error: null })),
+    update: vi.fn((payload: Record<string, unknown>) => ({
+      eq: vi.fn(() => {
+        if (table === "user_preferences") mocks.capturedPrefsUpdate = payload;
+        return Promise.resolve({ data: null, error: null });
+      }),
     })),
   }));
 }
@@ -62,6 +75,7 @@ const session = () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.capturedPrefsUpdate = null;
   mocks.getSession.mockResolvedValue(session());
   // Happy path: catalogue contains "mobile" and "AI".
   mocks.serviceClient.rpc.mockResolvedValue({
@@ -144,3 +158,157 @@ describe("PATCH /api/user/preferences — interest validation", () => {
     expect(bad.status).toBe(400);
   });
 });
+
+describe("PATCH /api/user/preferences — display-name validation (F4 / #34)", () => {
+  it("accepts a valid display name and PATCHes the profile", async () => {
+    wireAuthClient(null);
+    const res = await PATCH(patchRequest({ display_name: "Ada Lovelace" }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true });
+    // The profiles UPDATE ran (authFrom was called with the profiles table).
+    expect(mocks.authFrom).toHaveBeenCalledWith("profiles");
+  });
+
+  it("rejects an empty display name with 400 before touching the DB", async () => {
+    wireAuthClient(null);
+    const res = await PATCH(patchRequest({ display_name: "   " }));
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.field).toBe("display_name");
+    expect(body.error).toMatch(/enter a display name/i);
+    expect(mocks.authFrom).not.toHaveBeenCalled();
+  });
+
+  it("rejects an over-long display name with 400", async () => {
+    wireAuthClient(null);
+    const res = await PATCH(patchRequest({ display_name: "a".repeat(41) }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).field).toBe("display_name");
+  });
+
+  it("rejects a non-string display name with 400", async () => {
+    wireAuthClient(null);
+    const res = await PATCH(patchRequest({ display_name: 42 }));
+    expect(res.status).toBe(400);
+  });
+});
+
+describe("PATCH /api/user/preferences — segments validation (R7)", () => {
+  it("accepts segments drawn from the canonical catalogue", async () => {
+    wireAuthClient(null);
+    const res = await PATCH(
+      patchRequest({
+        segments: ["Platform Holders & Big Tech", "Major Asian Publishers"],
+      })
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true });
+  });
+
+  it("rejects a non-string-array segments payload with 400", async () => {
+    wireAuthClient(null);
+    const res = await PATCH(
+      patchRequest({ segments: "Platform Holders & Big Tech" })
+    );
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/array of strings/);
+  });
+
+  it("rejects a segment not in the catalogue (400 + offending list)", async () => {
+    wireAuthClient(null);
+    const res = await PATCH(
+      patchRequest({
+        segments: ["Platform Holders & Big Tech", "Imaginary Segment"],
+      })
+    );
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toBe("Unknown segments");
+    expect(body.unknown).toEqual(["Imaginary Segment"]);
+  });
+
+  it("keeps a previously-saved segment string that is no longer canonical", async () => {
+    // "Legacy Renamed Segment" is already stored for this user (e.g. a value
+    // persisted before the catalogue was pinned). It must survive a re-save...
+    wireAuthClient(null, { segments: ["Legacy Renamed Segment"] });
+    const ok = await PATCH(
+      patchRequest({
+        segments: ["Platform Holders & Big Tech", "Legacy Renamed Segment"],
+      })
+    );
+    expect(ok.status).toBe(200);
+
+    // ...but a genuinely unknown value is still rejected next to it.
+    const bad = await PATCH(
+      patchRequest({ segments: ["Legacy Renamed Segment", "Nope"] })
+    );
+    expect(bad.status).toBe(400);
+    expect((await bad.json()).unknown).toEqual(["Nope"]);
+  });
+});
+
+describe("PATCH /api/user/preferences — notification_prefs server-side merge (R7)", () => {
+  it("rejects a non-object notification_prefs with 400", async () => {
+    wireAuthClient(null);
+    const res = await PATCH(patchRequest({ notification_prefs: ["x"] }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/must be an object/);
+  });
+
+  it("merges over the stored blob instead of replacing it", async () => {
+    wireAuthClient(null, {
+      notification_prefs: { watchlist_email: false, digest: true },
+    });
+    const res = await PATCH(
+      patchRequest({ notification_prefs: { watchlist_email: true } })
+    );
+    expect(res.status).toBe(200);
+    // The client's key wins; the unrelated stored key survives the save.
+    expect(mocks.capturedPrefsUpdate?.notification_prefs).toEqual({
+      watchlist_email: true,
+      digest: true,
+    });
+  });
+
+  it("merges into an empty blob for a user with no stored prefs", async () => {
+    wireAuthClient(null);
+    const res = await PATCH(
+      patchRequest({ notification_prefs: { watchlist_email: true } })
+    );
+    expect(res.status).toBe(200);
+    expect(mocks.capturedPrefsUpdate?.notification_prefs).toEqual({
+      watchlist_email: true,
+    });
+  });
+});
+
+describe("PATCH /api/user/preferences — watchlist_min_score clamp (R7)", () => {
+  it("clamps a value above 1 down to 1", async () => {
+    wireAuthClient(null);
+    const res = await PATCH(patchRequest({ watchlist_min_score: 5 }));
+    expect(res.status).toBe(200);
+    expect(mocks.capturedPrefsUpdate?.watchlist_min_score).toBe(1);
+  });
+
+  it("clamps a negative value up to 0", async () => {
+    wireAuthClient(null);
+    const res = await PATCH(patchRequest({ watchlist_min_score: -3 }));
+    expect(res.status).toBe(200);
+    expect(mocks.capturedPrefsUpdate?.watchlist_min_score).toBe(0);
+  });
+
+  it("stores an in-range value unchanged", async () => {
+    wireAuthClient(null);
+    const res = await PATCH(patchRequest({ watchlist_min_score: 0.75 }));
+    expect(res.status).toBe(200);
+    expect(mocks.capturedPrefsUpdate?.watchlist_min_score).toBe(0.75);
+  });
+
+  it("ignores a non-numeric value (no column written)", async () => {
+    wireAuthClient(null);
+    const res = await PATCH(patchRequest({ watchlist_min_score: "nope" }));
+    expect(res.status).toBe(200);
+    expect(mocks.capturedPrefsUpdate?.watchlist_min_score).toBeUndefined();
+  });
+});
+
