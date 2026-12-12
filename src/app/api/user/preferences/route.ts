@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAuthServerClient } from "@/lib/supabase-server";
 import { createServerClient } from "@/lib/supabase";
+import { validateDisplayName } from "@/lib/display-name";
+import { isKnownSegmentId } from "@/lib/segments";
 
 const PAGE_SIZE = 1000;
 
@@ -184,11 +186,118 @@ export async function PATCH(req: NextRequest) {
     }
   }
 
-  // Update profile if display_name is provided
+  // Segments must be drawn from the canonical catalogue in `lib/segments.ts`
+  // (spec §5 / §7 R7). Like interests, whatever is *already stored* for this
+  // user is also accepted, so a previously-saved string still validates: a save
+  // can never silently drop a legacy / drifted selection, and re-saving an
+  // unchanged selection always succeeds (Matt's decision #6: the stored string
+  // stays the id, no migration).
+  if (segments !== undefined) {
+    if (
+      !Array.isArray(segments) ||
+      segments.some((segment: unknown) => typeof segment !== "string")
+    ) {
+      return NextResponse.json(
+        { error: "segments must be an array of strings" },
+        { status: 400 }
+      );
+    }
+
+    let storedSegments: string[] = [];
+    try {
+      const { data, error } = await (supabase as any)
+        .from("user_preferences")
+        .select("segments")
+        .eq("user_id", session.user.id)
+        .maybeSingle();
+      if (error) throw error;
+      storedSegments = Array.isArray(data?.segments) ? data.segments : [];
+    } catch {
+      return NextResponse.json(
+        { error: "Failed to validate segments" },
+        { status: 500 }
+      );
+    }
+
+    const unknown = (segments as string[]).filter(
+      (segment) => !isKnownSegmentId(segment) && !storedSegments.includes(segment)
+    );
+    if (unknown.length > 0) {
+      return NextResponse.json(
+        { error: "Unknown segments", unknown },
+        { status: 400 }
+      );
+    }
+  }
+
+  // Notification preferences are merged server-side, never replaced wholesale
+  // (spec §4b / §7 R7). The client round-trips the whole blob, so a stale tab
+  // (e.g. one opened before a one-click unsubscribe wrote `watchlist_email:
+  // false`) could clobber keys changed elsewhere if we trusted its blob. The
+  // incoming object is spread *over* the stored blob, so only keys the client
+  // actually controls change and everything else survives. Validated before any
+  // write, so an invalid payload can't leave a partial update behind.
+  let mergedNotificationPrefs: Record<string, unknown> | undefined;
+  if (notification_prefs !== undefined) {
+    if (
+      notification_prefs === null ||
+      typeof notification_prefs !== "object" ||
+      Array.isArray(notification_prefs)
+    ) {
+      return NextResponse.json(
+        { error: "notification_prefs must be an object" },
+        { status: 400 }
+      );
+    }
+
+    let current: Record<string, unknown> = {};
+    try {
+      const { data, error } = await (supabase as any)
+        .from("user_preferences")
+        .select("notification_prefs")
+        .eq("user_id", session.user.id)
+        .maybeSingle();
+      if (error) throw error;
+      const storedBlob = data?.notification_prefs;
+      if (
+        storedBlob &&
+        typeof storedBlob === "object" &&
+        !Array.isArray(storedBlob)
+      ) {
+        current = storedBlob as Record<string, unknown>;
+      }
+    } catch {
+      return NextResponse.json(
+        { error: "Failed to update preferences" },
+        { status: 500 }
+      );
+    }
+
+    mergedNotificationPrefs = {
+      ...current,
+      ...(notification_prefs as Record<string, unknown>),
+    };
+  }
+
+  // Update profile if display_name is provided.
+  //
+  // F4 / issue #34: the display name is validated here too, using the same
+  // rules the client applies (`lib/display-name.ts`). The client gates its Save
+  // button, but the server is the authority — a value sent by a stale tab or a
+  // direct request must not reach the DB unvalidated. The trimmed value is what
+  // gets stored, so "Tester" and "Tester " are the same name.
   if (display_name !== undefined) {
+    const name = validateDisplayName(display_name);
+    if (!name.ok) {
+      return NextResponse.json(
+        { error: name.error, field: "display_name" },
+        { status: 400 }
+      );
+    }
+
     const { error: profileError } = await (supabase as any)
       .from("profiles")
-      .update({ display_name, updated_at: new Date().toISOString() })
+      .update({ display_name: name.value, updated_at: new Date().toISOString() })
       .eq("id", session.user.id);
 
     if (profileError) {
@@ -206,8 +315,8 @@ export async function PATCH(req: NextRequest) {
 
   if (interests !== undefined) prefsUpdate.interests = interests;
   if (segments !== undefined) prefsUpdate.segments = segments;
-  if (notification_prefs !== undefined)
-    prefsUpdate.notification_prefs = notification_prefs;
+  if (mergedNotificationPrefs !== undefined)
+    prefsUpdate.notification_prefs = mergedNotificationPrefs;
   if (digest_frequency !== undefined)
     prefsUpdate.digest_frequency = digest_frequency;
   // Watchlist alert threshold (spec §5.5 / §2.3). Typed numeric column gating
