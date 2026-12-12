@@ -81,6 +81,11 @@ const RANGE_CONFIG: Record<ChartRange, { range: string; label: string }> = {
   "all": { range: "5y", label: "ALL" },
 };
 
+// Default chart range for a freshly-opened drawer (t_21b0b117): 1 month.
+// Kept as a named constant so the initial state and the per-company reset
+// below can never drift apart.
+const DEFAULT_CHART_RANGE: ChartRange = "1mo";
+
 function formatCurrency(value: number, currency: string = "USD"): string {
   return new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -496,7 +501,7 @@ interface DrawerContentProps {
 export function DrawerContent({ companyName, companyData, onClose }: DrawerContentProps) {
   const [stockData, setStockData] = useState<StockResponse | null>(null);
   const [loading, setLoading] = useState(false);
-  const [chartRange, setChartRange] = useState<ChartRange>("3mo");
+  const [chartRange, setChartRange] = useState<ChartRange>(DEFAULT_CHART_RANGE);
   const [hoverPrice, setHoverPrice] = useState<number | null>(null);
   const [hoverDate, setHoverDate] = useState<string | null>(null);
   const [pendingRange, setPendingRange] = useState<ChartRange | null>(null);
@@ -526,6 +531,15 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
       })
       .slice(0, 8);
   }, [companyData]);
+
+  // Reset the range to the default when the drawer opens for a different
+  // company (t_21b0b117). Keyed on the company identity — not the range — so a
+  // manual selection survives a same-company data refresh but never leaks
+  // across a company switch (e.g. hopping between entities via the tray).
+  useEffect(() => {
+    setChartRange(DEFAULT_CHART_RANGE);
+    setPendingRange(null);
+  }, [companyData?.id, companyName]);
 
   useEffect(() => {
     if (!companyData || !companyData.ticker) return;

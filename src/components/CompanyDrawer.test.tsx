@@ -33,6 +33,16 @@ function render(companyData: EntityData | null) {
   );
 }
 
+// A public, listed entity — needed for the chart (and its range selector) to
+// render at all; a private entity short-circuits to "no public market data".
+const listedEntity: EntityData = {
+  ...entity,
+  id: "ent-listed",
+  ticker: "ACME",
+  exchange: "NASDAQ",
+  is_public: true,
+};
+
 describe("CompanyDrawer watch star (spec §5.1)", () => {
   it("renders the watch star in the header when the entity id is known", () => {
     const html = render(entity);
@@ -156,5 +166,27 @@ describe("CompanyDrawer deep link (?company=)", () => {
     // once on mount and routes it through the same setter the drawer uses.
     expect(source).toContain("parseCompanyDeepLink(window.location.search)");
     expect(source).toContain("if (name) setSelectedCompany(name)");
+  });
+});
+
+describe("CompanyDrawer default chart range (t_21b0b117)", () => {
+  it("defaults the chart range to 1mo (not 3mo)", () => {
+    expect(source).toContain('const DEFAULT_CHART_RANGE: ChartRange = "1mo";');
+    expect(source).toContain("useState<ChartRange>(DEFAULT_CHART_RANGE)");
+    // The old 3mo default must be gone.
+    expect(source).not.toContain('useState<ChartRange>("3mo")');
+  });
+
+  it("renders the 1M range button as the selected default", () => {
+    const html = render(listedEntity);
+    // The selected button carries the accent + semibold classes and the 1M label.
+    expect(html).toMatch(/text-ast-accent font-semibold[^>]*>1M<\/button>/);
+  });
+
+  it("resets the range to the default when the drawer opens for a different company", () => {
+    // The reset is keyed on the company identity (id + name), never on the
+    // range, so a manual selection survives a same-company refresh.
+    expect(source).toContain("setChartRange(DEFAULT_CHART_RANGE)");
+    expect(source).toContain("}, [companyData?.id, companyName]);");
   });
 });
