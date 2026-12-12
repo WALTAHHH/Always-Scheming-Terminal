@@ -2542,8 +2542,11 @@ describe('segment-aware candidate selection (t_4ac5d97b)', () => {
       entity_id: 'entA',
       watchlist_id: null,
     });
-    // The reason tag is selection metadata, never inserted into alert_events.
-    expect('source' in upserts[0][0]).toBe(false);
-    expect('segment' in upserts[0][0]).toBe(false);
+    // The reason tag IS persisted (migration 024) so the digest can read it
+    // back at render time (kanban t_890dd507).
+    expect(upserts[0][0]).toMatchObject({
+      source: 'segment',
+      segment: 'Platform Holders & Big Tech',
+    });
   });
 });

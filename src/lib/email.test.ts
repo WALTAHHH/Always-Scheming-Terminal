@@ -40,6 +40,7 @@ import {
   type DigestAlert,
   type DigestRenderInput,
 } from './email';
+import { buildDigestAlerts, type PendingAlertRow } from './alerts';
 import { createHmac, randomBytes } from 'crypto';
 
 // Keep the real `createHash` (used by `redactEmail` to produce a deterministic
@@ -1379,5 +1380,99 @@ describe('buildSampleDigestAlerts — larger, varied sets (admin digest test)', 
     expect(html).toContain('Kite &amp; Reel');
     expect(html).toContain('九龍互動');
     expect(html).not.toMatch(/<script/i);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Card t_890dd507 — segment-sourced digest items keep their reason after fan-out.
+//
+// Talib's QA card (t_6eea0a49) found that the reason tag was stripped at fan-out,
+// so segment items rendered as "On your watchlist". This exercises the full
+// read-back path: a persisted `alert_events` row (source/segment, migration 024)
+// → `buildDigestAlerts` → the rendered reason copy.
+// ---------------------------------------------------------------------------
+describe('segment-aware digest integration (t_890dd507)', () => {
+  const entities = [{ id: 'ent-1', canonical_name: 'Sony' }];
+  const signals = [{ id: 'sig-1', summary: 'Sony acquires a studio', content_id: 'c-1' }];
+  const content = [
+    { id: 'c-1', url: 'https://example.com/story', source_name: 'The Game Business' },
+  ];
+
+  /** A pending alert row as read back from `alert_events` after fan-out. */
+  const row = (over: Partial<PendingAlertRow> = {}): PendingAlertRow => ({
+    id: 'al-1',
+    user_id: 'u1',
+    signal_id: 'sig-1',
+    entity_id: 'ent-1',
+    signal_type: 'acquisition',
+    score: 0.9,
+    created_at: '2026-11-17T09:00:00.000Z',
+    ...over,
+  });
+
+  const input = (alerts: DigestAlert[]): DigestRenderInput => ({
+    alerts,
+    unsubscribeUrl: 'https://example.com/unsubscribe?token=xyz',
+    siteUrl: 'https://example.com',
+  });
+
+  it('carries a persisted segment source/segment onto the rendered item', () => {
+    const out = buildDigestAlerts(
+      [row({ source: 'segment', segment: 'Platform Holders & Big Tech' })],
+      entities,
+      signals,
+      content,
+    );
+    expect(out[0].source).toBe('segment');
+    expect(out[0].segment).toBe('Platform Holders & Big Tech');
+    expect(digestItemReason(out[0])).toBe('Because you follow Platform Holders & Big Tech');
+
+    const html = renderDigestHtml(input(out));
+    expect(html).toContain('Because you follow Platform Holders &amp; Big Tech');
+    expect(html).not.toContain('On your watchlist');
+    expect(renderDigestText(input(out))).toContain(
+      'Because you follow Platform Holders & Big Tech',
+    );
+  });
+
+  it('treats a persisted watchlist source as "On your watchlist"', () => {
+    const out = buildDigestAlerts(
+      [row({ source: 'watchlist', segment: null })],
+      entities,
+      signals,
+      content,
+    );
+    expect(out[0].source).toBe('watchlist');
+    expect(out[0].segment).toBeNull();
+    expect(digestItemReason(out[0])).toBe('On your watchlist');
+  });
+
+  it('legacy rows written before the tag existed (no source) render unchanged', () => {
+    const out = buildDigestAlerts([row()], entities, signals, content);
+    expect(out[0].source).toBe('watchlist');
+    expect(out[0].segment).toBeNull();
+    const html = renderDigestHtml(input(out));
+    expect(html).toContain('On your watchlist');
+    expect(html).not.toContain('segments');
+  });
+
+  it('a mixed digest labels each item by its own persisted source', () => {
+    const out = buildDigestAlerts(
+      [
+        row({ id: 'al-w', source: 'watchlist', segment: null }),
+        row({
+          id: 'al-s',
+          entity_id: 'ent-1',
+          source: 'segment',
+          segment: 'Major Western Publishers',
+        }),
+      ],
+      entities,
+      signals,
+      content,
+    );
+    const html = renderDigestHtml(input(out));
+    expect(html).toContain('On your watchlist');
+    expect(html).toContain('Because you follow Major Western Publishers');
   });
 });

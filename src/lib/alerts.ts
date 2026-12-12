@@ -481,9 +481,11 @@ export async function fanOutAlerts(
   );
   if (candidates.length === 0) return { candidates: 0, created: 0 };
 
-  // 8. Layer-1 dedup at the DB: UNIQUE(user_id, signal_id) + DO NOTHING. The
-  //    reason tag (`source`/`segment`) is selection metadata, not an
-  //    `alert_events` column, so it is stripped before the insert.
+  // 8. Layer-1 dedup at the DB: UNIQUE(user_id, signal_id) + DO NOTHING.
+  //    The reason tag (`source`/`segment`) IS persisted (migration 024) so the
+  //    weekly digest can render the right "why am I seeing this" line without
+  //    recomputing it at send time (kanban t_890dd507 — recompute would drift
+  //    if the user edits their segments/watchlist between fan-out and send).
   const rows = candidates.map((c) => ({
     user_id: c.user_id,
     signal_id: c.signal_id,
@@ -491,6 +493,8 @@ export async function fanOutAlerts(
     entity_id: c.entity_id,
     signal_type: c.signal_type,
     score: c.score,
+    source: c.source,
+    segment: c.segment,
   }));
 
   try {
@@ -659,6 +663,18 @@ export interface PendingAlertRow {
   signal_type: string;
   score: number;
   created_at: string | null;
+  /**
+   * Persisted reason tag (kanban t_890dd507). `'segment'` when the alert was
+   * pulled in by a followed segment, `'watchlist'` otherwise. Optional so
+   * legacy rows (written before the tag existed) and existing test fixtures
+   * stay valid — `undefined`/`null` renders exactly as `'watchlist'`.
+   */
+  source?: string | null;
+  /**
+   * Reader-facing segment display id (e.g. `Platform Holders & Big Tech`) when
+   * {@link PendingAlertRow.source} is `'segment'`, else `null`/`undefined`.
+   */
+  segment?: string | null;
 }
 
 export interface DigestPrefRow {
@@ -782,6 +798,11 @@ export function buildDigestAlerts(
     const contentRow = signal ? contentById.get(signal.content_id) : undefined;
     const entity = a.entity_id ? entityById.get(a.entity_id) : undefined;
     const score = typeof a.score === "number" ? a.score : 0;
+    // Read the persisted reason tag back (migration 024). Null/legacy or any
+    // non-'segment' value collapses to 'watchlist' so pre-segments digests and
+    // rows written before the tag existed render exactly as before.
+    const source: "watchlist" | "segment" =
+      a.source === "segment" ? "segment" : "watchlist";
     out.push({
       entityName: entity?.canonical_name || "Unknown company",
       signalType: a.signal_type,
@@ -795,6 +816,8 @@ export function buildDigestAlerts(
       createdAt: a.created_at,
       ticker: entity?.ticker ?? null,
       isPublic: entity?.is_public ?? null,
+      source,
+      segment: source === "segment" ? (a.segment ?? null) : null,
     });
   }
   return out;
@@ -1004,7 +1027,7 @@ export async function sendWeeklyDigests(
   // instead of just that it was hit.
   const pendingQuery = supabase
     .from("alert_events")
-    .select("id, user_id, signal_id, entity_id, signal_type, score, created_at", {
+    .select("id, user_id, signal_id, entity_id, signal_type, score, source, segment, created_at", {
       count: "exact",
     })
     .is("email_sent_at", null)
