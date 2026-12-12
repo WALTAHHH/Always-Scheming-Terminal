@@ -318,7 +318,7 @@ function InteractiveChart({
       <svg
         ref={svgRef}
         viewBox={`0 0 ${width} ${height}`}
-        className={`w-full h-full pointer-events-none transition-opacity duration-200 ${isLoading ? 'opacity-50' : ''}`}
+        className={`w-full h-full transition-opacity duration-200 ${isLoading ? 'opacity-50' : ''}`}
         preserveAspectRatio="none"
         onMouseMove={handleMouseMove}
         onTouchMove={handleTouchMove}
@@ -760,7 +760,9 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
 
               {/* Chart section */}
               <div className="px-5 py-4 border-b border-ast-border">
-                <div className="max-h-48">
+                {/* Height matches the chart (h-80) so it can't overflow and
+                    overlay the range buttons below (that swallowed clicks). */}
+                <div className="h-80">
                   <InteractiveChart 
                     history={history} 
                     isPositive={isPositive}
