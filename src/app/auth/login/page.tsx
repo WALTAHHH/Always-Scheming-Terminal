@@ -240,7 +240,7 @@ export default function LoginPage() {
                   className="w-full px-3 py-2 bg-ast-bg border border-ast-border rounded text-sm text-ast-text font-mono placeholder:text-ast-muted/40 focus:outline-none focus:border-ast-accent focus:ring-1 focus:ring-ast-accent/30 transition-colors tracking-widest"
                 />
                 <p className="text-[10px] text-ast-muted font-mono mt-1.5">
-                  Private beta — invite required
+                  Private beta — need a code? Request one on the Request access tab or email matt@always-scheming.com
                 </p>
               </div>
             )}
@@ -300,7 +300,7 @@ export default function LoginPage() {
 
         {/* Footer */}
         <p className="text-center text-[10px] text-ast-muted font-mono mt-6 tracking-wide">
-          Private beta · Invite only
+          Private beta · Invite only — no code? Request access above.
         </p>
       </div>
     </main>

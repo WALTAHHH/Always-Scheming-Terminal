@@ -32,3 +32,24 @@ describe("login page redirect-after-login", () => {
     expect(source).toContain("return safeRedirectTarget(next);");
   });
 });
+
+describe("login page invite copy (A7/A8)", () => {
+  it("invite-code hint tells the user where to get a code (A7)", () => {
+    // The hint under the Invite Code field must answer "where do I get one?"
+    // by pointing at the Request access tab and the same fallback contact the
+    // post-submit error path uses (matt@always-scheming.com).
+    expect(source).toContain("matt@always-scheming.com");
+    expect(source).toContain("Request access tab");
+    expect(source).not.toContain("Private beta — invite required");
+  });
+
+  it("footer gives uninvited users a CTA to the Request access tab (A8)", () => {
+    expect(source).toContain("Private beta · Invite only — no code? Request access above.");
+  });
+
+  it("error path still names the Request access fallback contact", () => {
+    expect(source).toContain(
+      "This email is not on the beta invite list. Request access at matt@always-scheming.com"
+    );
+  });
+});
