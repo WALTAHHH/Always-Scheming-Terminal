@@ -11,6 +11,8 @@ import {
   type WatchlistEntry,
 } from "@/lib/watchlist";
 import TagPicker from "@/components/TagPicker";
+import IdentityCard from "@/components/profile/IdentityCard";
+import { validateDisplayName } from "@/lib/display-name";
 import {
   getInitialLoadState,
   isLoadablePreferencesPayload,
@@ -62,13 +64,20 @@ export default function ProfilePage() {
   const [loadState, setLoadState] = useState<LoadState>(getInitialLoadState);
   // Bumped by the banner's Retry button to re-run the load effect.
   const [reloadKey, setReloadKey] = useState(0);
-  const [saving, setSaving] = useState(false);
   const [email, setEmail] = useState("");
   const [profile, setProfile] = useState<Profile | null>(null);
   const [preferences, setPreferences] = useState<UserPreferences | null>(null);
 
   // Form state
   const [displayName, setDisplayName] = useState("");
+  // F4: last server-confirmed display name — the rollback target on failure and
+  // the baseline for the "Unsaved changes" / dirty affordance.
+  const [savedDisplayName, setSavedDisplayName] = useState("");
+  // F4: display-name save lifecycle (Saving… / ✓ Saved / Couldn't save — Retry).
+  const [displayNameStatus, setDisplayNameStatus] = useState<
+    "idle" | "saving" | "saved" | "error"
+  >("idle");
+  const [displayNameError, setDisplayNameError] = useState<string | null>(null);
   const [interests, setInterests] = useState<string[]>([]);
   const [segments, setSegments] = useState<string[]>([]);
   // Interest save state (mirrors the segments/notification patterns).
@@ -136,7 +145,9 @@ export default function ProfilePage() {
         const prefs = data.preferences;
         setProfile(data.profile ?? null);
         setPreferences(prefs as UserPreferences);
-        setDisplayName(data.profile?.display_name || "");
+        const nm = data.profile?.display_name || "";
+        setDisplayName(nm);
+        setSavedDisplayName(nm);
         setInterests(Array.isArray(prefs.interests) ? (prefs.interests as string[]) : []);
         setSegments(Array.isArray(prefs.segments) ? (prefs.segments as string[]) : []);
         setSavedSegments(Array.isArray(prefs.segments) ? (prefs.segments as string[]) : []);
@@ -194,6 +205,13 @@ export default function ProfilePage() {
     return () => clearTimeout(timer);
   }, [interestsStatus]);
 
+  // F4: auto-dismiss the display-name "Saved" confirmation.
+  useEffect(() => {
+    if (displayNameStatus !== "saved") return;
+    const timer = setTimeout(() => setDisplayNameStatus("idle"), 2500);
+    return () => clearTimeout(timer);
+  }, [displayNameStatus]);
+
   const handleSignOut = async () => {
     await supabase.auth.signOut();
     router.push("/auth/login");
@@ -203,23 +221,44 @@ export default function ProfilePage() {
   const handleSaveDisplayName = async () => {
     // P0-1: never PATCH unless the real preferences loaded.
     if (loadState !== "ready") return;
-    setSaving(true);
+    // F4: validate client-side first using the SHARED rules — an invalid value
+    // never leaves the browser. The server re-validates as the authority.
+    const validation = validateDisplayName(displayName);
+    if (!validation.ok) {
+      setDisplayNameStatus("error");
+      setDisplayNameError(validation.error);
+      return;
+    }
+    setDisplayNameStatus("saving");
+    setDisplayNameError(null);
     try {
       const response = await fetch("/api/user/preferences", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ display_name: displayName }),
+        body: JSON.stringify({ display_name: validation.value }),
       });
 
-      if (response.ok) {
-        setProfile((prev) => prev ? { ...prev, display_name: displayName } : null);
+      if (!response.ok) {
+        const data = await response.json().catch(() => null);
+        throw new Error(data?.error || "Couldn't save your display name.");
       }
+
+      // Reflect the trimmed value the server stored.
+      setDisplayName(validation.value);
+      setSavedDisplayName(validation.value);
+      setProfile((prev) => prev ? { ...prev, display_name: validation.value } : null);
+      setDisplayNameStatus("saved");
     } catch (err) {
       console.error("Failed to save display name", err);
-    } finally {
-      setSaving(false);
+      setDisplayNameStatus("error");
+      setDisplayNameError(
+        err instanceof Error ? err.message : "Couldn't save your display name."
+      );
     }
   };
+
+  // F4: the display name differs from the last server-confirmed value.
+  const displayNameDirty = displayName !== savedDisplayName;
 
   // Persist the full interest selection (auto-saved, like before). The picker
   // only produces values that exist in the tag catalogue or that were already
@@ -387,63 +426,22 @@ export default function ProfilePage() {
 
         <div className="space-y-6">
           {/* 1. Identity */}
-          <section className="bg-ast-surface border border-ast-border rounded-lg p-6">
-            <h2 className="text-lg font-semibold text-ast-text mb-4">Identity</h2>
-            
-            <div className="flex items-center gap-4 mb-4">
-              <div className="w-16 h-16 rounded-full bg-ast-accent/20 border-2 border-ast-accent/40 flex items-center justify-center text-ast-accent text-xl font-semibold">
-                {getInitials(displayName || email)}
-              </div>
-              <div className="flex-1">
-                <div className="text-sm text-ast-muted mb-1">Avatar</div>
-                <div className="text-xs text-ast-muted">Initials from your name or email</div>
-              </div>
-            </div>
-
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-ast-muted mb-2">
-                  Display Name
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    disabled={writesDisabled}
-                    aria-disabled={writesDisabled}
-                    className="flex-1 px-3 py-2 bg-ast-bg border border-ast-border rounded text-ast-text focus:outline-none focus:ring-2 focus:ring-ast-accent disabled:opacity-50 disabled:cursor-not-allowed"
-                    placeholder="Your display name"
-                  />
-                  <button
-                    onClick={handleSaveDisplayName}
-                    disabled={saving || writesDisabled}
-                    aria-disabled={saving || writesDisabled}
-                    className="px-4 py-2 bg-ast-accent text-ast-bg rounded font-medium hover:bg-ast-accent/90 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {saving ? "Saving..." : "Save"}
-                  </button>
-                </div>
-                {displayName === email.split('@')[0] && (
-                  <p className="text-xs text-ast-muted mt-2">
-                    Auto-set from your email — feel free to update
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-ast-muted mb-2">
-                  Email
-                </label>
-                <input
-                  type="text"
-                  value={email}
-                  readOnly
-                  className="w-full px-3 py-2 bg-ast-bg/50 border border-ast-border rounded text-ast-muted cursor-not-allowed"
-                />
-              </div>
-            </div>
-          </section>
+          <IdentityCard
+            displayName={displayName}
+            email={email}
+            initials={getInitials(displayName || email)}
+            writesDisabled={writesDisabled}
+            status={displayNameStatus}
+            error={displayNameError}
+            dirty={displayNameDirty}
+            onDisplayNameChange={(value) => {
+              setDisplayName(value);
+              // A fresh edit supersedes the previous save result.
+              if (displayNameStatus !== "idle") setDisplayNameStatus("idle");
+              if (displayNameError) setDisplayNameError(null);
+            }}
+            onSave={handleSaveDisplayName}
+          />
 
           {/* 2. Interests */}
           <section className="bg-ast-surface border border-ast-border rounded-lg p-6">
