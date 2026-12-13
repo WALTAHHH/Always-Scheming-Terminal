@@ -1,0 +1,33 @@
+# Changes to these paths need review from the repo owner before merging.
+# Enforced by branch protection on main ("Require review from Code Owners").
+# Later rules override earlier ones; keep this list short and specific.
+
+# This file and any CI or automation config
+/.github/                     @WALTAHHH
+
+# Authentication, sessions and access checks
+/src/middleware.ts            @WALTAHHH
+/src/lib/admin-auth.ts        @WALTAHHH
+/src/lib/api-auth.ts          @WALTAHHH
+/src/lib/cron-auth.ts         @WALTAHHH
+/src/lib/supabase.ts          @WALTAHHH
+/src/lib/supabase-server.ts   @WALTAHHH
+/src/lib/safe-redirect.ts     @WALTAHHH
+/src/lib/unsubscribe.ts       @WALTAHHH
+/src/app/auth/                @WALTAHHH
+/src/app/api/auth/            @WALTAHHH
+
+# Admin, scheduled and write-capable service routes
+/src/app/api/admin/           @WALTAHHH
+/src/app/api/ingest/          @WALTAHHH
+/src/app/api/sources/         @WALTAHHH
+/src/app/api/request-access/  @WALTAHHH
+/src/app/api/mcp/             @WALTAHHH
+
+# Database schema, policies and operational SQL
+/supabase/                    @WALTAHHH
+
+# Deployment, scheduling and build configuration
+/vercel.json                  @WALTAHHH
+/next.config.ts               @WALTAHHH
+/public/.well-known/          @WALTAHHH
