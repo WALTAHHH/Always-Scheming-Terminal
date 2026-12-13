@@ -199,11 +199,11 @@ describe("/api/admin/retag-untagged", () => {
 });
 
 /**
- * A DB client that answers every query with "no rows, 5 remaining", so a run
- * finishes its (empty) batch and reaches the code that chains the next one.
+ * A DB client that answers every query with the same rows and "5 remaining",
+ * so a run finishes its batch and reaches the code that chains the next one.
  */
-function clientWithBacklog() {
-  const result = { data: [], error: null, count: 5 };
+function clientWithBacklog(rows: unknown[]) {
+  const result = { data: rows, error: null, count: 5 };
   const builder: unknown = new Proxy(function () {}, {
     get(_target, prop) {
       if (prop === "then") return (resolve: (v: unknown) => void) => resolve(result);
@@ -214,23 +214,41 @@ function clientWithBacklog() {
 }
 
 describe("self-chaining batch calls", () => {
+  // One row each route treats as work: tagged for extraction, untagged for retag.
+  // (The fake client returns the same rows for every table, so the row also
+  // carries the content_tags columns the dedup step reads.)
+  const taggedItem = {
+    id: "c1", title: "Acme raises a round", body: "text",
+    tags: { company: ["Acme"], category: ["fundraising"] },
+    value: "Acme", dimension: "company", entity_id: null,
+  };
+  const untaggedItem = { id: "c2", title: "Untagged story", body: "text", tags: { company: [], category: [], platform: [], theme: [] } };
+
   const cases = [
-    { name: "extract-signals", path: "/api/admin/extract-signals", run: () => extractSignals.POST(request("/api/admin/extract-signals", "POST", withSecret)) },
-    { name: "retag-untagged", path: "/api/admin/retag-untagged", run: () => retag.POST(request("/api/admin/retag-untagged", "POST", withSecret)) },
+    { name: "extract-signals", path: "/api/admin/extract-signals", handler: extractSignals.POST, work: [taggedItem] },
+    { name: "retag-untagged", path: "/api/admin/retag-untagged", handler: retag.POST, work: [untaggedItem] },
   ];
 
+  const chainedCalls = (path: string) =>
+    (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.filter(([url]) => String(url).endsWith(path));
+
   for (const c of cases) {
-    it(`${c.name}: the chained call carries the secret and not the x-vercel-cron header`, async () => {
-      mocks.createClient.mockImplementation(() => clientWithBacklog());
-      const res = await c.run();
+    const call = (headers: Record<string, string>) => c.handler(request(c.path, "POST", headers));
+
+    beforeEach(() => {
+      mocks.tagItemWithAI.mockResolvedValue({ theme: [], company: ["Acme"] });
+    });
+
+    it(`${c.name}: chains when the batch made progress, with the secret and the next depth`, async () => {
+      mocks.createClient.mockImplementation(() => clientWithBacklog(c.work));
+      const res = await call(withSecret);
       expect(res.status).toBe(200);
 
-      const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
-      const chained = fetchMock.mock.calls.filter(([url]) => String(url).endsWith(c.path));
+      const chained = chainedCalls(c.path);
       expect(chained).toHaveLength(1);
       const init = chained[0][1] as RequestInit;
       expect(init.method).toBe("POST");
-      expect(init.headers).toEqual({ Authorization: `Bearer ${SECRET}` });
+      expect(init.headers).toEqual({ Authorization: `Bearer ${SECRET}`, "x-chain-depth": "1" });
 
       // The receiving handler accepts exactly what was sent.
       mocks.createClient.mockImplementation(() => {
@@ -238,9 +256,37 @@ describe("self-chaining batch calls", () => {
       });
       mocks.requireAdmin.mockClear();
       const replay = new NextRequest(`https://example.test${c.path}`, { method: "POST", headers: init.headers as Record<string, string> });
-      const handler = c.name === "extract-signals" ? extractSignals.POST : retag.POST;
-      await expect(handler(replay)).rejects.toThrow("createClient reached");
+      await expect(c.handler(replay)).rejects.toThrow("createClient reached");
       expect(mocks.requireAdmin).not.toHaveBeenCalled();
+    });
+
+    it(`${c.name}: does NOT chain when the batch made no progress, even with a backlog`, async () => {
+      mocks.createClient.mockImplementation(() => clientWithBacklog([]));
+      const res = await call(withSecret);
+      expect(res.status).toBe(200);
+      expect(chainedCalls(c.path)).toHaveLength(0);
+    });
+
+    it(`${c.name}: stops at the per-trigger batch cap`, async () => {
+      mocks.createClient.mockImplementation(() => clientWithBacklog(c.work));
+      // depth 1 -> one more batch allowed
+      await call({ ...withSecret, "x-chain-depth": "1" });
+      const afterDepth1 = chainedCalls(c.path);
+      expect(afterDepth1).toHaveLength(1);
+      expect((afterDepth1[0][1] as RequestInit).headers).toMatchObject({ "x-chain-depth": "2" });
+      // depth 2 is the last batch of a trigger
+      (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mockClear();
+      await call({ ...withSecret, "x-chain-depth": "2" });
+      expect(chainedCalls(c.path)).toHaveLength(0);
+    });
+
+    it(`${c.name}: an admin session cannot smuggle a chain depth`, async () => {
+      mocks.requireAdmin.mockImplementation(async () => ({ userId: "admin" }));
+      mocks.createClient.mockImplementation(() => clientWithBacklog(c.work));
+      await call({ "x-chain-depth": "-5" });
+      const chained = chainedCalls(c.path);
+      expect(chained).toHaveLength(1);
+      expect((chained[0][1] as RequestInit).headers).toMatchObject({ "x-chain-depth": "1" });
     });
   }
 });
