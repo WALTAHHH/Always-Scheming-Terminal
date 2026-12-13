@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { requireAdmin } from "@/lib/admin-auth";
 
 function getSupabase() {
   return createClient(
@@ -23,7 +24,11 @@ interface SourceRow {
   created_at: string;
 }
 
+// Source management is admin-only: every handler uses the service-role client.
 export async function GET() {
+  const auth = await requireAdmin();
+  if (auth instanceof NextResponse) return auth;
+
   const supabase = getSupabase();
 
   // Get sources
@@ -100,6 +105,9 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await requireAdmin();
+  if (auth instanceof NextResponse) return auth;
+
   const supabase = getSupabase();
   const body = await req.json();
 
@@ -125,6 +133,9 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
+  const auth = await requireAdmin();
+  if (auth instanceof NextResponse) return auth;
+
   const supabase = getSupabase();
   const body = await req.json();
   const { id, ...updates } = body;
@@ -156,6 +167,9 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const auth = await requireAdmin();
+  if (auth instanceof NextResponse) return auth;
+
   const supabase = getSupabase();
   const { searchParams } = req.nextUrl;
   const id = searchParams.get("id");

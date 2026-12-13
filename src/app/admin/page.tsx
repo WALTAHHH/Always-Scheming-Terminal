@@ -1292,17 +1292,44 @@ function InvitesDashboard() {
         const data = await res.json();
         throw new Error(data.error || `HTTP ${res.status}`);
       }
+      const added = await res.json().catch(() => ({}));
       setNewEmail('');
       fetchInvites();
-      setToast({ ok: true, msg: `Invite sent to ${newEmail.trim()}` });
+      setToast(added.invite_sent === false
+        ? { ok: false, msg: `${newEmail.trim()} added to the allowlist, but the invite email was not sent` }
+        : { ok: true, msg: `Invite sent to ${newEmail.trim()}` });
       setTimeout(() => setToast(null), 6000);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to add invite');
     }
   };
 
+  const handleApprove = async (email: string) => {
+    setToast(null);
+    setError(null);
+    try {
+      const res = await fetch('/api/admin/invites', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      const added = await res.json().catch(() => ({}));
+      fetchInvites();
+      setToast(added.invite_sent === false
+        ? { ok: false, msg: `${email} added to the allowlist, but the invite email was not sent` }
+        : { ok: true, msg: `Invite sent to ${email}` });
+      setTimeout(() => setToast(null), 6000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to approve request');
+    }
+  };
+
   const handleDelete = async (email: string) => {
-    if (!confirm(`Remove ${email} from allowlist?`)) return;
+    if (!confirm(`Remove ${email}?`)) return;
     try {
       const res = await fetch(`/api/admin/invites?email=${encodeURIComponent(email)}`, {
         method: 'DELETE',
@@ -1435,20 +1462,31 @@ function InvitesDashboard() {
                         ? "text-ast-mint border-ast-mint/30 bg-ast-mint/10"
                         : invite.status === "invited"
                         ? "text-ast-accent border-ast-accent/30 bg-ast-accent/10"
+                        : invite.status === "requested"
+                        ? "text-ast-gold border-ast-gold/30 bg-ast-gold/10"
                         : "text-ast-muted border-ast-border bg-transparent"
                     }`}>
-                      {invite.status === "activated" ? "Activated" : invite.status === "invited" ? "Invited" : "Pending"}
+                      {invite.status === "activated" ? "Activated" : invite.status === "invited" ? "Invited" : invite.status === "requested" ? "Requested" : "Pending"}
                     </span>
                   )}
                 </div>
                 <div className="flex-1"></div>
                 <div className="w-32 flex items-center gap-1.5">
-                  <button
-                    onClick={() => handleResend(invite.email)}
-                    className="px-2 py-1 text-[10px] rounded border border-ast-border text-ast-muted hover:border-ast-accent hover:text-ast-accent transition-colors"
-                  >
-                    Resend
-                  </button>
+                  {invite.status === "requested" ? (
+                    <button
+                      onClick={() => handleApprove(invite.email)}
+                      className="px-2 py-1 text-[10px] rounded border border-ast-border text-ast-muted hover:border-ast-mint hover:text-ast-mint transition-colors"
+                    >
+                      Approve
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => handleResend(invite.email)}
+                      className="px-2 py-1 text-[10px] rounded border border-ast-border text-ast-muted hover:border-ast-accent hover:text-ast-accent transition-colors"
+                    >
+                      Resend
+                    </button>
+                  )}
                   <button
                     onClick={() => handleDelete(invite.email)}
                     className="px-2 py-1 text-[10px] rounded border border-ast-border text-ast-muted hover:border-ast-pink hover:text-ast-pink transition-colors"

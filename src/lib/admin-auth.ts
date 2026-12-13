@@ -3,9 +3,11 @@ import { NextResponse } from 'next/server';
 
 export async function requireAdmin(): Promise<{ userId: string } | NextResponse> {
   const supabase = await createAuthServerClient();
-  const { data: { session }, error } = await supabase.auth.getSession();
-  
-  if (error || !session) {
+  // getUser() verifies the token with the Supabase Auth server. getSession()
+  // only decodes whatever the cookie holds, so it must not gate admin access.
+  const { data: { user }, error } = await supabase.auth.getUser();
+
+  if (error || !user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
@@ -20,12 +22,12 @@ export async function requireAdmin(): Promise<{ userId: string } | NextResponse>
   const { data: profile } = await serviceClient
     .from('profiles')
     .select('role')
-    .eq('id', session.user.id)
+    .eq('id', user.id)
     .single();
 
   if (profile?.role !== 'admin') {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
-  return { userId: session.user.id };
+  return { userId: user.id };
 }

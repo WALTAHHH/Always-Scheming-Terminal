@@ -2,25 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { ingestAll } from "@/lib/ingest";
 import { createClient } from "@supabase/supabase-js";
 import { tagItemWithAI } from "@/lib/tagger";
+import { hasValidCronSecret } from "@/lib/cron-auth";
 
 export const maxDuration = 60; // Vercel function timeout
 
 export async function POST(req: NextRequest) {
-  const isCron = req.headers.get("x-vercel-cron") === "1";
-
-  if (!isCron) {
-    const cronSecret = process.env.CRON_SECRET;
-
-    // If CRON_SECRET is configured, require it via Authorization header.
-    // This secures both external cron jobs AND direct API calls.
-    // The admin UI (same-origin) must also send the header — set NEXT_PUBLIC_CRON_SECRET
-    // or use the admin page which reads it from the server environment.
-    if (cronSecret) {
-      const authHeader = req.headers.get("authorization");
-      if (authHeader !== `Bearer ${cronSecret}`) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-      }
-    }
+  // Vercel cron and the admin proxy (/api/admin/trigger-ingest) both send
+  // `Authorization: Bearer <CRON_SECRET>`. Fails closed when the secret is unset.
+  if (!hasValidCronSecret(req)) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   try {
@@ -103,7 +93,7 @@ export async function POST(req: NextRequest) {
   }
 }
 
-// Also support GET for easy testing
+// Vercel cron invokes scheduled paths with GET.
 export async function GET(req: NextRequest) {
   return POST(req);
 }

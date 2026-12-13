@@ -2,14 +2,16 @@ import { requireAdmin } from '@/lib/admin-auth'
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { tagItemWithAI } from '@/lib/tagger'
+import { hasValidCronSecret, chainDepth, chainHeaders, shouldChain } from '@/lib/cron-auth'
 
 export const runtime = 'nodejs'
 export const maxDuration = 300
 
 export async function POST(req: Request) {
-  const isCron = req.headers.get('x-vercel-cron') === '1'
-
-  if (!isCron) {
+  // Chained calls carry the shared secret; the admin UI carries an admin session.
+  // The chain depth is only honoured on secret-authenticated (chained) calls.
+  const depth = hasValidCronSecret(req) ? chainDepth(req) : 0
+  if (!hasValidCronSecret(req)) {
     const auth = await requireAdmin()
     if (auth instanceof NextResponse) return auth
     // auth is { userId: string } – we don't need it for now
@@ -126,14 +128,16 @@ export async function POST(req: Request) {
     console.error('Failed to count remaining untagged:', countError)
   }
 
-  // Self-chain if remaining > 0
-  if (remaining && remaining > 0) {
+  // Self-chain only when this batch tagged something (an item the tagger finds
+  // no company for stays untagged, so "remaining > 0" alone never ends) and
+  // the per-trigger batch cap has not been reached.
+  if (shouldChain(depth, tagged, remaining)) {
     const baseUrl = process.env.VERCEL_URL
       ? `https://${process.env.VERCEL_URL}`
       : 'http://localhost:3000'
     fetch(`${baseUrl}/api/admin/retag-untagged`, {
       method: 'POST',
-      headers: { 'x-vercel-cron': '1' },
+      headers: chainHeaders(depth),
     }).catch(() => {})
   }
 

@@ -80,12 +80,18 @@ export default function LoginPage() {
           setLoading(false);
           return;
         }
-        // Preflight: check allowed_emails table
-        const { data: allowed } = await supabase
-          .from('allowed_emails')
-          .select('email')
-          .eq('email', email.trim().toLowerCase())
-          .single();
+        // Preflight: ask the server whether this email is on the invite list
+        const inviteRes = await fetch('/api/auth/check-invite', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: email.trim().toLowerCase() }),
+        });
+        if (!inviteRes.ok) {
+          setError('Could not verify your invite. Please try again in a minute.');
+          setLoading(false);
+          return;
+        }
+        const { allowed } = (await inviteRes.json()) as { allowed?: boolean };
 
         if (!allowed) {
           setError('This email is not on the beta invite list. Request access at matt@always-scheming.com');

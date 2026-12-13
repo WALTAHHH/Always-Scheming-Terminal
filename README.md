@@ -225,8 +225,8 @@ Return only what's clearly present. Omit dimensions with no matches.
 ```
 GET  /api/items          — Paginated feed with tag filters
 GET  /api/items/[id]     — Single item detail
-GET  /api/sources        — List all sources
-POST /api/ingest         — Trigger ingestion (cron endpoint, secured)
+GET  /api/sources        — List all sources (admin only)
+POST /api/ingest         — Trigger ingestion (requires CRON_SECRET bearer token)
 GET  /api/tags           — All unique tags by dimension (for filter UI)
 ```
 

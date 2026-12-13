@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { requireAdmin } from "@/lib/admin-auth";
+import { hasValidCronSecret, chainDepth, chainHeaders, shouldChain } from "@/lib/cron-auth";
 import { fanOutAlerts, sendWeeklyDigests, type WeeklyDigestResult } from "@/lib/alerts";
 
 export const runtime = "nodejs";
@@ -202,15 +203,31 @@ async function checkDuplicateSummary(
   return false;
 }
 
+// Vercel cron invokes scheduled paths with GET. Only the shared secret is
+// accepted here: a session cookie must never be enough to start a run from a
+// plain link or navigation.
+export async function GET(req: NextRequest) {
+  if (!hasValidCronSecret(req)) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  return runExtraction(chainDepth(req));
+}
+
 export async function POST(req: NextRequest) {
-  // Allow Vercel cron to bypass admin auth
-  const isCron = req.headers.get("x-vercel-cron") === "1";
-  
-  if (!isCron) {
+  // Scheduled / chained calls carry the shared secret; the admin UI carries an
+  // admin session.
+  // The chain depth is only honoured on secret-authenticated (chained) calls.
+  let depth = 0;
+  if (hasValidCronSecret(req)) {
+    depth = chainDepth(req);
+  } else {
     const auth = await requireAdmin();
     if (auth instanceof NextResponse) return auth;
   }
+  return runExtraction(depth);
+}
 
+async function runExtraction(depth: number) {
   const supabase = getServiceClient();
 
   // Change 2: Use signals_extracted_at flag instead of re-scanning all content
@@ -332,14 +349,18 @@ export async function POST(req: NextRequest) {
     .select("id", { count: "exact", head: true })
     .is("signals_extracted_at", null);
 
-  if (remaining && remaining > 0) {
+  // Every eligible item is stamped above, so `eligible.length` is the number
+  // of items this batch moved out of the queue. Items without company and
+  // category tags are not stamped; a batch made only of those makes no
+  // progress and must not chain (it would re-select the same rows forever).
+  if (shouldChain(depth, eligible.length, remaining)) {
     const baseUrl = process.env.VERCEL_URL
       ? `https://${process.env.VERCEL_URL}`
       : "http://localhost:3000";
     // Fire and forget — don't await
     fetch(`${baseUrl}/api/admin/extract-signals`, {
       method: "POST",
-      headers: { "x-vercel-cron": "1" },
+      headers: chainHeaders(depth),
     }).catch(() => {});
   }
 
