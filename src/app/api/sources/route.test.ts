@@ -12,6 +12,12 @@ vi.mock("@supabase/supabase-js", () => ({
   createClient: (...args: unknown[]) => mocks.createClient(...args),
 }));
 
+// These tests cover the query shape, not auth (see ../__test__/route-auth.test.ts), so the
+// admin gate is stubbed to pass.
+vi.mock("@/lib/admin-auth", () => ({
+  requireAdmin: async () => ({ userId: "admin-user" }),
+}));
+
 import { GET } from "./route";
 
 // ── fake PostgREST client ───────────────────────────────────────────────────

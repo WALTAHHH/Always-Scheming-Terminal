@@ -31,12 +31,10 @@ describe('Phase 6 invite-only signup gate', () => {
     expect(hasRequestAccess).toBe(true);
   });
 
-  test('preflight check queries allowed_emails table for email', () => {
-    // Check that the source contains the allowed_emails query pattern
-    const hasAllowedEmailsQuery = source.includes('allowed_emails') &&
-      source.includes('.from(\'allowed_emails\')') ||
-      source.includes('.from("allowed_emails")') ||
-      source.includes('.from(`allowed_emails`)');
-    expect(hasAllowedEmailsQuery).toBe(true);
+  test('preflight asks the server, and never reads the allowlist from the browser', () => {
+    // The allowlist is service-role only; the page must go through the
+    // check-invite route (behaviour covered in api/__test__/allowlist.test.ts).
+    expect(source.includes('/api/auth/check-invite')).toBe(true);
+    expect(/\.from\(\s*['"`]allowed_emails['"`]\s*\)/.test(source)).toBe(false);
   });
 });

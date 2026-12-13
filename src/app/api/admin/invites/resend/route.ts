@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
   const { data: existing } = await serviceClient
     .from("allowed_emails")
     .select("id")
-    .eq("email", email.trim())
+    .eq("email", email.trim().toLowerCase())
     .maybeSingle();
 
   if (!existing) {
@@ -33,9 +33,12 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    await serviceClient.auth.admin.inviteUserByEmail(email.trim(), {
+    const { error: inviteError } = await serviceClient.auth.admin.inviteUserByEmail(email.trim().toLowerCase(), {
       redirectTo: "https://terminal.always-scheming.com/auth/login",
     });
+    if (inviteError) {
+      return NextResponse.json({ error: inviteError.message }, { status: 500 });
+    }
     return NextResponse.json({ ok: true });
   } catch (error) {
     const msg = error instanceof Error ? error.message : "Failed to resend invite";

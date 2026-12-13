@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { requireAdmin } from "@/lib/admin-auth";
+import { hasValidCronSecret, cronAuthHeaders } from "@/lib/cron-auth";
 import { fanOutAlerts, sendWeeklyDigests, type WeeklyDigestResult } from "@/lib/alerts";
 
 export const runtime = "nodejs";
@@ -202,15 +203,27 @@ async function checkDuplicateSummary(
   return false;
 }
 
+// Vercel cron invokes scheduled paths with GET. Only the shared secret is
+// accepted here: a session cookie must never be enough to start a run from a
+// plain link or navigation.
+export async function GET(req: NextRequest) {
+  if (!hasValidCronSecret(req)) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  return runExtraction();
+}
+
 export async function POST(req: NextRequest) {
-  // Allow Vercel cron to bypass admin auth
-  const isCron = req.headers.get("x-vercel-cron") === "1";
-  
-  if (!isCron) {
+  // Scheduled / chained calls carry the shared secret; the admin UI carries an
+  // admin session.
+  if (!hasValidCronSecret(req)) {
     const auth = await requireAdmin();
     if (auth instanceof NextResponse) return auth;
   }
+  return runExtraction();
+}
 
+async function runExtraction() {
   const supabase = getServiceClient();
 
   // Change 2: Use signals_extracted_at flag instead of re-scanning all content
@@ -339,7 +352,7 @@ export async function POST(req: NextRequest) {
     // Fire and forget — don't await
     fetch(`${baseUrl}/api/admin/extract-signals`, {
       method: "POST",
-      headers: { "x-vercel-cron": "1" },
+      headers: cronAuthHeaders(),
     }).catch(() => {});
   }
 

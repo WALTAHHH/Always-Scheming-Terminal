@@ -2,14 +2,14 @@ import { requireAdmin } from '@/lib/admin-auth'
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { tagItemWithAI } from '@/lib/tagger'
+import { hasValidCronSecret, cronAuthHeaders } from '@/lib/cron-auth'
 
 export const runtime = 'nodejs'
 export const maxDuration = 300
 
 export async function POST(req: Request) {
-  const isCron = req.headers.get('x-vercel-cron') === '1'
-
-  if (!isCron) {
+  // Chained calls carry the shared secret; the admin UI carries an admin session.
+  if (!hasValidCronSecret(req)) {
     const auth = await requireAdmin()
     if (auth instanceof NextResponse) return auth
     // auth is { userId: string } – we don't need it for now
@@ -133,7 +133,7 @@ export async function POST(req: Request) {
       : 'http://localhost:3000'
     fetch(`${baseUrl}/api/admin/retag-untagged`, {
       method: 'POST',
-      headers: { 'x-vercel-cron': '1' },
+      headers: cronAuthHeaders(),
     }).catch(() => {})
   }
 
