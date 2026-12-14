@@ -283,6 +283,47 @@ describe("self-chaining batch calls", () => {
       expect(chainedCalls(c.path)).toHaveLength(0);
     });
 
+    if (c.name === "retag-untagged") {
+      it("retag-untagged: does NOT chain when the tagger found no company for any row", async () => {
+        mocks.tagItemWithAI.mockResolvedValue({ theme: ["mobile"], company: [] });
+        mocks.createClient.mockImplementation(() => clientWithBacklog(c.work));
+        const res = await call(withSecret);
+        expect(res.status).toBe(200);
+        expect(mocks.tagItemWithAI).toHaveBeenCalled();
+        expect(chainedCalls(c.path)).toHaveLength(0);
+      });
+
+      // Real tagger failures (no key, bad response, timeout) resolve to
+      // { company: [] } and are covered by the test above. This one guards the
+      // catch path if the tagger ever throws.
+      it("retag-untagged: does NOT chain when the tagger throws", async () => {
+        mocks.tagItemWithAI.mockRejectedValue(new Error("model down"));
+        mocks.createClient.mockImplementation(() => clientWithBacklog(c.work));
+        const res = await call(withSecret);
+        expect(res.status).toBe(200);
+        expect(chainedCalls(c.path)).toHaveLength(0);
+      });
+
+      it("retag-untagged: does NOT chain when saving the new company tags fails", async () => {
+        // Same backlog client, but every .update() write reports an error.
+        const result = { data: c.work, error: null, count: 5 };
+        const failed = { data: null, error: { message: "write failed" } };
+        const make = (res: unknown): unknown =>
+          new Proxy(function () {}, {
+            get(_t, prop) {
+              if (prop === "then") return (resolve: (v: unknown) => void) => resolve(res);
+              if (prop === "update") return () => make(failed);
+              return () => make(res);
+            },
+          });
+        mocks.createClient.mockImplementation(() => ({ from: () => make(result), rpc: () => make(result) }));
+        const res = await call(withSecret);
+        expect(res.status).toBe(200);
+        expect(mocks.tagItemWithAI).toHaveBeenCalled();
+        expect(chainedCalls(c.path)).toHaveLength(0);
+      });
+    }
+
     it(`${c.name}: stops at the per-trigger batch cap`, async () => {
       mocks.createClient.mockImplementation(() => clientWithBacklog(c.work));
       // depth 1 -> one more batch allowed
