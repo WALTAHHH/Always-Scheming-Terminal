@@ -1,6 +1,6 @@
 # 006: Scheduled and chained calls authenticate with `CRON_SECRET`
 
-Date: 2026-12. Recorded by Hermanito before the Web Factory handover; moved here from the root `decisions.md` on 2026-12-14.
+Date: 2026-12-13. Recorded by Claude with the route auth fix (PR #206); moved here from the root `decisions.md` on 2026-12-14.
 
 Supersedes decision 005.
 

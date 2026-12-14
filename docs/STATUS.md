@@ -11,7 +11,7 @@ As of 2026-12-14. Last commit on `main`: 2026-12-13 (retag chaining fix, PR #209
 - Invite-gated sign-in, access requests, and an admin tab (sources, entities, invites, pipeline).
 - Profile page (redesign merged as PR #201), watchlists, alerts and email digests.
 - Discovery layer: `llms.txt`, MCP well-known file, OpenAPI.
-- Accessibility pass (UX and a11y PRs merged through 2026-12-12) and two security passes (route auth hardening merged 2026-12-12, follow-ups closed 2026-12-14).
+- Accessibility pass (UX and a11y PRs merged through 2026-12-12) and two security passes (route auth hardening merged 2026-12-12, PR #206 review follow-ups closed 2026-12-14).
 - Live on Vercel; `main` deploys to production.
 
 ## Checks
@@ -35,8 +35,6 @@ As of 2026-12-14. Last commit on `main`: 2026-12-13 (retag chaining fix, PR #209
 - Self-serve API-key request form, which unblocks the paid API.
 - GEO and AI-discoverability work.
 - Phase 2 reviewer GitHub Action, due 2027-01-15 or after 10 merged factory PRs, whichever is first (`web-factory/framework/agreements.md`).
-- Open PRs: drawer focus trap (#205), profile visual baseline (#182).
-- Open issues: 8, mostly a11y and polish from June and October 2026.
 - Set up `lint`.
 
 ## Open questions
