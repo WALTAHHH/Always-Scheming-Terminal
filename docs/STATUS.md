@@ -3,7 +3,7 @@
 As of 2026-12-14. Last commit on `main`: 2026-12-13 (retag chaining fix, PR #209).
 
 ## Built
-- Ingestion from RSS sources (19 per Matt), with Gemini tagging and importance scoring. Pipeline: ingest, extract signals, retag (decision 003).
+- Ingestion from RSS sources (19 per Matt), with Gemini tagging and importance scoring. Pipeline: ingest, extract signals, retag (decision 003). Ingest stores a Gemini embedding for each new item; `scripts/backfill-embeddings.ts` fills older gaps.
 - Feed, signal panel, and a company drawer covering about 75 companies.
 - PWA and mobile support.
 - RAG `/api/v1/brief` endpoint and an MCP server with 4 tools (`ast_brief` and item, entity and signal lookups).
@@ -15,7 +15,7 @@ As of 2026-12-14. Last commit on `main`: 2026-12-13 (retag chaining fix, PR #209
 - Live on Vercel; `main` deploys to production.
 
 ## Checks
-- `npm test`: 77 Vitest files, 1,079 tests, all pass (2026-12-14).
+- `npm test`: 78 Vitest files, 1,085 tests, all pass (2026-12-14).
 - `npm run typecheck` passes.
 - `npm run build` passes with placeholder Supabase variables (45 routes); it fails with none set.
 - `npm run lint`: not set up (no ESLint config).
