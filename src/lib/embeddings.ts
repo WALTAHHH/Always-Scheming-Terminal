@@ -36,7 +36,7 @@ export async function generateEmbedding(text: string): Promise<number[]> {
 export const EMBEDDING_DIMENSIONS = 1536;
 const BATCH_LIMIT = 100; // Gemini batchEmbedContents accepts up to 100 requests per call
 
-/** Text embedded for a content row. Matches scripts/backfill-embeddings.ts. */
+/** Text embedded for a content row: title and body, capped at 8000 characters. */
 export function embeddingText(title: string, body: string | null): string {
   return `${title} ${body ?? ''}`.trim().slice(0, 8000);
 }
@@ -59,7 +59,7 @@ export async function generateEmbeddings(texts: string[]): Promise<number[][]> {
     const chunk = texts.slice(start, start + BATCH_LIMIT);
     try {
       const controller = new AbortController();
-      const tid = setTimeout(() => controller.abort(), 15000);
+      const tid = setTimeout(() => controller.abort(), 8000);
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:batchEmbedContents?key=${apiKey}`,
         {

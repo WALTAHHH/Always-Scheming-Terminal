@@ -49,6 +49,12 @@ describe('embeddings', () => {
     expect(stored).toBe(2);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0][0])).toContain(':batchEmbedContents');
+    const sent = JSON.parse(fetchMock.mock.calls[0][1].body as string);
+    expect(sent.requests[0]).toEqual({
+      model: 'models/gemini-embedding-001',
+      content: { parts: [{ text: 'Roblox earnings Bookings up' }] },
+      outputDimensionality: EMBEDDING_DIMENSIONS,
+    });
     expect(updates.map((u) => u.id)).toEqual(['a', 'b']);
     expect(updates[1].embedding.startsWith('[1,1,')).toBe(true);
   });
