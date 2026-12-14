@@ -277,6 +277,8 @@ describe("self-chaining batch calls", () => {
       mocks.createClient.mockImplementation(() => clientWithBacklog(c.ineligible));
       const res = await call(withSecret);
       expect(res.status).toBe(200);
+      // The tagger check only bites for retag; extract-signals calls its model via fetch,
+      // so for that route the chained-call check below is what matters.
       expect(mocks.tagItemWithAI).not.toHaveBeenCalled();
       expect(chainedCalls(c.path)).toHaveLength(0);
     });

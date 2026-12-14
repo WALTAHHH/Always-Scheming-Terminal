@@ -80,9 +80,11 @@ afterAll(() => {
 });
 
 describe("login sign-up preflight", () => {
-  it("an invited email is checked (trimmed, lowercased) and then signed up", async () => {
+  it("an invited email is checked lowercased and then signed up", async () => {
     answer(200, { allowed: true });
-    requestAccess("  Invited@Example.com ");
+    // The email input is type="email", so the browser (and jsdom) already strip
+    // surrounding spaces; only the lowercasing is the page's own work here.
+    requestAccess("Invited@Example.com");
 
     await waitFor(() => expect(mocks.signUp).toHaveBeenCalledTimes(1));
     const calls = checkInviteCalls();
