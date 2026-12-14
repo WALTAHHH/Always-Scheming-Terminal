@@ -283,6 +283,25 @@ describe("self-chaining batch calls", () => {
       expect(chainedCalls(c.path)).toHaveLength(0);
     });
 
+    if (c.name === "retag-untagged") {
+      it("retag-untagged: does NOT chain when the tagger found no company for any row", async () => {
+        mocks.tagItemWithAI.mockResolvedValue({ theme: ["mobile"], company: [] });
+        mocks.createClient.mockImplementation(() => clientWithBacklog(c.work));
+        const res = await call(withSecret);
+        expect(res.status).toBe(200);
+        expect(mocks.tagItemWithAI).toHaveBeenCalled();
+        expect(chainedCalls(c.path)).toHaveLength(0);
+      });
+
+      it("retag-untagged: does NOT chain when every tagger call fails", async () => {
+        mocks.tagItemWithAI.mockRejectedValue(new Error("model down"));
+        mocks.createClient.mockImplementation(() => clientWithBacklog(c.work));
+        const res = await call(withSecret);
+        expect(res.status).toBe(200);
+        expect(chainedCalls(c.path)).toHaveLength(0);
+      });
+    }
+
     it(`${c.name}: stops at the per-trigger batch cap`, async () => {
       mocks.createClient.mockImplementation(() => clientWithBacklog(c.work));
       // depth 1 -> one more batch allowed

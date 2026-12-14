@@ -47,6 +47,9 @@ export async function POST(req: Request) {
 
   const processed = untagged.length
   let tagged = 0
+  // Items that gained at least one company tag. Only these leave the untagged
+  // queue, so only these count as progress for chaining.
+  let gainedCompany = 0
   let errors = 0
 
   for (const item of untagged) {
@@ -112,6 +115,7 @@ export async function POST(req: Request) {
       }
 
       tagged++
+      if (mergedTags.company.length > 0) gainedCompany++
     } catch (err) {
       console.error(`Failed to tag item ${item.id}:`, err)
       errors++
@@ -128,10 +132,11 @@ export async function POST(req: Request) {
     console.error('Failed to count remaining untagged:', countError)
   }
 
-  // Self-chain only when this batch tagged something (an item the tagger finds
-  // no company for stays untagged, so "remaining > 0" alone never ends) and
-  // the per-trigger batch cap has not been reached.
-  if (shouldChain(depth, tagged, remaining)) {
+  // Self-chain only when this batch moved an item out of the untagged queue
+  // (an item the tagger finds no company for stays untagged, so neither
+  // "remaining > 0" nor "the tagger answered" means progress) and the
+  // per-trigger batch cap has not been reached.
+  if (shouldChain(depth, gainedCompany, remaining)) {
     const baseUrl = process.env.VERCEL_URL
       ? `https://${process.env.VERCEL_URL}`
       : 'http://localhost:3000'
