@@ -40,6 +40,7 @@ import * as extractSignals from "@/app/api/admin/extract-signals/route";
 import * as retag from "@/app/api/admin/retag-untagged/route";
 import * as sources from "@/app/api/sources/route";
 import * as triggerIngest from "@/app/api/admin/trigger-ingest/route";
+import * as entityAliases from "@/app/api/v1/entity-aliases/route";
 
 function request(path: string, method: string, headers: Record<string, string> = {}, body?: unknown) {
   return new NextRequest(`https://example.test${path}`, {
@@ -224,9 +225,14 @@ describe("self-chaining batch calls", () => {
   };
   const untaggedItem = { id: "c2", title: "Untagged story", body: "text", tags: { company: [], category: [], platform: [], theme: [] } };
 
+  // Rows each route reads but skips: no category for extraction, a company
+  // already present for retag.
+  const uncategorisedItem = { ...taggedItem, id: "c3", tags: { company: ["Acme"], category: [] } };
+  const alreadyTaggedItem = { ...untaggedItem, id: "c4", tags: { company: ["Acme"], category: [], platform: [], theme: [] } };
+
   const cases = [
-    { name: "extract-signals", path: "/api/admin/extract-signals", handler: extractSignals.POST, work: [taggedItem] },
-    { name: "retag-untagged", path: "/api/admin/retag-untagged", handler: retag.POST, work: [untaggedItem] },
+    { name: "extract-signals", path: "/api/admin/extract-signals", handler: extractSignals.POST, work: [taggedItem], ineligible: [uncategorisedItem] },
+    { name: "retag-untagged", path: "/api/admin/retag-untagged", handler: retag.POST, work: [untaggedItem], ineligible: [alreadyTaggedItem] },
   ];
 
   const chainedCalls = (path: string) =>
@@ -267,6 +273,14 @@ describe("self-chaining batch calls", () => {
       expect(chainedCalls(c.path)).toHaveLength(0);
     });
 
+    it(`${c.name}: does NOT chain when rows are present but none are eligible`, async () => {
+      mocks.createClient.mockImplementation(() => clientWithBacklog(c.ineligible));
+      const res = await call(withSecret);
+      expect(res.status).toBe(200);
+      expect(mocks.tagItemWithAI).not.toHaveBeenCalled();
+      expect(chainedCalls(c.path)).toHaveLength(0);
+    });
+
     it(`${c.name}: stops at the per-trigger batch cap`, async () => {
       mocks.createClient.mockImplementation(() => clientWithBacklog(c.work));
       // depth 1 -> one more batch allowed
@@ -283,7 +297,9 @@ describe("self-chaining batch calls", () => {
     it(`${c.name}: an admin session cannot smuggle a chain depth`, async () => {
       mocks.requireAdmin.mockImplementation(async () => ({ userId: "admin" }));
       mocks.createClient.mockImplementation(() => clientWithBacklog(c.work));
-      await call({ "x-chain-depth": "-5" });
+      // Depth 2 is the last batch of a trigger: if the route honoured it here,
+      // nothing would chain. A clamped value (e.g. -5) would not tell the two apart.
+      await call({ "x-chain-depth": "2" });
       const chained = chainedCalls(c.path);
       expect(chained).toHaveLength(1);
       expect((chained[0][1] as RequestInit).headers).toMatchObject({ "x-chain-depth": "1" });
@@ -326,6 +342,47 @@ describe("/api/sources", () => {
     const res = await sources.DELETE(request("/api/sources?id=s1", "DELETE", withSecret));
     expect(res.status).toBe(401);
     expectNoWork();
+  });
+});
+
+describe("/api/v1/entity-aliases", () => {
+  const post = (headers: Record<string, string> = {}) =>
+    entityAliases.POST(request("/api/v1/entity-aliases", "POST", headers, { alias: "Acme Co", canonical_name: "Acme" }));
+
+  it("POST: rejects a signed-out caller before touching the database", async () => {
+    const res = await post();
+    expect(res.status).toBe(401);
+    expect(mocks.requireAdmin).toHaveBeenCalledTimes(1);
+    expectNoWork();
+  });
+
+  it("POST: rejects a signed-in non-admin", async () => {
+    mocks.requireAdmin.mockImplementation(async () =>
+      NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    );
+    const res = await post();
+    expect(res.status).toBe(403);
+    expectNoWork();
+  });
+
+  it("POST: the cron secret and a spoofed cron header do not open it", async () => {
+    for (const headers of [withSecret, spoofed]) {
+      const res = await post(headers);
+      expect(res.status).toBe(401);
+    }
+    expectNoWork();
+  });
+
+  it("POST: an admin reaches the database", async () => {
+    mocks.requireAdmin.mockImplementation(async () => ({ userId: "admin" }));
+    await expect(post()).rejects.toThrow("createClient reached");
+  });
+
+  it("GET: stays public (no admin gate)", async () => {
+    await expect(
+      entityAliases.GET(request("/api/v1/entity-aliases", "GET"))
+    ).rejects.toThrow("createClient reached");
+    expect(mocks.requireAdmin).not.toHaveBeenCalled();
   });
 });
 
