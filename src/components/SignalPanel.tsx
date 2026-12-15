@@ -425,7 +425,7 @@ export function SignalPanel({ items, initialFilter = "all", onHide }: SignalPane
                     return (
                       <li key={s.id}>
                         <article
-                          className={`group relative rounded border border-ast-border border-l-2 ${getSignalBorderColor(s.signal_type)} bg-ast-surface/40 hover:bg-ast-surface/70 transition-colors px-3 py-2.5`}
+                          className={`group relative isolate rounded border border-ast-border border-l-2 ${getSignalBorderColor(s.signal_type)} bg-ast-surface/40 hover:bg-ast-surface/70 transition-colors px-3 py-2.5`}
                         >
                           <div className="flex items-center gap-2">
                             <span className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-sm bg-ast-border text-ast-text text-[10px] font-semibold">
