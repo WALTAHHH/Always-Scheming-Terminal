@@ -68,7 +68,7 @@ function SkipLink() {
 function ProfileSkeleton() {
   return (
     <div data-testid="profile-skeleton" aria-hidden="true" className="animate-pulse">
-      <div className="mb-6 h-7 w-40 rounded bg-ast-surface" />
+      <div className="mb-6 h-4 w-32 rounded bg-ast-surface" />
       <div className="space-y-6">
         {Array.from({ length: 5 }).map((_, i) => (
           <div key={i} className="rounded-lg border border-ast-border bg-ast-surface p-6">
@@ -453,7 +453,9 @@ export default function ProfilePage() {
           <LoadErrorBanner onRetry={() => setReloadKey((k) => k + 1)} />
         )}
 
-        <h1 className="text-2xl font-bold text-ast-text mb-6">Profile Settings</h1>
+        <h1 className="text-sm font-mono font-semibold uppercase tracking-wider text-ast-text mb-6">
+          Profile settings
+        </h1>
 
         {/* IA shell (§2): 200px anchor rail (lg+) + 24px gap + 720px content.
             On mobile the rail collapses to a sticky anchor strip. */}
@@ -525,14 +527,14 @@ export default function ProfilePage() {
           {/* 6. Subscription (stub) — #plan */}
           <section id="plan" tabIndex={-1} className="scroll-mt-28">
           <SubscriptionCard tier={profile?.subscription_tier} />
-          <div className="mt-6">
+          <div className="mt-4">
             <ApiKeysCard />
           </div>
           </section>
 
           {/* 7. Account — #account */}
           <section id="account" tabIndex={-1} className="scroll-mt-28">
-          <AccountCard onSignOut={handleSignOut} />
+          <AccountCard onSignOut={handleSignOut} email={email} />
           </section>
           </div>
         </div>

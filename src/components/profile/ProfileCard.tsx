@@ -30,11 +30,15 @@ export default function ProfileCard({
 }: ProfileCardProps) {
   return (
     <section
-      className={`bg-ast-surface border border-ast-border rounded-lg p-6${
+      className={`bg-ast-surface border border-ast-border rounded-lg p-5${
         className ? ` ${className}` : ""
       }`}
     >
-      <h2 className="text-lg font-semibold text-ast-text mb-4">{title}</h2>
+      <div className="-mx-5 -mt-5 mb-4 px-5 py-3 border-b border-ast-border">
+        <h2 className="text-xs font-mono font-semibold uppercase tracking-wider text-ast-accent">
+          {title}
+        </h2>
+      </div>
       {children}
     </section>
   );

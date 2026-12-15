@@ -25,6 +25,7 @@
  */
 
 import ProfileCard from "./ProfileCard";
+import { CHOICE_INPUT, FIELD_LABEL } from "./styles";
 import SaveStatus from "./SaveStatus";
 import type { SaveField } from "./useSaveField";
 import {
@@ -80,7 +81,7 @@ function RelevanceRadio({
         onChange={onSelect}
         disabled={disabled}
         aria-disabled={disabled}
-        className="mt-1 w-4 h-4 border-ast-border text-ast-accent focus:ring-ast-accent disabled:cursor-not-allowed"
+        className={`mt-0.5 w-4 h-4 shrink-0 ${CHOICE_INPUT} disabled:cursor-not-allowed`}
       />
       <span>
         <span className="block text-sm text-ast-text">{label}</span>
@@ -115,7 +116,7 @@ export default function NotificationsCard({
               onChange={() => digest.setValue(!digest.value)}
               disabled={writesDisabled}
               aria-disabled={writesDisabled}
-              className="mt-1 w-4 h-4 rounded border-ast-border text-ast-accent focus:ring-ast-accent disabled:opacity-50 disabled:cursor-not-allowed"
+              className={`mt-0.5 w-4 h-4 shrink-0 ${CHOICE_INPUT} disabled:opacity-50 disabled:cursor-not-allowed`}
             />
             <div>
               <div className="text-sm text-ast-text">Email me a weekly digest</div>
@@ -168,7 +169,7 @@ export default function NotificationsCard({
           aria-disabled={writesDisabled}
           className="border-0 p-0 m-0"
         >
-          <legend className="block text-sm font-medium text-ast-muted mb-1">
+          <legend className={FIELD_LABEL}>
             Relevance
           </legend>
           <p className="text-xs text-ast-muted mb-3">

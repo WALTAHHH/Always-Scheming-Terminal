@@ -60,7 +60,7 @@ describe("R5 — Account card (AccountCard)", () => {
   const src = readCode("AccountCard.tsx");
 
   test("renders a sign-out button", () => {
-    expect(html).toContain("Sign Out");
+    expect(html).toContain("Sign out");
     expect(html).toContain("<button");
   });
 
@@ -68,8 +68,10 @@ describe("R5 — Account card (AccountCard)", () => {
     expect(src).not.toContain("bg-red-600");
     expect(src).not.toContain("hover:bg-red-700");
     expect(src).not.toContain("text-white");
-    expect(src).toContain("border-ast-border");
-    expect(src).toContain("text-ast-text");
+    // The neutral classes come from the shared secondary-button recipe.
+    expect(html).toContain("border-ast-border");
+    expect(html).toContain("text-ast-text");
+    expect(html).not.toContain("bg-red-600");
     expect(src).not.toMatch(/danger zone/i);
   });
 });

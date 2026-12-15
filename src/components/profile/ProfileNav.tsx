@@ -40,6 +40,7 @@ export const PROFILE_NAV_GROUPS: ProfileNavGroup[] = [
   },
   { label: "Notifications", items: [{ id: "digest", label: "Digest" }] },
   { label: "Plan", items: [{ id: "plan", label: "Plan & API" }] },
+  { label: "Session", items: [{ id: "account", label: "Sign out" }] },
 ];
 
 /** Flat, ordered list of every anchor — the mobile strip and scroll-spy use it. */
@@ -162,17 +163,17 @@ export default function ProfileNav() {
         data-testid="profile-nav-strip"
         className="lg:hidden sticky top-12 sm:top-20 z-30 -mx-4 mb-6 border-b border-ast-border bg-ast-bg/95 backdrop-blur-sm"
       >
-        <ul className="flex items-stretch gap-1 overflow-x-auto px-4">
+        <ul className="flex items-stretch gap-1 overflow-x-auto px-4 [mask-image:linear-gradient(to_right,black_85%,transparent)]">
           {PROFILE_NAV_ITEMS.map((item) => (
             <li key={item.id} className="shrink-0">
               <a
                 href={`#${item.id}`}
                 onClick={(event) => handleAnchorClick(event, item.id)}
                 aria-current={active === item.id ? "true" : undefined}
-                className={`inline-flex min-h-11 items-center whitespace-nowrap rounded px-3 text-sm transition-colors ${
+                className={`inline-flex min-h-11 items-center whitespace-nowrap border-b-2 px-3 text-xs font-mono uppercase tracking-wider transition-colors ${
                   active === item.id
-                    ? "text-ast-accent"
-                    : "text-ast-muted hover:text-ast-text"
+                    ? "border-ast-accent text-ast-accent"
+                    : "border-transparent text-ast-muted hover:text-ast-text"
                 }`}
               >
                 {item.label}
@@ -191,7 +192,7 @@ export default function ProfileNav() {
         <ul className="space-y-4">
           {PROFILE_NAV_GROUPS.map((group) => (
             <li key={group.label}>
-              <p className="mb-2 text-xs uppercase tracking-wide text-ast-accent">
+              <p className="mb-2 text-[10px] font-mono uppercase tracking-wider text-ast-accent">
                 {group.label}
               </p>
               <ul className="space-y-1">
@@ -201,7 +202,7 @@ export default function ProfileNav() {
                       href={`#${item.id}`}
                       onClick={(event) => handleAnchorClick(event, item.id)}
                       aria-current={active === item.id ? "true" : undefined}
-                      className={`block border-l-2 px-2 py-1 text-sm transition-colors ${
+                      className={`block border-l-2 px-2 py-1 text-xs font-mono transition-colors ${
                         active === item.id
                           ? "border-ast-accent text-ast-accent"
                           : "border-transparent text-ast-muted hover:border-ast-border hover:text-ast-text"

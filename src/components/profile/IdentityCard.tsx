@@ -23,6 +23,7 @@ import ProfileCard from "./ProfileCard";
 import SaveStatus from "./SaveStatus";
 import type { SaveFieldStatus } from "./useSaveField";
 import { validateDisplayName } from "@/lib/display-name";
+import { BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL, TEXT_INPUT } from "./styles";
 
 export interface IdentityCardProps {
   /** Current (possibly unsaved) display-name value. */
@@ -69,11 +70,11 @@ export default function IdentityCard({
   return (
     <ProfileCard title="Identity">
       <div className="flex items-center gap-4 mb-4">
-        <div className="w-16 h-16 rounded-full bg-ast-accent/20 border-2 border-ast-accent/40 flex items-center justify-center text-ast-accent text-xl font-semibold">
+        <div className="w-12 h-12 sm:w-14 sm:h-14 shrink-0 rounded-full bg-ast-accent/20 border-2 border-ast-accent/40 flex items-center justify-center text-ast-accent text-base font-mono font-semibold">
           {initials}
         </div>
         <div className="flex-1">
-          <div className="text-sm text-ast-muted mb-1">Avatar</div>
+          <div className="text-[10px] font-mono uppercase tracking-wider text-ast-muted mb-1">Avatar</div>
           <div className="text-xs text-ast-muted">Initials from your name or email</div>
         </div>
       </div>
@@ -84,9 +85,9 @@ export default function IdentityCard({
               placeholder, which is not a reliable accessible name. */}
           <label
             htmlFor="identity-display-name"
-            className="block text-sm font-medium text-ast-muted mb-2"
+            className={FIELD_LABEL}
           >
-            Display Name
+            Display name
           </label>
           <div className="flex gap-2">
             <input
@@ -98,14 +99,16 @@ export default function IdentityCard({
               aria-disabled={writesDisabled}
               aria-invalid={!validation.ok}
               aria-describedby={inlineError ? "display-name-error" : undefined}
-              className="flex-1 px-3 py-2 bg-ast-bg border border-ast-border rounded text-ast-text focus:outline-none focus:ring-2 focus:ring-ast-accent disabled:opacity-50 disabled:cursor-not-allowed"
+              className={`${TEXT_INPUT} flex-1 min-w-0`}
               placeholder="Your display name"
             />
             <button
               onClick={onSave}
               disabled={saving || writesDisabled || !validation.ok}
               aria-disabled={saving || writesDisabled || !validation.ok}
-              className="px-4 py-2 bg-ast-accent text-ast-bg rounded font-medium hover:bg-ast-accent/90 disabled:opacity-50 disabled:cursor-not-allowed"
+              // Filled only when there is something to save, so an unchanged name
+              // does not shout for attention.
+              className={dirty ? BTN_PRIMARY : `${BTN_SECONDARY} px-4 py-2`}
             >
               {saving ? "Saving..." : "Save"}
             </button>
@@ -143,7 +146,7 @@ export default function IdentityCard({
               accessible name — the visible "Email" label was not associated. */}
           <label
             htmlFor="identity-email"
-            className="block text-sm font-medium text-ast-muted mb-2"
+            className={FIELD_LABEL}
           >
             Email
           </label>
@@ -152,7 +155,7 @@ export default function IdentityCard({
             type="text"
             value={email}
             readOnly
-            className="w-full px-3 py-2 bg-ast-bg/50 border border-ast-border rounded text-ast-muted cursor-not-allowed"
+            className="w-full px-3 py-2 bg-ast-bg/50 border border-ast-border rounded text-sm font-mono text-ast-muted cursor-not-allowed focus:outline-none focus:border-ast-accent"
           />
         </div>
       </div>
