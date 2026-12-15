@@ -9,6 +9,14 @@ import { ClusterRow } from "./ClusterRow";
 import { clusterItems } from "@/lib/cluster";
 import { scoreCluster } from "@/lib/importance";
 import { groupByDate } from "@/lib/feed-grouping";
+import { fetchWatchlist, WATCHLIST_CHANGED_EVENT } from "@/lib/watchlist";
+import {
+  WATCHLIST_LAST_SEEN_KEY,
+  WATCHLIST_VIEW_KEY,
+  countNewSince,
+  itemMatchesWatchlist,
+  watchedNameSet,
+} from "@/lib/feed-watchlist";
 
 // Parse filters from URL search params
 export function parseFiltersFromParams(params: URLSearchParams): FilterState {
@@ -60,6 +68,13 @@ interface FeedProps {
   onClearInterestsDefault?: () => void;
 }
 
+/** "Mon 9:58 PM" for the watchlist's "new since" line, in the viewer's time zone. */
+function formatLastSeen(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "earlier";
+  return d.toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
+}
+
 /** One removable chip per active filter value, in drawer order. */
 export function activeFilterChips(
   filters: FilterState,
@@ -67,7 +82,7 @@ export function activeFilterChips(
 ): { key: keyof FilterState; value: string; label: string }[] {
   const chips: { key: keyof FilterState; value: string; label: string }[] = [];
   const add = (key: keyof FilterState, values: string[]) =>
-    values.forEach((value) => chips.push({ key, value, label: value }));
+    Array.from(new Set(values)).forEach((value) => chips.push({ key, value, label: value }));
   add("sources", filters.sources);
   add("categories", filters.categories);
   add("platforms", filters.platforms);
@@ -342,9 +357,70 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
     [items, entityAliasMap, companySegmentMap]
   );
 
+  // ── Watchlist view ──────────────────────────────────────────────────────
+  // Narrows the feed to companies the user follows. Remembered on this device
+  // (the phone PWA reopens in it) and always shown as a chip, never silent.
+  const [watchOnly, setWatchOnlyState] = useState(false);
+  const [watchedNames, setWatchedNames] = useState<Set<string>>(new Set());
+  const [watchlistLoaded, setWatchlistLoaded] = useState(false);
+  // When the view was last opened before this one; drives "N new since".
+  const [lastSeen, setLastSeen] = useState<string | null>(null);
+
+  const setWatchOnly = useCallback((on: boolean) => {
+    setWatchOnlyState(on);
+    try {
+      if (on) {
+        setLastSeen(localStorage.getItem(WATCHLIST_LAST_SEEN_KEY));
+        localStorage.setItem(WATCHLIST_LAST_SEEN_KEY, new Date().toISOString());
+        localStorage.setItem(WATCHLIST_VIEW_KEY, "1");
+      } else {
+        localStorage.removeItem(WATCHLIST_VIEW_KEY);
+      }
+    } catch {
+      // localStorage unavailable — the view still works for this page load.
+    }
+  }, []);
+
+  useEffect(() => {
+    let on = searchParams.get("watch") === "1";
+    try {
+      on = on || localStorage.getItem(WATCHLIST_VIEW_KEY) === "1";
+    } catch {
+      // ignore
+    }
+    if (on) setWatchOnly(true);
+    // Read once on mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = () =>
+      fetchWatchlist().then((res) => {
+        if (cancelled) return;
+        setWatchedNames(watchedNameSet(res.data));
+        setWatchlistLoaded(true);
+      });
+    load();
+    window.addEventListener(WATCHLIST_CHANGED_EVENT, load);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(WATCHLIST_CHANGED_EVENT, load);
+    };
+  }, []);
+
   const filtered = useMemo(
-    () => items.filter((item) => matchesFilter(item, filters, companySegmentMap)),
-    [items, filters, companySegmentMap]
+    () =>
+      items.filter(
+        (item) =>
+          matchesFilter(item, filters, companySegmentMap) &&
+          (!watchOnly || itemMatchesWatchlist(item, watchedNames, entityAliasMap))
+      ),
+    [items, filters, companySegmentMap, watchOnly, watchedNames, entityAliasMap]
+  );
+  const newSinceLastLook = useMemo(
+    () => (watchOnly ? countNewSince(filtered, lastSeen) : 0),
+    [watchOnly, filtered, lastSeen]
   );
 
   // Cluster filtered items and compute importance scores
@@ -388,15 +464,19 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
     [groups, sortMode]
   );
 
+  // A default chip needs its Clear handler; without one the values show as
+  // plain removable chips instead.
+  const showInterestsChip = !!interestsDefaultApplied && !!onClearInterestsDefault;
+  const showSegmentsChip = !!segmentsDefaultApplied && !!onClearSegmentsDefault;
   const chips = activeFilterChips(filters, {
-    hideThemes: !!interestsDefaultApplied,
-    hideSegments: !!segmentsDefaultApplied,
+    hideThemes: showInterestsChip,
+    hideSegments: showSegmentsChip,
   });
   const activeCount =
     chips.length +
-    (interestsDefaultApplied ? filters.themes.length : 0) +
-    (segmentsDefaultApplied ? filters.segments.length : 0);
-  const showChipRow = chips.length > 0 || !!interestsDefaultApplied || !!segmentsDefaultApplied;
+    (showInterestsChip ? filters.themes.length : 0) +
+    (showSegmentsChip ? filters.segments.length : 0);
+  const showChipRow = chips.length > 0 || showInterestsChip || showSegmentsChip;
 
   // Clear everything, and remember that the profile defaults were dismissed so
   // they do not come back on the next render or navigation this session.
@@ -404,6 +484,7 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
     if (interestsDefaultApplied) onClearInterestsDefault?.();
     if (segmentsDefaultApplied) onClearSegmentsDefault?.();
     setFilters(EMPTY_FILTERS);
+    setWatchOnly(false);
   };
 
   const totalArticles = filtered.length;
@@ -423,7 +504,7 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
       <div className="max-w-5xl mx-auto px-3 sm:px-4 py-2">
         {/* Stats bar */}
         <div className="text-ast-muted text-xs mb-2 px-1 sm:px-3 flex items-center gap-2 sm:gap-3">
-          <span className="text-[10px] sm:text-xs">
+          <span className="hidden sm:inline text-xs">
             {totalArticles} articles → {totalStories} stories
           </span>
           {multiSourceCount > 0 && (
@@ -432,6 +513,22 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
             </span>
           )}
           <div className="flex-1" />
+          {/* Watchlist view toggle */}
+          <button
+            type="button"
+            onClick={() => setWatchOnly(!watchOnly)}
+            aria-pressed={watchOnly}
+            aria-label="Watchlist view: only companies you follow"
+            data-testid="feed-watchlist-button"
+            className={`flex items-center gap-1 rounded border px-2 sm:px-2.5 py-1 text-[10px] font-semibold tracking-wide transition-colors flex-shrink-0 ${
+              watchOnly
+                ? "border-ast-gold/50 bg-ast-gold/15 text-ast-gold"
+                : "border-ast-border text-ast-muted hover:text-ast-text hover:bg-ast-surface/50"
+            }`}
+          >
+            <span aria-hidden="true">★</span>
+            <span>WATCHLIST</span>
+          </button>
           {/* Filter button — every width; the drawer's pull tab is desktop-only */}
           <button
             type="button"
@@ -482,7 +579,7 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
             is narrowed and one tap undoes it. */}
         {showChipRow && (
           <div className="mb-2 px-1 sm:px-3 flex flex-wrap items-center gap-1.5" data-testid="active-filter-chips">
-            {interestsDefaultApplied && onClearInterestsDefault && (
+            {showInterestsChip && (
               <button
                 type="button"
                 onClick={onClearInterestsDefault}
@@ -492,7 +589,7 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
                 Filtered to your interests · Clear
               </button>
             )}
-            {segmentsDefaultApplied && onClearSegmentsDefault && (
+            {showSegmentsChip && (
               <button
                 type="button"
                 onClick={onClearSegmentsDefault}
@@ -526,6 +623,18 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
           </div>
         )}
 
+        {watchOnly && watchlistLoaded && (
+          <p className="mb-2 px-1 sm:px-3 text-[11px] text-ast-muted" data-testid="watchlist-status">
+            {watchedNames.size === 0
+              ? "Your watchlist is empty. Open a company and tap ★ to follow it."
+              : lastSeen
+                ? newSinceLastLook > 0
+                  ? <><span className="text-ast-gold font-semibold">{newSinceLastLook} new</span> since you last looked, {formatLastSeen(lastSeen)}.</>
+                  : <>Nothing new since you last looked, {formatLastSeen(lastSeen)}.</>
+                : `Stories about the ${watchedNames.size > 1 ? "companies" : "company"} you follow.`}
+          </p>
+        )}
+
         {sortedGroups.map((group) => {
           const articleCount = group.clusters.reduce(
             (sum, c) => sum + 1 + c.related.length,
@@ -553,8 +662,12 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
         })}
         {filtered.length === 0 && !loadingMore && (
           <div className="text-center py-16 text-ast-muted">
-            <p>No items match your filters.</p>
-            {activeCount > 0 && (
+            <p>
+              {watchOnly && activeCount === 0
+                ? "No loaded stories mention a company you follow."
+                : "No items match your filters."}
+            </p>
+            {(activeCount > 0 || watchOnly) && (
               <button
                 type="button"
                 onClick={clearAllFilters}
