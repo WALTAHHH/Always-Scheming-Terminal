@@ -111,8 +111,8 @@ export default function CreateEntityForm({ tag, onCreated, onCancel }: CreateEnt
                 id={`${id}-ticker`}
                 value={ticker}
                 onChange={(e) => setTicker(e.target.value)}
-                placeholder="Ticker, e.g. DIS"
-                className={`${TEXT_INPUT} ml-2 max-w-[10rem]`}
+                placeholder="Yahoo symbol: DIS, 9697.T"
+                className={`${TEXT_INPUT} ml-2 max-w-[12rem]`}
               />
             </>
           )}
