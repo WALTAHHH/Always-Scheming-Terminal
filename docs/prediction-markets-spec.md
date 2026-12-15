@@ -31,11 +31,11 @@ A daily or hourly fetch of 15 markets is far inside every limit.
 
 ## Terms: the real constraint
 This is a reading of the terms, not legal advice.
-- **Kalshi.** The Developer Agreement limits API use to "facilitating a member's own trading", and says data may not be shared with third parties "without prior written authorization from Kalshi" (sections 3, 3.1, 3.7). Showing Kalshi prices on AST, or selling them through the API, needs Kalshi's written permission.
-- **Polymarket.** The Terms of Use grant a personal, non-sublicensable licence, bar scrapers, and say market data distributors may not "sell, resell, sublicense, redistribute, or otherwise commercially exploit the Data" without a written agreement. Polymarket runs a builder program for third parties. Linking to a market with its current odds as a reference is lower risk than storing price history or reselling it through the paid API, but neither is cleared.
-- Trading on Polymarket's international site is barred in the US and some other countries. AST would never trade or take bets; it would only show and link.
+- **Kalshi.** The Developer Agreement limits API use to "facilitating a member's own trading", and says data may not be shared with third parties "without prior written authorization from Kalshi" (sections 3, 3.1, 3.7). The agreement assumes the user is a Kalshi member and does not define "facilitating", so how it applies to unauthenticated market-data reads is unclear. Read conservatively, showing Kalshi prices on AST, or selling them through the API, needs Kalshi's written permission.
+- **Polymarket.** The licence in the Terms of Use (section 5.1) is personal and non-sublicensable and covers use of Polymarket's own site and features; showing data on a third-party site is outside it, and the builder program is what the terms carve out for third parties. Section 4.2 says capital-markets clients and market data distributors may not access or use the data, or resell or redistribute it, without a written agreement. If AST sells market data through its paid API it could count as a market data distributor, and then even Phase 1 access would need that agreement. The scraper ban covers the site; reading the Gamma API is not plainly scraping. Linking to a market with its current odds is lower risk than storing price history or reselling it, but neither is cleared.
+- Trading on Polymarket's international site (polymarket.com, as opposed to the separate polymarket.us) is barred in the US and some other countries. AST would never trade or take bets; it would only show and link.
 
-So: link-out display on the free site is the most that is reasonable before written permission. Anything in the paid API, `ast_brief`, or the long-term dataset needs a written OK from the venue first.
+So: for Polymarket, link-out display on the free site is the most that is reasonable before written permission. For Kalshi, even display needs it. Anything in the paid API, `ast_brief`, or the long-term dataset needs a written OK from the venue first.
 
 ## Where it fits
 | Surface | Fit | Proposal |
@@ -47,12 +47,12 @@ So: link-out display on the free site is the most that is reasonable before writ
 
 ## Phase 1 design (free site, link-out only)
 - **Curated, not automatic.** An admin attaches a market to a company on the admin Entities tab: venue, market slug or ticker, and a short label ("GTA VI 36M+ units by 2027"). Auto-matching by keyword would pull in cover athletes and esports.
-- **Read on demand, cached.** A route like `/api/markets?entity=<id>` fetches the linked markets from the venue and caches them for 15 minutes, as the stock route does. No price history is stored.
-- **Drawer block.** Under the stock chart: label, probability as a percentage, volume, close date, and a "View on Polymarket" link. Closed markets show the result for 30 days, then drop off.
-- **Data.** One new table, roughly `entity_markets (id, entity_id, venue, venue_ref, label, active, created_at)`. Matt runs the SQL.
-- **Sensitive paths.** The table SQL (`supabase/`) and the admin tab are code-owned, so that PR goes through Matt and `waltahhh-claude`. The drawer and the public route are not.
+- **Read on demand, cached.** A route like `/api/markets?entity=<id>` fetches the linked markets from the venue and caches them in memory for 15 minutes, using the same in-memory cache pattern as the stock route. No price history is stored.
+- **Drawer block.** Under the stock chart: label, probability as a percentage, volume, close date, and a "View on <venue>" link. Closed markets show the result for 30 days, then drop off.
+- **Data.** One new table, roughly `entity_markets (id, entity_id, venue, venue_ref, label, active, created_at)`. Matt runs the SQL; it is committed as the next migration (030 at the time of writing; check `main` first).
+- **Sensitive paths.** The table SQL (`supabase/`) and the admin write route (`src/app/api/admin/...`) are code-owned, so that PR goes through Matt and `waltahhh-claude`. The admin tab UI (`src/app/admin/page.tsx`), the drawer and the public `/api/markets` route are not.
 - **Checks.** Unit tests for parsing each venue's response (fixtures saved from a real reply), a test that a failed venue call hides the block rather than breaking the drawer, and screenshots of the drawer at desktop and phone widths.
-- **Size.** About two PRs: a small code-owned one (table and admin form) and a drawer one.
+- **Size.** About two PRs: a small code-owned one (table and admin write route) and a drawer one.
 
 ## Phase 2 and 3 (only after permission)
 - Phase 2: store a daily snapshot per market; raise a signal on large moves; show a 30-day sparkline.
@@ -62,24 +62,36 @@ So: link-out display on the free site is the most that is reasonable before writ
 Each has a recommended option first, a default taken if there is no answer, a deadline and an undo rating.
 
 1. **When to build**
-   Ask: build Phase 1 now, or after the launch gate (Matt using AST regularly)?
-   Options: A after the launch gate, as `docs/context.md` says for new features / B now
-   Default: A. By: 2026-12-22. Undo: easy. Blocks: Phase 1 build only.
+   - Ask: build Phase 1 now, or after the launch gate (Matt using AST regularly)?
+   - Options: A after the launch gate, as `docs/context.md` says for new features / B now
+   - Default: A
+   - By: 2026-12-22
+   - Undo: easy
+   - Blocks: Phase 1 build only.
 
 2. **Which venue**
-   Ask: which prediction market do we use first?
-   Options: A Polymarket only; Kalshi waits for written permission / B both, link-out only / C neither until both give written permission
-   Default: A. By: 2026-12-22. Undo: easy. Blocks: Phase 1 build.
+   - Ask: which prediction market do we use first?
+   - Options: A Polymarket only; Kalshi waits for written permission / B both, with Kalshi added only after its written OK / C neither until both give written permission
+   - Default: A
+   - By: 2026-12-22
+   - Undo: easy
+   - Blocks: Phase 1 build.
 
 3. **Where it shows**
-   Ask: where do markets appear in Phase 1?
-   Options: A company drawer only, admin-curated / B drawer plus a standalone Markets page / C drawer plus the API now
-   Default: A. By: 2026-12-22. Undo: easy (C is not: data once sold through the API cannot be recalled). Blocks: Phase 1 design.
+   - Ask: where do markets appear in Phase 1?
+   - Options: A company drawer only, admin-curated / B drawer plus a standalone Markets page / C drawer plus the API now
+   - Default: A
+   - By: 2026-12-22
+   - Undo: easy for A and B, hard for C (data sold through the API cannot be recalled)
+   - Blocks: Phase 1 design.
 
 4. **Ask the venues for permission**
-   Ask: should AST contact Polymarket (builder program) and Kalshi for written permission to use their data in the paid API?
-   Options: A yes, Matt sends a short note from his account; Claude drafts it / B not yet, revisit when the paid API has customers
-   Default: B. By: 2027-01-15. Undo: easy. Blocks: Phases 2 and 3 only. Sending it is a message outside the project, so it needs Matt.
+   - Ask: should AST contact Polymarket (builder program) and Kalshi for written permission to use their data in the paid API?
+   - Options: A not yet, revisit when the paid API has customers / B yes, Matt sends a short note from his account; Claude drafts it
+   - Default: A
+   - By: 2027-01-15
+   - Undo: easy
+   - Blocks: Phases 2 and 3 only. Sending it is a message outside the project, so it needs Matt.
 
 ## Sources
 - Kalshi video games category, https://kalshi.com/category/culture/video-games (read 2026-12-15, page dated 2026-12-09)
