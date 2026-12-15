@@ -64,6 +64,14 @@ describe("looksLikeRoundup", () => {
     expect(looksLikeRoundup("Weekly recap: layoffs and deals")).toBe(true);
     expect(looksLikeRoundup("Activision acquires Methodical Games")).toBe(false);
     expect(looksLikeRoundup("Nintendo investor briefing raises guidance")).toBe(false);
+    expect(looksLikeRoundup("The Week in Games: layoffs and deals")).toBe(true);
+    expect(looksLikeRoundup("Weekly digest: Xbox, Krafton")).toBe(true);
+    expect(looksLikeRoundup("5 biggest stories this week")).toBe(true);
+    // Ordinary news that happens to contain roundup-ish words
+    expect(looksLikeRoundup("Nintendo will report earnings this week in Kyoto")).toBe(false);
+    expect(looksLikeRoundup("Sony to hold State of Play this week in place of showcase")).toBe(false);
+    expect(looksLikeRoundup("Ubisoft shuts down newsletter team")).toBe(false);
+    expect(looksLikeRoundup("3 things investors should know about EA's buyout")).toBe(false);
   });
 });
 
@@ -75,6 +83,10 @@ describe("parseScoredSignal", () => {
     expect(r?.factors).toEqual({ listed_impact: 2, scale: 1, certainty: 2, roundup: false });
     expect(r?.investment_relevance_score).toBe(computeRelevance(r!.factors));
     expect(parseScoredSignal("```json\n" + JSON.stringify(ok) + "\n```")?.signal_type).toBe("acquisition");
+  });
+
+  it("accepts numeric strings and a string roundup flag", () => {
+    expect(parseScoredSignal(JSON.stringify({ ...ok, listed_impact: "2", roundup: "true" }))?.factors).toEqual({ listed_impact: 2, scale: 1, certainty: 2, roundup: true });
   });
 
   it("clamps and rounds ratings into range", () => {

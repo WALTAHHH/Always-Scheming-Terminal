@@ -816,7 +816,7 @@ interface ScorePreviewRow {
   new_type: string | null;
   new_reasoning: string | null;
   factors: { listed_impact: number; scale: number; certainty: number; roundup: boolean } | null;
-  report_count?: number;
+  report_count: number;
   error: string | null;
 }
 
@@ -867,7 +867,7 @@ function ScorePreviewButton() {
       {rows && (
         <div className="mt-2">
           <p className="text-[11px] text-ast-muted mb-2">
-            {rows.length} stories ({rows.reduce((n, r) => n + (r.report_count ?? 1), 0)} signals, same-story reports merged). {scored.length} re-scored. For those {scored.length}: average old {pct(avg(scored.map((r) => r.old_score)))}, new{" "}
+            {rows.length} stories ({rows.reduce((n, r) => n + r.report_count, 0)} signals, same-story reports merged). {scored.length} re-scored. For those {scored.length}: average old {pct(avg(scored.map((r) => r.old_score)))}, new{" "}
             {pct(avg(scored.map((r) => r.new_score as number)))}. Range old {pct(spread(scored.map((r) => r.old_score)))}{" "}
             points, new {pct(spread(scored.map((r) => r.new_score as number)))}. Nothing was saved.
           </p>
@@ -896,7 +896,7 @@ function ScorePreviewButton() {
                       <span className="text-ast-muted">
                         {" "}· {r.signal_type}
                         {r.new_type && r.new_type !== r.signal_type ? ` → ${r.new_type}` : ""}
-                        {(r.report_count ?? 1) > 1 ? ` · ${r.report_count} reports` : ""}
+                        {r.report_count > 1 ? ` · ${r.report_count} reports` : ""}
                       </span>
                     </td>
                     <td className="px-2 py-1 text-right tabular-nums text-ast-muted">{pct(r.old_score)}</td>

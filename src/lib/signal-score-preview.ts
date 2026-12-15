@@ -104,8 +104,10 @@ export async function runScorePreview(
   // Merge signals on the same story (same title clustering as /api/v1/signals),
   // so each story is scored once and shown once.
   const byId = new Map(allSignals.map((s) => [s.id, s]));
+  // clusterItems expects newest first by published_at, as /api/v1/signals sorts.
+  const time = (s: SignalRow) => (s.content?.published_at ? new Date(s.content.published_at).getTime() : 0);
   const clusters = clusterItems(
-    allSignals.map((s) => ({ id: s.id, title: s.content?.title ?? "", published_at: s.content?.published_at ?? null }) as unknown as FeedItem)
+    [...allSignals].sort((a, b) => time(b) - time(a)).map((s) => ({ id: s.id, title: s.content?.title ?? "", published_at: s.content?.published_at ?? null }) as unknown as FeedItem)
   );
   const reportCount = new Map<string, number>();
   const signals: SignalRow[] = clusters.map((c) => {

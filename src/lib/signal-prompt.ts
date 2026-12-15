@@ -64,11 +64,14 @@ export interface ScoredSignal {
 /** Highest score a roundup can get: it repeats stories that are scored on their own. */
 export const ROUNDUP_CAP = 0.35;
 
-const ROUNDUP_TITLE = /\b(hot (five|ten|\d+)|round-?up|this week in|week in review|news ?letter|weekly recap|daily recap|(five|ten|\d+) things)\b/i;
+const ROUNDUP_ANYWHERE = /\b(hot (five|ten|\d+)|round-?up)\b/i;
+const ROUNDUP_START = /^(the )?(this week in|week in|week in review|weekly|daily|morning|evening|news ?letter|recap)\b/i;
+const ROUNDUP_LIST = /^(top )?(five|ten|\d+) (biggest |top )?(stories|things|headlines)\b.*\b(week|today)\b/i;
 
 /** Title-based roundup check, a backstop for when the model misses one. */
 export function looksLikeRoundup(title: string): boolean {
-  return ROUNDUP_TITLE.test(title);
+  const t = title.trim();
+  return ROUNDUP_ANYWHERE.test(t) || ROUNDUP_START.test(t) || ROUNDUP_LIST.test(t);
 }
 
 /** Marks a scored signal as a roundup when its title says so, even if the model missed it. */
@@ -139,13 +142,15 @@ export function parseScoredSignal(text: string | null | undefined): ScoredSignal
   if (!p || typeof p !== "object") return null;
   if (typeof p.signal_type !== "string" || !(SIGNAL_TYPES as readonly string[]).includes(p.signal_type)) return null;
   if (typeof p.summary !== "string" || !p.summary) return null;
-  const rating = (v: unknown, max: number): number | null =>
-    typeof v === "number" && Number.isFinite(v) ? Math.min(Math.max(Math.round(v), 0), max) : null;
+  const rating = (v: unknown, max: number): number | null => {
+    const n = typeof v === "string" && v.trim() !== "" ? Number(v) : v;
+    return typeof n === "number" && Number.isFinite(n) ? Math.min(Math.max(Math.round(n), 0), max) : null;
+  };
   const listed_impact = rating(p.listed_impact, 3);
   const scale = rating(p.scale, 3);
   const certainty = rating(p.certainty, 2);
   if (listed_impact === null || scale === null || certainty === null) return null;
-  const factors: RelevanceFactors = { listed_impact, scale, certainty, roundup: p.roundup === true };
+  const factors: RelevanceFactors = { listed_impact, scale, certainty, roundup: p.roundup === true || p.roundup === "true" };
   return {
     signal_type: p.signal_type,
     summary: p.summary,
