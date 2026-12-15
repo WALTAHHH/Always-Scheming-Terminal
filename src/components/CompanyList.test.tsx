@@ -385,6 +385,57 @@ describe("CompanyList benchmarks", () => {
   });
 });
 
+describe("CompanyList table view", () => {
+  const tableTickers = () =>
+    within(screen.getByTestId("company-table"))
+      .getAllByTestId("company-row")
+      .map((r) => r.querySelector('[data-testid="row-ticker"]')?.textContent);
+
+  it("shows a sortable table with the gap to the S&P 500 and the benchmarks beside it", async () => {
+    render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} variant="table" />);
+    await waitFor(() => expect(tableTickers()).toEqual(["TTWO"]));
+    const row = screen.getAllByTestId("company-row")[0];
+    // TTWO +4% over the month, S&P 500 +2%: +2.0% ahead.
+    await waitFor(() => expect(within(row).getByTestId("vs-sp").textContent).toBe("▲2.0%"));
+    expect(screen.getByTestId("benchmark-^GSPC")).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: /vs S&P 1M/ })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "All · 4" }));
+    await waitFor(() => expect(tableTickers()).toEqual(["3659.T", "TTWO", "EA"]));
+    fireEvent.click(screen.getByRole("button", { name: /^Company/ }));
+    expect(tableTickers()).toEqual(["EA", "3659.T", "TTWO"]);
+    expect(screen.getByRole("columnheader", { name: /Company/ }).getAttribute("aria-sort")).toBe("ascending");
+  });
+
+  it("on 1D drops the range column and keeps vs S&P as a plain column", async () => {
+    render(<CompanyList items={[]} range="1d" onRangeChange={() => {}} variant="table" />);
+    await waitFor(() => expect(tableTickers()).toEqual(["TTWO"]));
+    const headers = screen.getAllByRole("columnheader").map((h) => h.textContent?.trim());
+    expect(headers.filter((h) => h === "1D" || h === "1D ↓")).toHaveLength(1);
+    const vs = screen.getByRole("columnheader", { name: /vs S&P 1D/ });
+    expect(vs.getAttribute("aria-sort")).toBeNull();
+    // Sorted by the day's change, shown on the 1D column.
+    expect(screen.getByRole("columnheader", { name: /^1D( ↓)?$/ }).getAttribute("aria-sort")).toBe("descending");
+  });
+
+  it("opens the drawer from a company's name and stars from the first column", async () => {
+    render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} variant="table" />);
+    await waitFor(() => expect(tableTickers()).toEqual(["TTWO"]));
+    fireEvent.click(screen.getByRole("button", { name: /^Take-Two Interactive/ }));
+    expect(openCompanyDrawer).toHaveBeenCalledWith("Take-Two Interactive");
+    const star = screen.getByRole("button", { name: "Remove Take-Two Interactive from my list" });
+    expect(star.getAttribute("aria-pressed")).toBe("true");
+  });
+});
+
+describe("CompanyList phone sort menu", () => {
+  it("offers no day-change sort, since rows show the range change", async () => {
+    render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
+    const select = await screen.findByLabelText("Sort companies");
+    expect(Array.from(select.querySelectorAll("option")).map((o) => o.textContent)).not.toContain("Day change");
+  });
+});
+
 describe("formatPrice", () => {
   it("shows London pence as pence, not pounds", () => {
     const q = (price: number, currency: string) => ({ price, change: 0, changePercent: 0, currency, marketCap: 0 });

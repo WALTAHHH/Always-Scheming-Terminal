@@ -20,6 +20,8 @@ interface BenchmarkStripProps {
   entries: BenchmarkEntry[];
   /** Range buttons, rendered at the right of the header. */
   rangeControls?: React.ReactNode;
+  /** "strip": cards in a swipeable row above the chart (phones). "column": chart, then stacked cards (wide page). */
+  layout?: "strip" | "column";
 }
 
 function Change({ value, loading }: { value: number | null; loading: boolean }) {
@@ -45,7 +47,7 @@ function describeChange(e: BenchmarkEntry): string {
  * compares the picked ones, each rebased to 100 at the start of the range.
  * Tapping a card adds or removes its line.
  */
-export function BenchmarkStrip({ rangeLabel, entries, rangeControls }: BenchmarkStripProps) {
+export function BenchmarkStrip({ rangeLabel, entries, rangeControls, layout = "strip" }: BenchmarkStripProps) {
   const [picked, setPicked] = useState<Set<string>>(() => new Set(DEFAULT_SERIES));
   const toggle = (id: string) =>
     setPicked((prev) => {
@@ -59,15 +61,14 @@ export function BenchmarkStrip({ rangeLabel, entries, rangeControls }: Benchmark
   const { points, baselineY } = chartPaths(shown.map((e) => e.series!));
   const anyLoading = entries.some((e) => picked.has(e.id) && e.loading);
 
-  return (
-    <section className="border-b border-ast-border" aria-label="Benchmarks" data-testid="benchmarks">
-      <div className="px-3 pt-2.5 flex items-center justify-between gap-2 text-[11px] text-ast-muted">
-        <h3 className="uppercase tracking-wider">Benchmarks · {rangeLabel}</h3>
-        {rangeControls}
-      </div>
-
+  const column = layout === "column";
+  const cards = (
       <div
-        className="px-3 pt-2 flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&>*]:shrink-0"
+        className={
+          column
+            ? "px-3 pb-3 flex flex-col gap-1.5"
+            : "px-3 pt-2 flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&>*]:shrink-0"
+        }
         role="group"
         aria-label="Lines on the chart"
       >
@@ -80,7 +81,7 @@ export function BenchmarkStrip({ rangeLabel, entries, rangeControls }: Benchmark
               onClick={() => toggle(e.id)}
               aria-pressed={on}
               aria-label={`${e.label.replace("★ ", "")}${e.detail ? `, ${e.detail}` : ""}, ${describeChange(e)}`}
-              className={`min-w-[84px] px-2 py-1.5 rounded border text-left transition-colors ${
+              className={`${column ? "flex items-center justify-between" : "min-w-[84px]"} px-2 py-1.5 rounded border text-left transition-colors ${
                 on ? "border-ast-border bg-ast-surface" : "border-ast-border/50 opacity-60 hover:opacity-100"
               }`}
               data-testid={`benchmark-${e.id}`}
@@ -92,6 +93,7 @@ export function BenchmarkStrip({ rangeLabel, entries, rangeControls }: Benchmark
                   aria-hidden="true"
                 />
                 {e.label}
+                {column && e.detail && <span className="normal-case tracking-normal"> · {e.detail}</span>}
               </span>
               <span className="block text-sm font-mono">
                 <Change value={e.change} loading={e.loading} />
@@ -100,12 +102,13 @@ export function BenchmarkStrip({ rangeLabel, entries, rangeControls }: Benchmark
           );
         })}
       </div>
-
+  );
+  const chart = (
       <div className="relative px-3 pt-2 pb-2.5">
         <svg
           viewBox="0 0 100 100"
           preserveAspectRatio="none"
-          className="w-full h-24"
+          className={`w-full ${column ? "h-40" : "h-24"}`}
           role="img"
           aria-label={
             shown.length
@@ -144,6 +147,26 @@ export function BenchmarkStrip({ rangeLabel, entries, rangeControls }: Benchmark
           </p>
         )}
       </div>
+  );
+
+  return (
+    <section className={column ? "" : "border-b border-ast-border"} aria-label="Benchmarks" data-testid="benchmarks">
+      <div className="px-3 pt-2.5 flex items-center justify-between gap-2 text-[11px] text-ast-muted">
+        <h3 className="uppercase tracking-wider">Benchmarks · {rangeLabel}</h3>
+        {rangeControls}
+      </div>
+
+      {layout === "column" ? (
+        <>
+          {chart}
+          {cards}
+        </>
+      ) : (
+        <>
+          {cards}
+          {chart}
+        </>
+      )}
     </section>
   );
 }

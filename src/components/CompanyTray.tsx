@@ -8,6 +8,8 @@ import { CompanyList } from "./CompanyList";
 
 interface CompanyTrayProps {
   items: FeedItem[];
+  /** "table" on the wide /companies page; the tray and phones use the list. */
+  variant?: "list" | "table";
 }
 
 type ChartRange = "1d" | "1w" | "1mo" | "3mo" | "6mo" | "1y";
@@ -431,7 +433,7 @@ function IndexModal({
   );
 }
 
-export function CompanyTray({ items }: CompanyTrayProps) {
+export function CompanyTray({ items, variant = "list" }: CompanyTrayProps) {
   const [stockDataMap, setStockDataMap] = useState<Record<string, StockData>>({});
   const [chartRange, setChartRange] = useState<ChartRange>("1mo");
   const [indexWeighting, setIndexWeighting] = useState<IndexWeighting>("equal");
@@ -620,12 +622,13 @@ export function CompanyTray({ items }: CompanyTrayProps) {
   }, [basketCompanies, stockDataMap, indexWeighting]);
 
   return (
-    <div className="h-full flex flex-col bg-ast-bg">
-      <div className="flex-1 overflow-y-auto">
+    <div className={variant === "table" ? "bg-ast-bg" : "h-full flex flex-col bg-ast-bg"}>
+      <div className={variant === "table" ? "" : "flex-1 overflow-y-auto"}>
         <CompanyList
           items={items}
           range={chartRange}
           onRangeChange={setChartRange}
+          variant={variant}
           asIndex={{
             change: indexDataForModal ? indexDataForModal.change : null,
             onOpen: () => setShowIndexModal(true),
