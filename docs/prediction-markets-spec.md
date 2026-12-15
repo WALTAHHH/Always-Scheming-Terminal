@@ -1,6 +1,6 @@
 # Prediction markets: spec
 
-Status: proposed, 2026-12-15. Nothing is built. The decisions at the end are open for Matt.
+Status: deferred, 2026-12-15. Nothing is built. Matt parked the feature until a venue (Polymarket or Kalshi) gives written permission to use its data; see `docs/owner-decisions.md`. The decisions below were left open when it was parked.
 
 ## Why
 AST tells investors what is happening in gaming. Prediction markets add one thing the feed cannot: a live, money-backed probability for an event that moves a company, such as "GTA VI sells 36M units before 2027" (Take-Two) or "Epic Games valuation reaches $X" (Epic). Shown next to the news and the share price, it answers "what does the market expect?" in one line.
