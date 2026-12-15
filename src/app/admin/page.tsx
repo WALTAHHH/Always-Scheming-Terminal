@@ -682,8 +682,9 @@ function ExtractSignalsButton({ onDone }: { onDone: () => void }) {
 }
 
 // ── Backfill Embeddings Button ─────────────────────────────────────
-// Calls /api/admin/backfill-embeddings repeatedly until no rows are left or a
-// round makes no progress (for example the embedding API is rate limiting).
+// Calls /api/admin/backfill-embeddings repeatedly until no rows are left. A
+// round with no progress (usually the embedding API's per-minute limit) waits
+// 60s and retries, giving up after 3 such rounds in a row.
 
 function BackfillEmbeddingsButton() {
   const [running, setRunning] = useState(false);
@@ -693,6 +694,7 @@ function BackfillEmbeddingsButton() {
     setRunning(true);
     setMsg(null);
     let total = 0;
+    let stalls = 0;
     try {
       for (let round = 0; round < 100; round++) {
         const res = await fetch("/api/admin/backfill-embeddings", { method: "POST" });
@@ -702,9 +704,17 @@ function BackfillEmbeddingsButton() {
         setMsg({ ok: true, text: `${total} embedded · ${data.remaining} left` });
         if (data.remaining === 0) break;
         if (data.embedded === 0) {
-          setMsg({ ok: false, text: `${total} embedded · ${data.remaining} left · stopped: no progress this round, try again later` });
-          break;
+          // Usually the embedding API's per-minute limit. Wait it out, up to 3 times in a row.
+          stalls++;
+          if (stalls > 3) {
+            setMsg({ ok: false, text: `${total} embedded · ${data.remaining} left · stopped: no progress after 3 waits, try again later` });
+            break;
+          }
+          setMsg({ ok: true, text: `${total} embedded · ${data.remaining} left · rate limited, retrying in 60s` });
+          await new Promise((r) => setTimeout(r, 60_000));
+          continue;
         }
+        stalls = 0;
       }
     } catch (err: unknown) {
       setMsg({ ok: false, text: `${total} embedded · ${err instanceof Error ? err.message : "Failed"}` });
