@@ -23,6 +23,7 @@ export interface PreviewRow {
 
 interface SignalRow {
   id: string;
+  content_id: string;
   signal_type: string;
   investment_relevance_score: number;
   content: { title: string | null; body: string | null; url: string | null; tags: Record<string, string[]> | null } | null;
@@ -35,6 +36,18 @@ interface EntityRow {
   segment: string | null;
 }
 
+interface TagRow {
+  content_id: string;
+  value: string;
+  entity: EntityRow | null;
+}
+
+export interface PreviewResult {
+  rows: PreviewRow[];
+  /** Set when company context could not be loaded; scores then lack it. */
+  warning: string | null;
+}
+
 /** Minimal query surface used here, so tests can pass a stub. */
 export interface PreviewDb {
   from(table: string): any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -44,9 +57,9 @@ async function scoreOne(prompt: string, apiKey: string, fetchImpl: typeof fetch)
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15_000);
   try {
-    const res = await fetchImpl(`${GEMINI_URL}?key=${apiKey}`, {
+    const res = await fetchImpl(GEMINI_URL, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: { temperature: 0, maxOutputTokens: 400 },
@@ -68,31 +81,44 @@ export async function runScorePreview(
   db: PreviewDb,
   apiKey: string,
   { limit = PREVIEW_LIMIT, fetchImpl = fetch }: { limit?: number; fetchImpl?: typeof fetch } = {}
-): Promise<PreviewRow[]> {
+): Promise<PreviewResult> {
   const { data, error } = await db
     .from("signals")
-    .select("id, signal_type, investment_relevance_score, content:content_id (title, body, url, tags)")
+    .select("id, content_id, signal_type, investment_relevance_score, content:content_id (title, body, url, tags)")
     .order("created_at", { ascending: false })
     .limit(limit);
   if (error) throw new Error("Could not read signals");
   const signals = (data ?? []) as SignalRow[];
 
-  const names = Array.from(
-    new Set(signals.flatMap((s) => s.content?.tags?.company ?? []))
-  );
-  const byName = new Map<string, CompanyContext>();
-  if (names.length) {
-    const { data: ents } = await db
-      .from("entities")
-      .select("canonical_name, is_public, market_cap_b, segment")
-      .in("canonical_name", names);
-    for (const e of (ents ?? []) as EntityRow[]) {
-      byName.set(e.canonical_name, {
-        name: e.canonical_name,
-        isPublic: e.is_public,
-        marketCapB: e.market_cap_b,
-        segment: e.segment,
-      });
+  // Company context comes from resolved company tags (entity_id set by ingest
+  // through aliases), so "Blizzard" in a story still finds Activision Blizzard.
+  const resolved = new Map<string, { contexts: CompanyContext[]; rawValues: Set<string> }>();
+  let warning: string | null = null;
+  const contentIds = signals.map((s) => s.content_id).filter(Boolean);
+  if (contentIds.length) {
+    const { data: tagRows, error: tagError } = await db
+      .from("content_tags")
+      .select("content_id, value, entity:entities (canonical_name, is_public, market_cap_b, segment)")
+      .in("content_id", contentIds)
+      .eq("dimension", "company")
+      .not("entity_id", "is", null);
+    if (tagError) {
+      warning = "Company details could not be loaded, so stories were scored without them.";
+    } else {
+      for (const t of (tagRows ?? []) as TagRow[]) {
+        if (!t.entity) continue;
+        const entry = resolved.get(t.content_id) ?? { contexts: [], rawValues: new Set<string>() };
+        entry.rawValues.add(t.value);
+        if (!entry.contexts.some((c) => c.name === t.entity!.canonical_name)) {
+          entry.contexts.push({
+            name: t.entity.canonical_name,
+            isPublic: t.entity.is_public,
+            marketCapB: t.entity.market_cap_b,
+            segment: t.entity.segment,
+          });
+        }
+        resolved.set(t.content_id, entry);
+      }
     }
   }
 
@@ -103,9 +129,12 @@ export async function runScorePreview(
       const i = next++;
       const s = signals[i];
       const tags = s.content?.tags ?? {};
-      const companies = (tags.company ?? []).map(
-        (n) => byName.get(n) ?? { name: n, isPublic: null, marketCapB: null, segment: null }
-      );
+      const entry = resolved.get(s.content_id);
+      const known = entry?.contexts ?? [];
+      const unresolved = (tags.company ?? [])
+        .filter((n) => !entry?.rawValues.has(n) && !known.some((c) => c.name === n))
+        .map((n) => ({ name: n, isPublic: null, marketCapB: null, segment: null }));
+      const companies = [...known, ...unresolved];
       const prompt = buildSignalPrompt({
         title: s.content?.title ?? "",
         body: s.content?.body ?? null,
@@ -127,5 +156,5 @@ export async function runScorePreview(
     }
   }
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, signals.length) }, worker));
-  return rows;
+  return { rows, warning };
 }

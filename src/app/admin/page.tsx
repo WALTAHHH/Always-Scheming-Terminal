@@ -813,6 +813,7 @@ interface ScorePreviewRow {
   signal_type: string;
   old_score: number;
   new_score: number | null;
+  new_type: string | null;
   new_reasoning: string | null;
   error: string | null;
 }
@@ -821,15 +822,18 @@ function ScorePreviewButton() {
   const [running, setRunning] = useState(false);
   const [rows, setRows] = useState<ScorePreviewRow[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [warning, setWarning] = useState<string | null>(null);
 
   async function run() {
     setRunning(true);
     setErr(null);
+    setWarning(null);
     try {
       const res = await fetch("/api/admin/signal-score-preview", { method: "POST" });
       const data = await res.json().catch(() => ({ error: `Server error ${res.status}` }));
       if (!res.ok) throw new Error(data.error || "Failed");
       setRows(data.rows as ScorePreviewRow[]);
+      setWarning(data.warning ?? null);
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : "Failed");
     } finally {
@@ -859,10 +863,11 @@ function ScorePreviewButton() {
       {rows && (
         <div className="mt-2">
           <p className="text-[11px] text-ast-muted mb-2">
-            {scored.length} of {rows.length} re-scored. Average old {pct(avg(scored.map((r) => r.old_score)))}, new{" "}
+            {scored.length} of {rows.length} re-scored. For those {scored.length}: average old {pct(avg(scored.map((r) => r.old_score)))}, new{" "}
             {pct(avg(scored.map((r) => r.new_score as number)))}. Range old {pct(spread(scored.map((r) => r.old_score)))}{" "}
             points, new {pct(spread(scored.map((r) => r.new_score as number)))}. Nothing was saved.
           </p>
+          {warning && <p className="text-[11px] text-ast-pink mb-2">{warning}</p>}
           <div className="max-h-[28rem] overflow-y-auto border border-ast-border rounded">
             <table className="w-full text-[11px]">
               <thead className="sticky top-0 bg-ast-surface text-ast-muted">
@@ -884,7 +889,10 @@ function ScorePreviewButton() {
                       ) : (
                         r.title
                       )}
-                      <span className="text-ast-muted"> · {r.signal_type}</span>
+                      <span className="text-ast-muted">
+                        {" "}· {r.signal_type}
+                        {r.new_type && r.new_type !== r.signal_type ? ` → ${r.new_type}` : ""}
+                      </span>
                     </td>
                     <td className="px-2 py-1 text-right tabular-nums text-ast-muted">{pct(r.old_score)}</td>
                     <td className="px-2 py-1 text-right tabular-nums text-ast-text font-semibold">

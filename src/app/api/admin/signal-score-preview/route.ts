@@ -21,8 +21,8 @@ export async function POST() {
   }
 
   try {
-    const rows = await runScorePreview(createServerClient(), apiKey);
-    return NextResponse.json({ ok: true, rows });
+    const { rows, warning } = await runScorePreview(createServerClient(), apiKey);
+    return NextResponse.json({ ok: true, rows, warning });
   } catch {
     return NextResponse.json({ error: "Could not run the preview" }, { status: 500 });
   }
