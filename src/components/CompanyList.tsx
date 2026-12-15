@@ -342,6 +342,10 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
   }, [stock, range, myList]);
 
   const mentions = useMemo(() => mentionCounts(items, known), [items, known]);
+  // The list shows no day column, so a day sort picked in the table reads as
+  // "Change" there; on 1D the two are the same, so the table shows it as "1D".
+  const effectiveSort: SortKey =
+    variant === "list" && sort === "day" ? "change" : variant === "table" && range === "1d" && sort === "change" ? "day" : sort;
 
   const rows = useMemo(() => {
     const built = members.map((entity) => {
@@ -356,12 +360,12 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
           entity.market_cap_b ?? (s?.quote?.marketCap ? s.quote.marketCap / 1e9 : null),
       };
     });
-    const sorted = sortRows(built, sort);
+    const sorted = sortRows(built, effectiveSort);
     // Rows that tried and got no quote sink to the bottom as one muted line each.
     const live = sorted.filter((r) => !(r.entity.ticker && r.stock && !r.stock.loading && !r.stock.quote));
     const dead = sorted.filter((r) => r.entity.ticker && r.stock && !r.stock.loading && !r.stock.quote);
     return { live, dead };
-  }, [members, stock, range, mentions, sort]);
+  }, [members, stock, range, mentions, effectiveSort]);
 
   const toggleWatch = async (entity: EntityData) => {
     if (!watchedIds) return;
@@ -526,7 +530,7 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
               <CompanyTable
                 rows={[...rows.live, ...rows.dead]}
                 rangeLabel={rangeLabel}
-                sort={sort}
+                sort={effectiveSort}
                 onSort={setSort}
                 spChange={sp}
                 watchedIds={watchedIds}
@@ -562,7 +566,7 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
         <label className="flex items-center gap-1">
           <span>Sort</span>
           <select
-            value={sort}
+            value={effectiveSort}
             onChange={(e) => setSort(e.target.value as SortKey)}
             className="bg-transparent text-ast-text border border-ast-border rounded px-1 py-0.5"
             aria-label="Sort companies"

@@ -411,10 +411,11 @@ describe("CompanyList table view", () => {
     render(<CompanyList items={[]} range="1d" onRangeChange={() => {}} variant="table" />);
     await waitFor(() => expect(tableTickers()).toEqual(["TTWO"]));
     const headers = screen.getAllByRole("columnheader").map((h) => h.textContent?.trim());
-    expect(headers.filter((h) => h === "1D")).toHaveLength(1);
+    expect(headers.filter((h) => h === "1D" || h === "1D ↓")).toHaveLength(1);
     const vs = screen.getByRole("columnheader", { name: /vs S&P 1D/ });
     expect(vs.getAttribute("aria-sort")).toBeNull();
-    expect(screen.getAllByRole("columnheader").filter((h) => h.getAttribute("aria-sort") === "descending")).toHaveLength(0);
+    // Sorted by the day's change, shown on the 1D column.
+    expect(screen.getByRole("columnheader", { name: /^1D/ }).getAttribute("aria-sort")).toBe("descending");
   });
 
   it("opens the drawer from a company's name and stars from the first column", async () => {
