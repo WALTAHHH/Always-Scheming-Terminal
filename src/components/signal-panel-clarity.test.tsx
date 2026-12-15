@@ -133,5 +133,15 @@ describe("signals briefing", () => {
     fireEvent.click(screen.getByRole("button", { name: /Older than this week \(3\)/ }));
     expect(screen.getByText("Krafton buys studio")).toBeTruthy();
   });
-});
 
+  it("explains the ranking behind the 'ranked by impact' button", async () => {
+    render(<SignalPanel items={[]} />);
+    await screen.findByText("Krafton buys studio");
+    expect(screen.queryByText("How signals are ranked")).toBeNull();
+    const btn = screen.getByRole("button", { name: /ranked by impact/i });
+    fireEvent.click(btn);
+    expect(btn.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("How signals are ranked")).toBeTruthy();
+    expect(screen.getByText(/halves every 36 hours/)).toBeTruthy();
+  });
+});
