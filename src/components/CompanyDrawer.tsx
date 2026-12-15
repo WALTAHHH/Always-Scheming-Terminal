@@ -511,6 +511,100 @@ function getHoursAgo(dateStr: string | null): string {
   return `${Math.floor(hours / 24)}d ago`;
 }
 
+/**
+ * Focus trap for the company drawer (AST issue #96).
+ *
+ * `role="dialog"` + `aria-modal="true"` + Escape-to-close already tell assistive
+ * tech this is a modal, but nothing stopped the browser's own Tab order from
+ * walking out of the drawer into the page behind the overlay. These helpers keep
+ * keyboard focus inside the dialog and hand it back to whatever opened it.
+ *
+ * Selector mirrors the HTML spec's focusable candidates. `:visible` checks are
+ * deliberately avoided — jsdom has no layout, and the drawer only renders
+ * interactive elements it actually shows.
+ */
+export const FOCUSABLE_SELECTOR =
+  'a[href], area[href], button, input, select, textarea, iframe, object, embed, [tabindex], [contenteditable="true"]';
+
+/** Elements inside `container` that can currently take keyboard focus. */
+export function getFocusableElements(container: HTMLElement | null): HTMLElement[] {
+  if (!container || typeof container.querySelectorAll !== "function") return [];
+  const nodes = Array.from(
+    container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+  ) as HTMLElement[];
+  return nodes.filter((el) => {
+    if (el.hasAttribute?.("disabled")) return false;
+    // Prefer the attribute over the IDL property so the check works on stubs
+    // and in jsdom alike.
+    if (el.getAttribute?.("tabindex") === "-1") return false;
+    if (el.getAttribute?.("aria-hidden") === "true") return false;
+    return true;
+  });
+}
+
+/**
+ * Where Tab should land when the browser would otherwise leave the dialog.
+ * Returns `null` when the default tab order is already correct (i.e. focus is
+ * on a middle element and should simply advance).
+ */
+export function getTrapTarget(
+  container: HTMLElement | null,
+  active: HTMLElement | null,
+  shift: boolean
+): HTMLElement | null {
+  const items = getFocusableElements(container);
+  if (items.length === 0) return null;
+  const first = items[0];
+  const last = items[items.length - 1];
+
+  if (!active || !items.includes(active)) {
+    // Focus was lost (e.g. the focused node unmounted after a range click):
+    // pull it back to the near edge instead of letting it fall to <body>.
+    return shift ? last : first;
+  }
+  if (shift && active === first) return last;
+  if (!shift && active === last) return first;
+  return null;
+}
+
+/**
+ * Wraps Tab / Shift+Tab inside the dialog. Returns true when the event was
+ * consumed (caller should do nothing further). Mutates focus only through
+ * `element.focus()`, so it works with a real DOM and with the stub elements
+ * the tests drive it with.
+ */
+export function trapTabKey(
+  event: Pick<KeyboardEvent, "key" | "shiftKey"> & { preventDefault: () => void },
+  container: HTMLElement | null,
+  active: HTMLElement | null
+): boolean {
+  if (event.key !== "Tab") return false;
+  if (getFocusableElements(container).length === 0) {
+    // Nothing to move to — keep focus where it is rather than escaping.
+    event.preventDefault();
+    return true;
+  }
+  const target = getTrapTarget(container, active, event.shiftKey);
+  if (!target) return false;
+  event.preventDefault();
+  target.focus?.();
+  return true;
+}
+
+/**
+ * Returns focus to the element that opened the drawer when it closes. Skips
+ * `<body>`/`<html>` (they are not meaningful restore targets) and nodes that
+ * have since been detached.
+ */
+export function restoreFocusTo(opener: HTMLElement | null): void {
+  if (!opener) return;
+  if (typeof opener.focus !== "function") return;
+  const doc = (opener as { ownerDocument?: Document | null }).ownerDocument;
+  if (doc && (opener === doc.body || opener === doc.documentElement)) return;
+  if (opener.isConnected === false) return;
+  opener.focus();
+}
+
 interface DrawerContentProps {
   companyName: string;
   companyData: EntityData | null;
@@ -563,6 +657,31 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
   if (stockData?.history && stockData.history.length > 0) {
     prevHistoryRef.current = stockData.history;
   }
+
+  // Focus trap (AST #96). The opener is captured during the *first render*:
+  // by the time effects run, `autoFocus` on the close button has already moved
+  // focus, so reading `document.activeElement` in an effect would capture the
+  // close button instead of the trigger that opened the drawer.
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const openerRef = useRef<HTMLElement | null>(
+    typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null
+  );
+
+  useEffect(() => {
+    function handleTrapKeyDown(e: KeyboardEvent) {
+      trapTabKey(
+        e,
+        dialogRef.current,
+        typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null
+      );
+    }
+    // Capture phase: wrap the Tab before anything else can act on it.
+    window.addEventListener("keydown", handleTrapKeyDown, true);
+    return () => {
+      window.removeEventListener("keydown", handleTrapKeyDown, true);
+      restoreFocusTo(openerRef.current);
+    };
+  }, []);
 
   const relatedItems = useMemo(() => {
     if (!companyData) return [];
@@ -737,7 +856,7 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
   return (
     <div className="fixed inset-0 z-[9999]">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
-      <div role="dialog" aria-modal="true" aria-labelledby="drawer-title" className="absolute inset-y-0 right-0 w-full sm:w-[92vw] sm:max-w-6xl bg-ast-bg border-l border-ast-border flex flex-col shadow-2xl">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="drawer-title" className="absolute inset-y-0 right-0 w-full sm:w-[92vw] sm:max-w-6xl bg-ast-bg border-l border-ast-border flex flex-col shadow-2xl">
         {/* Header */}
         <div className="px-5 py-4 border-b border-ast-border flex items-center justify-between">
           <div>
