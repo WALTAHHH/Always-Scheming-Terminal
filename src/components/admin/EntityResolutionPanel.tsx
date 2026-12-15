@@ -138,7 +138,13 @@ export default function EntityResolutionPanel({ entityNames, onAliasSaved }: Ent
       setForm(null);
       setSuggestions([]);
       setStats((s) => (s ? { ...s, topUnresolved: s.topUnresolved.filter((t) => t.value !== tag) } : s));
-      setToast(`"${tag}" → "${name}" saved`);
+      const linked = typeof data.linked === "number" ? data.linked : null;
+      const linkedText = linked === null ? "" : ` · ${linked.toLocaleString()} tag${linked === 1 ? "" : "s"} linked`;
+      setToast(
+        data.alreadyExisted
+          ? `"${tag}" was already an alias of "${data.entity ?? name}"${linkedText}`
+          : `"${tag}" → "${data.entity ?? name}" saved${linkedText}`
+      );
       // The saved row disappears; keep keyboard focus on the confirmation.
       statusRef.current?.focus();
       onAliasSaved?.();
