@@ -1518,7 +1518,8 @@ function PipelineDashboard() {
 
   useEffect(() => { setHighlightedIndex(-1); }, [aliasSuggestions]);
 
-  const TEST_API_KEY = "ast_6c3732f0c3405ff36eeddcbc68af3f3e4593c9dd011f6419";
+  // Example requests read the key from the shell; make a key under Profile, Plan & API.
+  const API_KEY_VAR = "$AST_API_KEY";
   const BASE_URL = "https://terminal.always-scheming.com";
 
   const fetchStats = useCallback(async () => {
@@ -1992,22 +1993,10 @@ function PipelineDashboard() {
           </div>
         )}
 
-        {/* Test API Key */}
-        <div className="mb-3">
-          <div className="text-[10px] text-ast-muted uppercase tracking-wider mb-1.5">
-            Test API Key
-          </div>
-          <div className="flex items-center gap-2">
-            <code className="flex-1 px-2 py-1.5 bg-ast-bg border border-ast-border rounded text-xs font-mono text-ast-text truncate">
-              {TEST_API_KEY}
-            </code>
-            <button
-              onClick={() => copyToClipboard(TEST_API_KEY, "key")}
-              className="px-2 py-1.5 rounded bg-ast-accent/10 border border-ast-accent/30 text-ast-accent text-xs hover:bg-ast-accent/20 transition-colors"
-            >
-              {copied === "key" ? "✓" : "Copy"}
-            </button>
-          </div>
+        {/* API key */}
+        <div className="mb-3 text-xs text-ast-muted">
+          Examples use <code className="text-ast-text">$AST_API_KEY</code>. Make a key under{" "}
+          <a href="/profile#plan" className="text-ast-accent underline">Profile, Plan &amp; API</a>.
         </div>
 
         {/* Example curl commands */}
@@ -2017,9 +2006,9 @@ function PipelineDashboard() {
           </div>
           
           {[
-            { label: "Items", cmd: `curl "${BASE_URL}/api/v1/items?limit=5" -H "Authorization: Bearer ${TEST_API_KEY}"` },
-            { label: "Signals", cmd: `curl "${BASE_URL}/api/v1/signals?limit=5" -H "Authorization: Bearer ${TEST_API_KEY}"` },
-            { label: "Entities", cmd: `curl "${BASE_URL}/api/v1/entities?alias=Roblox" -H "Authorization: Bearer ${TEST_API_KEY}"` },
+            { label: "Items", cmd: `curl "${BASE_URL}/api/v1/items?limit=5" -H "Authorization: Bearer ${API_KEY_VAR}"` },
+            { label: "Signals", cmd: `curl "${BASE_URL}/api/v1/signals?limit=5" -H "Authorization: Bearer ${API_KEY_VAR}"` },
+            { label: "Entities", cmd: `curl "${BASE_URL}/api/v1/entities?alias=Roblox" -H "Authorization: Bearer ${API_KEY_VAR}"` },
           ].map((item) => (
             <div key={item.label} className="border border-ast-border rounded p-2">
               <div className="flex items-center justify-between mb-1.5">
