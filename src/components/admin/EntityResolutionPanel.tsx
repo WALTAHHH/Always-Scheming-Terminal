@@ -50,6 +50,10 @@ export function findExactEntity(tag: string, entityNames: string[]): string | nu
   return entityNames.find((name) => name.toLowerCase() === lower) ?? null;
 }
 
+/** What each fix does, shown as a helper line (works on phones) and as hover text. */
+export const ADD_ALIAS_HINT = "The tag is another name for an entity we already track (e.g. \"Xbox\" → Microsoft).";
+export const NEW_ENTITY_HINT = "The tag is a company we don't track yet (e.g. Disney). Creates it and links these tags.";
+
 interface FormState {
   tag: string;
   input: string;
@@ -275,6 +279,12 @@ export default function EntityResolutionPanel({ entityNames, onAliasSaved }: Ent
         <p className="mt-2 text-xs text-ast-muted">All of the most common company tags resolve.</p>
       ) : (
         <div className="mt-2 -mx-5 border-t border-ast-border">
+          <dl id="resolution-fix-help" className="px-5 py-2.5 border-b border-ast-border grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[11px] leading-snug">
+            <dt className="font-mono uppercase tracking-wider text-ast-text">Add alias</dt>
+            <dd className="text-ast-muted">{ADD_ALIAS_HINT}</dd>
+            <dt className="font-mono uppercase tracking-wider text-ast-text">New entity</dt>
+            <dd className="text-ast-muted">{NEW_ENTITY_HINT}</dd>
+          </dl>
           <div className="hidden sm:grid grid-cols-[3.5rem_1fr_auto] gap-3 px-5 py-2 text-[10px] font-mono uppercase tracking-wider text-ast-muted">
             <span className="text-right">Tags</span>
             <span>Unresolved tag · possible match</span>
@@ -423,6 +433,8 @@ export default function EntityResolutionPanel({ entityNames, onAliasSaved }: Ent
                           }}
                           aria-expanded={false}
                           onClick={() => openForm(tag.value, tag.value, false)}
+                          title={ADD_ALIAS_HINT}
+                          aria-describedby="resolution-fix-help"
                           className={BTN_SECONDARY}
                         >
                           Add alias
@@ -437,6 +449,8 @@ export default function EntityResolutionPanel({ entityNames, onAliasSaved }: Ent
                             setRowError(null);
                             setCreating(tag.value);
                           }}
+                          title={NEW_ENTITY_HINT}
+                          aria-describedby="resolution-fix-help"
                           className={BTN_SECONDARY}
                         >
                           New entity

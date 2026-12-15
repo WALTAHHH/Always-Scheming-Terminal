@@ -3,7 +3,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import EntityResolutionPanel, { findExactEntity } from "./EntityResolutionPanel";
+import EntityResolutionPanel, { ADD_ALIAS_HINT, NEW_ENTITY_HINT, findExactEntity } from "./EntityResolutionPanel";
 
 const pipeline = {
   entityResolution: {
@@ -101,5 +101,18 @@ describe("EntityResolutionPanel", () => {
       { url: "/api/admin/entities", body: { canonical_name: "Riot", entity_type: "company", segment: null, is_public: false, ticker: "" } },
     ]);
     expect(onAliasSaved).toHaveBeenCalled();
+  });
+
+  it("explains Add alias and New entity in a visible helper line and on hover", async () => {
+    mockFetch();
+    render(<EntityResolutionPanel entityNames={[]} />);
+    const add = (await screen.findAllByRole("button", { name: "Add alias" }))[0];
+    const create = screen.getAllByRole("button", { name: /^New entity for/ })[0];
+    const help = document.getElementById("resolution-fix-help")!;
+    expect(help.textContent).toContain(ADD_ALIAS_HINT);
+    expect(help.textContent).toContain(NEW_ENTITY_HINT);
+    expect(add.getAttribute("title")).toBe(ADD_ALIAS_HINT);
+    expect(create.getAttribute("title")).toBe(NEW_ENTITY_HINT);
+    expect(add.getAttribute("aria-describedby")).toBe("resolution-fix-help");
   });
 });
