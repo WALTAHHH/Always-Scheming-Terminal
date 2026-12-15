@@ -39,3 +39,4 @@ As of 2026-12-15. Last commit on `main`: 2026-12-15 (company drawer focus trap, 
 ## Open questions
 - Matt reports the login smoke test passed (invited email gets in, random one rejected). No record of it in the repo; should it become an automated check?
 - Is `waltahhh-claude` a collaborator on this repo yet?
+- Gaming prediction markets (Polymarket, Kalshi): proposed in `docs/prediction-markets-spec.md`, four decisions open for Matt, nothing built.
