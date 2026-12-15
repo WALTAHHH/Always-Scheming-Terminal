@@ -24,7 +24,8 @@ export async function GET(request: Request) {
   let query = supabase
     .from("signals")
     .select(`
-      id, signal_type, summary, investment_relevance_score, created_at, raw_llm_output,
+      id, signal_type, summary, investment_relevance_score, created_at,
+      reasoning:raw_llm_output->>reasoning,
       content:content_id (
         id, title, url, published_at,
         content_tags (value, dimension, entity_id)
@@ -60,9 +61,7 @@ export async function GET(request: Request) {
       investment_relevance_score: signal.investment_relevance_score,
       // The extractor's one-sentence explanation of the score, when stored.
       reasoning:
-        typeof signal.raw_llm_output?.reasoning === "string"
-          ? (signal.raw_llm_output.reasoning as string)
-          : null,
+        typeof signal.reasoning === "string" ? (signal.reasoning as string) : null,
       companies: companyTags,
       title: signal.content?.title || "",
       url: signal.content?.url || "",

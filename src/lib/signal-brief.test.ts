@@ -56,4 +56,17 @@ describe("buildBrief", () => {
     const week = buildBrief(list, { now: NOW, watched: none, window: "week" });
     expect([...ids(week.top), ...ids(week.notable)].sort()).toEqual(["2h", "30h", "undated"]);
   });
+
+  it("keeps signals outside the window reachable, newest first", () => {
+    const list = [sig("2h", 0.5, 2), sig("9d", 0.9, 24 * 9), sig("8d", 0.4, 24 * 8)];
+    const b = buildBrief(list, { now: NOW, watched: none, window: "week" });
+    expect(b.older.map((s) => s.id)).toEqual(["8d", "9d"]);
+    expect(ids(b.top)).toEqual(["2h"]);
+  });
+
+  it("treats a future-dated signal as brand new", () => {
+    const future = { ...sig("f", 0.5, 0), published_at: new Date(NOW + 5 * 3_600_000).toISOString() };
+    expect(rankSignal(future, NOW, none)).toBeCloseTo(0.5);
+    expect(ids(buildBrief([future], { now: NOW, watched: none, window: "today" }).top)).toEqual(["f"]);
+  });
 });

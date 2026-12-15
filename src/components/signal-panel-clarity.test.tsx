@@ -110,5 +110,28 @@ describe("signals briefing", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show this week" }));
     expect(screen.getByText("Krafton buys studio")).toBeTruthy();
   });
+
+  it("opens a top card from a real link the keyboard can reach", async () => {
+    render(<SignalPanel items={[]} />);
+    const link = await screen.findByRole("link", { name: "Krafton buys studio" });
+    expect(link.getAttribute("href")).toBe("https://example.com/3");
+    expect(link.getAttribute("target")).toBe("_blank");
+  });
+
+  it("lists signals older than the window under Older, and says so when the week is empty", async () => {
+    const old = signals.map((x) => ({ ...x, published_at: "2020-01-01T00:00:00Z" }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        String(url).startsWith("/api/v1/signals")
+          ? new Response(JSON.stringify({ signals: old }))
+          : new Response("{}", { status: 404 })
+      )
+    );
+    render(<SignalPanel items={[]} />);
+    expect(await screen.findByText("Nothing this week.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Older than this week \(3\)/ }));
+    expect(screen.getByText("Krafton buys studio")).toBeTruthy();
+  });
 });
 

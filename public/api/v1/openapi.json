@@ -693,11 +693,11 @@
           "reasoning": {
             "type": "string",
             "nullable": true,
-            "description": "One sentence on why the signal scored as it did, when available."
+            "description": "A short explanation (one or two sentences) of why the signal scored as it did, when available."
           },
           "report_count": {
             "type": "integer",
-            "description": "How many signals were on the same story before duplicates were merged."
+            "description": "How many stored items with signals were on the same story before duplicates were merged."
           },
           "companies": {
             "type": "array",

@@ -257,19 +257,21 @@ export function SignalPanel({ items, initialFilter = "all", onHide }: SignalPane
     );
   }, [signals, sourceFilter, watchedNames]);
   
+  // Nothing is ranked until the clock is known (after mount).
   const brief = useMemo(
     () =>
-      buildBrief(visibleSignals, {
-        now: now ?? 0,
-        watched: watchedNames,
-        window: briefWindow,
-      }),
+      now === null
+        ? { top: [], notable: [], rest: [], older: [] }
+        : buildBrief(visibleSignals, { now, watched: watchedNames, window: briefWindow }),
     [visibleSignals, now, watchedNames, briefWindow]
   );
   const inWindow = brief.top.length + brief.notable.length + brief.rest.length;
+  const [olderOpen, setOlderOpen] = useState(false);
   const restOpen = expansion.signals;
 
   const open = (url: string) => window.open(url, "_blank", "noopener,noreferrer");
+  const isWatchedName = (s: DbSignal) =>
+    (s.companies || []).some((c) => watchedNames.has(c.toLowerCase()));
 
   const emptyText =
     sourceFilter === "watchlist"
@@ -282,7 +284,7 @@ export function SignalPanel({ items, initialFilter = "all", onHide }: SignalPane
     const s = r.signal;
     const reports = s.report_count ?? 1;
     return (
-      <div className="flex items-center gap-2 mt-2 flex-wrap text-[10px] text-ast-muted">
+      <div className="relative z-10 flex items-center gap-2 mt-2 flex-wrap text-[10px] text-ast-muted">
         {s.companies.slice(0, 3).map((c) => (
           <CompanyTag key={c} name={c} />
         ))}
@@ -339,7 +341,7 @@ export function SignalPanel({ items, initialFilter = "all", onHide }: SignalPane
         <div className="max-w-5xl mx-auto w-full">
           <div className="sticky top-0 z-10 px-4 py-2 bg-ast-bg/95 backdrop-blur-sm border-b border-ast-border/50 flex items-center gap-1.5 flex-wrap">
             <span className="text-ast-accent text-xs font-semibold tracking-wide mr-1">
-              ⚡ SIGNALS · {visibleSignals.length}
+              ⚡ SIGNALS · {inWindow}
             </span>
             <div className="inline-flex border border-ast-border rounded overflow-hidden mr-1" role="group" aria-label="Time window">
               {(
@@ -398,12 +400,16 @@ export function SignalPanel({ items, initialFilter = "all", onHide }: SignalPane
             {visibleSignals.length === 0 ? (
               <p className="text-ast-muted text-xs py-3">{emptyText}</p>
             ) : now !== null && inWindow === 0 ? (
-              <p className="text-ast-muted text-xs py-3">
-                Nothing in the last 24 hours.{" "}
-                <button type="button" className="text-ast-accent hover:underline" onClick={() => setBriefWindow("week")}>
-                  Show this week
-                </button>
-              </p>
+              briefWindow === "today" ? (
+                <p className="text-ast-muted text-xs py-3">
+                  Nothing in the last 24 hours.{" "}
+                  <button type="button" className="text-ast-accent hover:underline" onClick={() => setBriefWindow("week")}>
+                    Show this week
+                  </button>
+                </p>
+              ) : (
+                <p className="text-ast-muted text-xs py-3">Nothing this week.</p>
+              )
             ) : (
               <>
                 <div className="flex justify-between text-[10px] uppercase tracking-wider text-ast-muted mt-3 mb-2">
@@ -419,8 +425,7 @@ export function SignalPanel({ items, initialFilter = "all", onHide }: SignalPane
                     return (
                       <li key={s.id}>
                         <article
-                          onClick={() => open(s.url)}
-                          className={`group cursor-pointer rounded border border-ast-border border-l-2 ${getSignalBorderColor(s.signal_type)} bg-ast-surface/40 hover:bg-ast-surface/70 transition-colors px-3 py-2.5`}
+                          className={`group relative rounded border border-ast-border border-l-2 ${getSignalBorderColor(s.signal_type)} bg-ast-surface/40 hover:bg-ast-surface/70 transition-colors px-3 py-2.5`}
                         >
                           <div className="flex items-center gap-2">
                             <span className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-sm bg-ast-border text-ast-text text-[10px] font-semibold">
@@ -430,7 +435,16 @@ export function SignalPanel({ items, initialFilter = "all", onHide }: SignalPane
                             <span className="text-[10px] text-ast-muted">{formatSignalType(s.signal_type)}</span>
                           </div>
                           <h3 className="mt-1.5 text-[15px] font-semibold text-ast-text leading-snug group-hover:text-ast-accent transition-colors">
-                            {s.summary}
+                            {/* Stretched link: the whole card opens the story, and
+                                company tags stay separate buttons above it. */}
+                            <a
+                              href={s.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="after:absolute after:inset-0 after:content-[''] focus:outline-none focus-visible:underline"
+                            >
+                              {s.summary}
+                            </a>
                           </h3>
                           {s.reasoning && (
                             <p className="mt-1 text-xs text-ast-muted leading-relaxed line-clamp-2">{s.reasoning}</p>
@@ -466,6 +480,27 @@ export function SignalPanel({ items, initialFilter = "all", onHide }: SignalPane
                   </div>
                 )}
               </>
+            )}
+            {brief.older.length > 0 && (
+              <div className="mt-2">
+                <button
+                  type="button"
+                  aria-expanded={olderOpen}
+                  onClick={() => setOlderOpen((v) => !v)}
+                  className="text-[11px] font-medium text-ast-muted py-1.5 hover:text-ast-text"
+                >
+                  {olderOpen
+                    ? "Hide older ▴"
+                    : `Older than ${briefWindow === "today" ? "today" : "this week"} (${brief.older.length}) ▾`}
+                </button>
+                {olderOpen && (
+                  <ul>
+                    {brief.older.map((signal) =>
+                      row({ signal, rank: 0, watched: isWatchedName(signal) }, true)
+                    )}
+                  </ul>
+                )}
+              </div>
             )}
           </div>
         </div>

@@ -42,6 +42,8 @@ export interface Brief<T> {
   top: Ranked<T>[];
   notable: Ranked<T>[];
   rest: Ranked<T>[];
+  /** Signals outside the window, newest first, so nothing becomes unreachable. */
+  older: T[];
 }
 
 function eventTime(s: BriefSignal): number | null {
@@ -81,11 +83,15 @@ export function buildBrief<T extends BriefSignal>(
   { now, watched, window }: { now: number; watched: Set<string>; window: BriefWindow }
 ): Brief<T> {
   const maxAge = WINDOW_HOURS[window];
+  const inWindow = (s: T) => {
+    const age = ageHours(s, now);
+    return age === null ? window === "week" : age <= maxAge;
+  };
+  const older = signals
+    .filter((s) => !inWindow(s))
+    .sort((a, b) => (eventTime(b) ?? 0) - (eventTime(a) ?? 0));
   const ranked = signals
-    .filter((s) => {
-      const age = ageHours(s, now);
-      return age === null ? window === "week" : age <= maxAge;
-    })
+    .filter(inWindow)
     .map((signal) => ({
       signal,
       rank: rankSignal(signal, now, watched),
@@ -101,5 +107,6 @@ export function buildBrief<T extends BriefSignal>(
     top: ranked.slice(0, TOP_COUNT),
     notable: ranked.slice(TOP_COUNT, TOP_COUNT + NOTABLE_COUNT),
     rest: ranked.slice(TOP_COUNT + NOTABLE_COUNT),
+    older,
   };
 }
