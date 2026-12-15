@@ -27,6 +27,8 @@ interface SignalPanelProps {
    * query string can never reach this state.
    */
   initialFilter?: SourceFilter;
+  /** Desktop only: hides the signals column (the feed takes the full width). */
+  onHide?: () => void;
 }
 
 interface TopStory {
@@ -199,7 +201,7 @@ function SectionToggle({
   );
 }
 
-export function SignalPanel({ items, initialFilter = "all" }: SignalPanelProps) {
+export function SignalPanel({ items, initialFilter = "all", onHide }: SignalPanelProps) {
   const [expandedStory] = useState<string | null>(null); // kept for future use
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>(initialFilter);
   const [signals, setSignals] = useState<DbSignal[]>([]);
@@ -313,6 +315,17 @@ export function SignalPanel({ items, initialFilter = "all" }: SignalPanelProps) 
                   </button>
                 );
               })}
+              {onHide && (
+                <button
+                  type="button"
+                  onClick={onHide}
+                  title="Hide signals (feed only)"
+                  aria-label="Hide signals"
+                  className="ml-auto hidden sm:inline-flex items-center gap-1 text-[10px] text-ast-muted hover:text-ast-text px-2 py-0.5 rounded border border-transparent hover:border-ast-border transition-colors"
+                >
+                  Hide ⇥
+                </button>
+              )}
             </div>
             <div className="px-4 py-3 space-y-3">
               {visibleSignals.length === 0 ? (

@@ -635,7 +635,7 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
                   : "text-ast-muted font-semibold hover:text-ast-text hover:bg-ast-surface/50"
               }`}
             >
-              SIGNAL
+              TOP
             </button>
             <div className="w-px h-4 bg-ast-border" />
             <button
