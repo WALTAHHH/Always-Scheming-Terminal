@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from "react"
 import { createPortal } from "react-dom";
 import { fetchEntityByAlias, type EntityData } from "@/lib/entity-client";
 import { fetchWatchedEntityIds } from "@/lib/watchlist";
+import { notifyWatchlistChanged } from "@/lib/watchlist";
 import { createAuthBrowserClient } from "@/lib/supabase";
 import type { StockResponse, StockQuote, StockHistory } from "@/app/api/stock/[ticker]/route";
 import { resolveUsdDisplay, type FxRate } from "@/lib/fx";
@@ -36,6 +37,7 @@ async function toggleWatchlistEntry(
       : await fetch(`/api/v1/watchlist?entity_id=${encodeURIComponent(entityId)}`, {
           method: "DELETE",
         });
+    if (res.ok) notifyWatchlistChanged();
     return { ok: res.ok, status: res.status };
   } catch {
     // status 0 == the request never reached the server (offline/DNS).
