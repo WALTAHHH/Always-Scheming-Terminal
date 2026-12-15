@@ -36,15 +36,21 @@ describe("login page redirect-after-login", () => {
 describe("login page invite copy (A7/A8)", () => {
   it("invite-code hint tells the user where to get a code (A7)", () => {
     // The hint under the Invite Code field must answer "where do I get one?"
-    // by pointing at the Request access tab and the same fallback contact the
-    // post-submit error path uses (matt@always-scheming.com).
-    expect(source).toContain("matt@always-scheming.com");
-    expect(source).toContain("Request access tab");
+    // with the same contact the post-submit error path uses. It sits on the
+    // Request access tab, so it must not send the user to that same tab.
+    expect(source).toContain("No code yet? Email matt@always-scheming.com to ask for one.");
+    expect(source).not.toContain("Request one on the Request access tab");
     expect(source).not.toContain("Private beta — invite required");
   });
 
-  it("footer gives uninvited users a CTA to the Request access tab (A8)", () => {
-    expect(source).toContain("Private beta · Invite only — no code? Request access above.");
+  it("footer points each tab at the other one, never at itself (A8)", () => {
+    expect(source).toContain(
+      "Private beta · Invite only — no account? Use the Request access tab above."
+    );
+    expect(source).toContain(
+      "Private beta · Invite only. Already have an account? Use the Sign In tab."
+    );
+    expect(source).not.toContain("no code? Request access above.");
   });
 
   it("error path still names the Request access fallback contact", () => {
