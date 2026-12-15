@@ -218,3 +218,46 @@ describe("resolveAliasMatches — matching rules", () => {
     expect(resolveAliasMatches("Niantic Spatial", [])).toEqual([]);
   });
 });
+
+describe("ticker aliases", () => {
+  const ticker = (alias: string, name: string): AliasCandidate => ({
+    alias,
+    entity_id: `ent-${name}`,
+    canonical_name: name,
+    entity_type: "company",
+    alias_type: "ticker",
+  });
+  const UNITY_U = ticker("U", "Unity Technologies");
+  const APPLOVIN_APP = ticker("APP", "AppLovin");
+  const EA = ticker("EA", "Electronic Arts");
+  const names = (text: string, aliases: AliasCandidate[]) =>
+    resolveAliasMatches(text, aliases).map((m) => m.canonical_name);
+
+  it("ignores one-letter tickers such as U in U.S.", () => {
+    expect(names("U.S. sales of the Switch 2 rose", [UNITY_U])).toEqual([]);
+  });
+
+  it("matches tickers only in capitals", () => {
+    expect(names("The new app tops the charts", [APPLOVIN_APP])).toEqual([]);
+    expect(names("Shares of APP rose 8%", [APPLOVIN_APP])).toEqual(["AppLovin"]);
+    expect(names("EA FC 26 revenue fell", [EA])).toEqual(["Electronic Arts"]);
+    expect(names("an ea of sorts", [EA])).toEqual([]);
+  });
+
+  it("matches 4+ letter tickers in title case, not lower case", () => {
+    const SONY = ticker("SONY", "Sony Interactive Entertainment");
+    const META = ticker("META", "Meta");
+    expect(names("Sony announced a new PS5", [SONY])).toEqual(["Sony Interactive Entertainment"]);
+    expect(names("the current meta favours tanks", [META])).toEqual([]);
+  });
+
+  it("keeps other alias types case-insensitive, including a missing type", () => {
+    expect(names("ea sports fc", [{ ...EA, alias: "EA Sports", alias_type: null }])).toEqual([
+      "Electronic Arts",
+    ]);
+  });
+
+  it("still matches names in any case", () => {
+    expect(names("NIANTIC SPATIAL raises funds", [NIANTIC_SPATIAL])).toEqual(["Niantic Spatial"]);
+  });
+});
