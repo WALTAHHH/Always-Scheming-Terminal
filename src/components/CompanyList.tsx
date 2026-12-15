@@ -273,14 +273,22 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
   const rangeNow = useRef(range);
   rangeNow.current = range;
   const backgroundOk = useRef(true);
+  // Background items wait here, outside `requested`, until a worker picks
+  // them up, so a list the reader opens meanwhile loads them in the fast lane.
+  const queued = useRef(new Set<string>());
   useEffect(() => {
     if (list === null) return;
     const config = RANGE_OPTIONS.find((r) => r.value === range)!;
-    const fresh = (ts: string[]) => ts.filter((t) => !requested.current.has(`${t}:${range}`));
-    const tickers = fresh(wanted);
-    const extra = backgroundOk.current ? fresh(background).filter((t) => !tickers.includes(t)) : [];
+    const tickers = wanted.filter((t) => !requested.current.has(`${t}:${range}`));
+    const extra = backgroundOk.current
+      ? background.filter((t) => {
+          const key = `${t}:${range}`;
+          return !requested.current.has(key) && !queued.current.has(key) && !tickers.includes(t);
+        })
+      : [];
     if (tickers.length === 0 && extra.length === 0) return;
-    for (const t of [...tickers, ...extra]) requested.current.add(`${t}:${range}`);
+    for (const t of tickers) requested.current.add(`${t}:${range}`);
+    for (const t of extra) queued.current.add(`${t}:${range}`);
     const retryLater = (key: string) => {
       const n = (attempts.current.get(key) ?? 0) + 1;
       attempts.current.set(key, n);
@@ -288,56 +296,50 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
       requested.current.delete(key);
       scheduleRetry();
     };
-    setStock((prev) => {
-      const next = { ...prev };
-      // A retry keeps the settled no-quote row in place until a quote arrives,
-      // so rows do not jump between groups every 30 seconds.
-      for (const t of [...tickers, ...extra]) {
-        const key = `${t}:${range}`;
-        if (!next[key]) next[key] = { quote: null, history: [], loading: true };
-      }
-      return next;
-    });
-    const load = async (ticker: string, inBackground: boolean) => {
+    const markLoading = (keys: string[]) =>
+      setStock((prev) => {
+        const next = { ...prev };
+        // A retry keeps the settled no-quote row in place until a quote arrives,
+        // so rows do not jump between groups every 30 seconds.
+        for (const key of keys) if (!next[key]) next[key] = { quote: null, history: [], loading: true };
+        return next;
+      });
+    markLoading(tickers.map((t) => `${t}:${range}`));
+    const load = async (ticker: string) => {
       const key = `${ticker}:${range}`;
-      if (inBackground && rangeNow.current !== range) {
-        // The reader moved to another range; this one loads again if they come back.
-        requested.current.delete(key);
-        if (!unmounted.current) {
-          setStock((prev) => {
-            const next = { ...prev };
-            delete next[key];
-            return next;
-          });
-        }
-        return;
-      }
       let entry: StockEntry = { quote: null, history: [], loading: false };
-      if (inBackground && !backgroundOk.current) {
-        retryLater(key);
-      } else {
-        try {
-          const res = await fetch(
-            `/api/stock/${encodeURIComponent(ticker)}?range=${config.range}&interval=${config.interval}`
-          );
-          if (res.status === 429) backgroundOk.current = false;
-          const data = res.ok ? await res.json() : null;
-          if (data?.quote) {
-            entry = { quote: data.quote, history: data.history ?? [], loading: false };
-          } else if (!data?.unavailable) {
-            // Rate limit or a passing Yahoo fault: try again later. A symbol
-            // Yahoo does not know ("unavailable") is not retried.
-            retryLater(key);
-          }
-        } catch {
+      try {
+        const res = await fetch(
+          `/api/stock/${encodeURIComponent(ticker)}?range=${config.range}&interval=${config.interval}`
+        );
+        if (res.status === 429) backgroundOk.current = false;
+        const data = res.ok ? await res.json() : null;
+        if (data?.quote) {
+          entry = { quote: data.quote, history: data.history ?? [], loading: false };
+        } else if (!data?.unavailable) {
+          // Rate limit or a passing Yahoo fault: try again later. A symbol
+          // Yahoo does not know ("unavailable") is not retried.
           retryLater(key);
         }
+      } catch {
+        retryLater(key);
       }
       if (unmounted.current) return;
       setStock((prev) => ({ ...prev, [key]: entry }));
     };
-    if (tickers.length) void mapLimited(tickers, 6, (t) => load(t, false));
-    if (extra.length) void mapLimited(extra, 2, (t) => load(t, true));
+    const loadInBackground = async (ticker: string) => {
+      const key = `${ticker}:${range}`;
+      queued.current.delete(key);
+      // Already taken by the fast lane, the reader moved to another range, or
+      // a rate-limit answer stopped background loading: drop it unfetched.
+      if (requested.current.has(key) || rangeNow.current !== range || !backgroundOk.current) return;
+      if (unmounted.current) return;
+      requested.current.add(key);
+      markLoading([key]);
+      await load(ticker);
+    };
+    if (tickers.length) void mapLimited(tickers, 6, load);
+    if (extra.length) void mapLimited(extra, 2, loadInBackground);
   }, [list, wanted, background, range, retryTick, scheduleRetry]);
 
   const benchmarks = useMemo((): BenchmarkEntry[] => {

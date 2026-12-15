@@ -35,6 +35,7 @@ const isBench = (url: string) => BENCH.some((b) => url.startsWith(`/api/stock/${
 let stockStatus: Record<string, number> = {};
 let stockHang = false; // stock requests never answer, to look at a retry in flight
 let hangTickers = new Set<string>(); // these tickers' requests never answer
+let held = new Map<string, () => void>(); // these tickers' requests answer when released
 
 let watched: string[] = ["tt"];
 let signedIn = true;
@@ -46,6 +47,7 @@ beforeEach(() => {
   stockStatus = {};
   stockHang = false;
   hangTickers = new Set();
+  held = new Map();
   calls.length = 0;
   vi.stubGlobal(
     "fetch",
@@ -69,12 +71,17 @@ beforeEach(() => {
       if (m) {
         const t = decodeURIComponent(m[1]);
         if (stockHang || hangTickers.has(t)) return new Promise<Response>(() => {});
+        if (held.has(t)) await new Promise<void>((resolve) => held.set(t, resolve));
         if (stockStatus[t]) return new Response(JSON.stringify({ error: "Rate limit exceeded" }), { status: stockStatus[t] });
         if (!(t in quotes)) return new Response(JSON.stringify({ quote: null, history: [] }));
         return new Response(
           JSON.stringify({
-            quote: { price: 100, change: 1, changePercent: quotes[t], currency: "USD", marketCap: 1e10 },
-            history: [{ date: "a", close: 100 }, { date: "b", close: 100 * (1 + quotes[t] / 100) }],
+            quote: { price: 100 * (1 + quotes[t] / 100), change: 1, changePercent: quotes[t], currency: "USD", marketCap: 1e10 },
+            history: [
+              // On 1D the window opens after the previous close (100), halfway to today's move.
+              { date: "a", close: url.includes("range=1d") ? 100 * (1 + quotes[t] / 200) : 100 },
+              { date: "b", close: 100 * (1 + quotes[t] / 100) },
+            ],
           })
         );
       }
@@ -311,6 +318,26 @@ describe("CompanyList benchmarks", () => {
     const ys = line.split(" ").map((p) => Number(p.split(",")[1]));
     // Rebased to the previous close, the line starts above the 100 baseline.
     expect(ys[0]).toBeLessThan(Number(screen.getByTestId("compare-chart").querySelector("line")!.getAttribute("y1")));
+  });
+
+  it("moves queued background quotes to the fast lane when the reader opens All", async () => {
+    hangTickers = new Set(["EA", "3659.T"]); // both background workers stay busy
+    render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
+    await waitFor(() => expect(calls.some((c) => c.url.startsWith("/api/stock/3659.T?"))).toBe(true));
+    expect(calls.some((c) => c.url.startsWith("/api/stock/259960.KS?"))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "All · 4" }));
+    await waitFor(() => expect(calls.some((c) => c.url.startsWith("/api/stock/259960.KS?"))).toBe(true));
+  });
+
+  it("drops queued background quotes for a range the reader has left", async () => {
+    held = new Map([["EA", () => {}], ["3659.T", () => {}]]);
+    const { rerender } = render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
+    await waitFor(() => expect(calls.some((c) => c.url.startsWith("/api/stock/3659.T?range=1mo"))).toBe(true));
+    rerender(<CompanyList items={[]} range="1y" onRangeChange={() => {}} />);
+    await waitFor(() => expect(calls.some((c) => c.url.startsWith("/api/stock/TTWO?range=1y"))).toBe(true));
+    for (const release of held.values()) release();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(calls.some((c) => c.url.startsWith("/api/stock/259960.KS?range=1mo"))).toBe(false);
   });
 
   it("stops loading the rest of All after a rate-limit answer", async () => {
