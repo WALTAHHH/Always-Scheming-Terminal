@@ -335,8 +335,8 @@ export default function ApiExplorerPage() {
             <p className="text-xs text-ast-muted">
               {apiKey === DEMO_API_KEY ? (
                 <>
-                  Using the shared <span className="text-ast-text">demo key</span>. It works on the read endpoints;
-                  to try briefs, paste your own key below.
+                  Using the shared <span className="text-ast-text">demo key</span>. It works for every request on this page.
+                  You only need your own key for briefs and MCP, outside this page.
                 </>
               ) : apiKey.trim() ? (
                 <>Using the key below. It is kept in this browser only, for the requests on this page.</>
