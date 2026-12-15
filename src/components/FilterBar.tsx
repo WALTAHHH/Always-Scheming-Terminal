@@ -38,6 +38,15 @@ interface FilterBarProps {
   sources: { name: string }[];
   tagCounts: Record<string, Record<string, number>>;
   onFilterChange: (filters: FilterState) => void;
+  /**
+   * The feed's current filters. When given, the drawer shows and edits these
+   * (controlled). Without it the drawer keeps its own state, which drifts from
+   * the feed whenever filters arrive from the URL or the profile defaults.
+   */
+  filters?: FilterState;
+  /** Controlled open state, so the feed toolbar's Filter button can open it. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 // ── Inline filter section inside the drawer ────────────────────────────────
@@ -110,9 +119,29 @@ function FilterSection({
 
 // ── Main FilterBar ─────────────────────────────────────────────────────────
 
-export function FilterBar({ sources, tagCounts, onFilterChange }: FilterBarProps) {
-  const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
-  const [drawerOpen, setDrawerOpen] = useState(false);
+export function FilterBar({
+  sources,
+  tagCounts,
+  onFilterChange,
+  filters: controlledFilters,
+  open: controlledOpen,
+  onOpenChange,
+}: FilterBarProps) {
+  const [internalFilters, setInternalFilters] = useState<FilterState>(EMPTY_FILTERS);
+  const filters = controlledFilters ?? internalFilters;
+  const setFilters = setInternalFilters;
+  const [internalOpen, setInternalOpen] = useState(false);
+  const drawerOpen = controlledOpen ?? internalOpen;
+  // Shortcut handlers and the pull tabs call this with a value or an updater.
+  const onOpenChangeRef = useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
+  const drawerOpenRef = useRef(drawerOpen);
+  drawerOpenRef.current = drawerOpen;
+  const setDrawerOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
+    const value = typeof next === "function" ? next(drawerOpenRef.current) : next;
+    setInternalOpen(value);
+    onOpenChangeRef.current?.(value);
+  }, []);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [mounted, setMounted] = useState(false);
 

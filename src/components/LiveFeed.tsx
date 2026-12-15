@@ -16,6 +16,7 @@ import {
   hasExplicitFilterParams,
   resolveDefaultSegments,
   SEGMENTS_DEFAULT_DISMISSED_KEY,
+  INTERESTS_DEFAULT_DISMISSED_KEY,
 } from "@/lib/segment-filter";
 
 interface LiveFeedProps {
@@ -159,6 +160,7 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
   // drives the "Filtered to your segments · Clear" chip. Any manual filter
   // change (or Clear) turns it off.
   const [segmentsDefaultApplied, setSegmentsDefaultApplied] = useState(false);
+  const [interestsDefaultApplied, setInterestsDefaultApplied] = useState(false);
   // Set when /api/feed answers 401 (session expired/absent). The endpoint is
   // session-gated now, so once we're unauthorized polling would just spam
   // failing requests — we stop quietly and keep showing the server-rendered
@@ -347,15 +349,20 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
         // Explicit filters (URL params) win over every seeded dimension.
         if (hasExplicitFilter) return;
 
-        if (prefs.interests?.length) {
-          setFilters((prev) => ({ ...prev, themes: prefs.interests }));
-        }
-
         let dismissed = false;
+        let interestsDismissed = false;
         try {
           dismissed = sessionStorage.getItem(SEGMENTS_DEFAULT_DISMISSED_KEY) === "1";
+          interestsDismissed = sessionStorage.getItem(INTERESTS_DEFAULT_DISMISSED_KEY) === "1";
         } catch {
           // sessionStorage unavailable (private mode) — treat as not dismissed.
+        }
+
+        // Interests seed the theme filter, shown as a "Filtered to your
+        // interests · Clear" chip so the narrowing is never silent.
+        if (prefs.interests?.length && !interestsDismissed) {
+          setFilters((prev) => ({ ...prev, themes: prefs.interests }));
+          setInterestsDefaultApplied(true);
         }
 
         const mapped = resolveDefaultSegments({
@@ -385,11 +392,22 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
     setFilters((prev) => ({ ...prev, segments: [] }));
   }, []);
 
+  const dismissInterestsDefault = useCallback(() => {
+    try {
+      sessionStorage.setItem(INTERESTS_DEFAULT_DISMISSED_KEY, "1");
+    } catch {
+      // ignore — sessionStorage may be unavailable
+    }
+    setInterestsDefaultApplied(false);
+    setFilters((prev) => ({ ...prev, themes: [] }));
+  }, []);
+
   // Any manual filter change (drawer toggle / Clear All) ends the "applied by
   // default" state so the chip stops claiming ownership.
   const handleFiltersChange = useCallback((f: FilterState) => {
     setFilters(f);
     setSegmentsDefaultApplied(false);
+    setInterestsDefaultApplied(false);
   }, []);
 
   const checkForNew = useCallback(async () => {
@@ -541,6 +559,8 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
           onFiltersChange={handleFiltersChange}
           segmentsDefaultApplied={segmentsDefaultApplied}
           onClearSegmentsDefault={dismissSegmentsDefault}
+          interestsDefaultApplied={interestsDefaultApplied}
+          onClearInterestsDefault={dismissInterestsDefault}
         />
       ),
     },
@@ -560,7 +580,7 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
         />
       ),
     },
-  ], [items, sources, hasMore, loadingMore, loadMore, requestedFilter, filters, segmentsDefaultApplied, handleFiltersChange, dismissSegmentsDefault]);
+  ], [items, sources, hasMore, loadingMore, loadMore, requestedFilter, filters, segmentsDefaultApplied, interestsDefaultApplied, handleFiltersChange, dismissSegmentsDefault, dismissInterestsDefault]);
 
   // Active tab for the tab bar — always reflects the true layout, never a
   // fallback guess (the old code highlighted 'feed' whenever both panes showed).
@@ -632,6 +652,8 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
                 onFiltersChange={handleFiltersChange}
                 segmentsDefaultApplied={segmentsDefaultApplied}
                 onClearSegmentsDefault={dismissSegmentsDefault}
+                interestsDefaultApplied={interestsDefaultApplied}
+                onClearInterestsDefault={dismissInterestsDefault}
               />
             </div>
             

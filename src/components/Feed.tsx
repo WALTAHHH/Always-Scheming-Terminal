@@ -54,6 +54,35 @@ interface FeedProps {
   segmentsDefaultApplied?: boolean;
   /** Clears that default filter and remembers the choice for the session. */
   onClearSegmentsDefault?: () => void;
+  /** True while the first-load "your interests" default (theme filter) is in effect. */
+  interestsDefaultApplied?: boolean;
+  /** Clears the interests default and remembers the choice for the session. */
+  onClearInterestsDefault?: () => void;
+}
+
+/** One removable chip per active filter value, in drawer order. */
+export function activeFilterChips(
+  filters: FilterState,
+  opts: { hideThemes?: boolean; hideSegments?: boolean } = {}
+): { key: keyof FilterState; value: string; label: string }[] {
+  const chips: { key: keyof FilterState; value: string; label: string }[] = [];
+  const add = (key: keyof FilterState, values: string[]) =>
+    values.forEach((value) => chips.push({ key, value, label: value }));
+  add("sources", filters.sources);
+  add("categories", filters.categories);
+  add("platforms", filters.platforms);
+  if (!opts.hideThemes) add("themes", filters.themes);
+  add("companies", filters.companies);
+  if (!opts.hideSegments) add("segments", filters.segments);
+  if (filters.search) chips.push({ key: "search", value: filters.search, label: `"${filters.search}"` });
+  return chips;
+}
+
+export function removeFilterValue(filters: FilterState, key: keyof FilterState, value: string): FilterState {
+  if (key === "search") return { ...filters, search: "" };
+  const current = filters[key];
+  if (!Array.isArray(current)) return filters;
+  return { ...filters, [key]: current.filter((v) => v !== value) };
 }
 
 /**
@@ -202,7 +231,7 @@ function DateGroupHeader({
   );
 }
 
-export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLoadMore, onRetry, filters: externalFilters, onFiltersChange, segmentsDefaultApplied, onClearSegmentsDefault }: FeedProps) {
+export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLoadMore, onRetry, filters: externalFilters, onFiltersChange, segmentsDefaultApplied, onClearSegmentsDefault, interestsDefaultApplied, onClearInterestsDefault }: FeedProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -220,6 +249,7 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
   }, [onFiltersChange]);
 
   const [sortMode, setSortMode] = useState<SortMode>("importance");
+  const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const sentinelRef = useRef<HTMLDivElement>(null);
 
   // Entity alias map for company tag normalization (alias lowercase → canonical_name)
@@ -358,14 +388,23 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
     [groups, sortMode]
   );
 
-  const hasActiveFilters =
-    filters.sources.length > 0 ||
-    filters.categories.length > 0 ||
-    filters.platforms.length > 0 ||
-    filters.themes.length > 0 ||
-    filters.companies.length > 0 ||
-    filters.segments.length > 0 ||
-    filters.search.length > 0;
+  const chips = activeFilterChips(filters, {
+    hideThemes: !!interestsDefaultApplied,
+    hideSegments: !!segmentsDefaultApplied,
+  });
+  const activeCount =
+    chips.length +
+    (interestsDefaultApplied ? filters.themes.length : 0) +
+    (segmentsDefaultApplied ? filters.segments.length : 0);
+  const showChipRow = chips.length > 0 || !!interestsDefaultApplied || !!segmentsDefaultApplied;
+
+  // Clear everything, and remember that the profile defaults were dismissed so
+  // they do not come back on the next render or navigation this session.
+  const clearAllFilters = () => {
+    if (interestsDefaultApplied) onClearInterestsDefault?.();
+    if (segmentsDefaultApplied) onClearSegmentsDefault?.();
+    setFilters(EMPTY_FILTERS);
+  };
 
   const totalArticles = filtered.length;
   const totalStories = clusters.length;
@@ -373,7 +412,14 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
 
   return (
     <>
-      <FilterBar sources={sources} tagCounts={tagCounts} onFilterChange={setFilters} />
+      <FilterBar
+        sources={sources}
+        tagCounts={tagCounts}
+        filters={filters}
+        onFilterChange={setFilters}
+        open={filterDrawerOpen}
+        onOpenChange={setFilterDrawerOpen}
+      />
       <div className="max-w-5xl mx-auto px-3 sm:px-4 py-2">
         {/* Stats bar */}
         <div className="text-ast-muted text-xs mb-2 px-1 sm:px-3 flex items-center gap-2 sm:gap-3">
@@ -386,17 +432,23 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
             </span>
           )}
           <div className="flex-1" />
-          {/* Default segment filter chip — visible only while the first-load
-              default is applied by us, not when the user picked it manually. */}
-          {segmentsDefaultApplied && onClearSegmentsDefault && (
-            <button
-              onClick={onClearSegmentsDefault}
-              data-testid="segments-default-chip"
-              className="flex items-center gap-1 rounded-full border border-ast-accent/40 bg-ast-accent/10 px-2 py-0.5 text-[10px] text-ast-accent hover:bg-ast-accent/20 transition-colors flex-shrink-0"
-            >
-              Filtered to your segments · Clear
-            </button>
-          )}
+          {/* Filter button — every width; the drawer's pull tab is desktop-only */}
+          <button
+            type="button"
+            onClick={() => setFilterDrawerOpen(true)}
+            aria-label={activeCount > 0 ? `Filters, ${activeCount} active` : "Filters and search"}
+            data-testid="feed-filter-button"
+            className={`flex items-center gap-1.5 rounded border px-2 sm:px-2.5 py-1 text-[10px] font-semibold tracking-wide transition-colors flex-shrink-0 ${
+              activeCount > 0
+                ? "border-ast-accent/50 bg-ast-accent/10 text-ast-accent"
+                : "border-ast-border text-ast-muted hover:text-ast-text hover:bg-ast-surface/50"
+            }`}
+          >
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <line x1="4" y1="6" x2="20" y2="6"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="10" y1="18" x2="14" y2="18"/>
+            </svg>
+            FILTER{activeCount > 0 ? ` · ${activeCount}` : ""}
+          </button>
           {/* Sort toggle */}
           <div className="flex items-center border border-ast-border rounded overflow-hidden flex-shrink-0">
             <button
@@ -425,6 +477,55 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
           </div>
         </div>
 
+        {/* Active filters — one removable chip per value. Defaults that came
+            from the profile show as one chip each, so it is clear why the feed
+            is narrowed and one tap undoes it. */}
+        {showChipRow && (
+          <div className="mb-2 px-1 sm:px-3 flex flex-wrap items-center gap-1.5" data-testid="active-filter-chips">
+            {interestsDefaultApplied && onClearInterestsDefault && (
+              <button
+                type="button"
+                onClick={onClearInterestsDefault}
+                data-testid="interests-default-chip"
+                className="flex items-center gap-1 rounded-full border border-ast-accent/40 bg-ast-accent/10 px-2 py-0.5 text-[10px] text-ast-accent hover:bg-ast-accent/20 transition-colors"
+              >
+                Filtered to your interests · Clear
+              </button>
+            )}
+            {segmentsDefaultApplied && onClearSegmentsDefault && (
+              <button
+                type="button"
+                onClick={onClearSegmentsDefault}
+                data-testid="segments-default-chip"
+                className="flex items-center gap-1 rounded-full border border-ast-accent/40 bg-ast-accent/10 px-2 py-0.5 text-[10px] text-ast-accent hover:bg-ast-accent/20 transition-colors"
+              >
+                Filtered to your segments · Clear
+              </button>
+            )}
+            {chips.map((chip) => (
+              <button
+                key={`${chip.key}:${chip.value}`}
+                type="button"
+                onClick={() => setFilters(removeFilterValue(filters, chip.key, chip.value))}
+                aria-label={`Remove filter ${chip.label}`}
+                className="flex items-center gap-1 rounded-full border border-ast-border bg-ast-surface px-2 py-0.5 text-[10px] text-ast-text hover:border-ast-pink/50 hover:text-ast-pink transition-colors max-w-[14rem]"
+              >
+                <span className="truncate">{chip.label}</span>
+                <span aria-hidden="true">×</span>
+              </button>
+            ))}
+            {activeCount > 1 && (
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="px-1 text-[10px] text-ast-pink hover:text-ast-pink/80 transition-colors"
+              >
+                Clear all
+              </button>
+            )}
+          </div>
+        )}
+
         {sortedGroups.map((group) => {
           const articleCount = group.clusters.reduce(
             (sum, c) => sum + 1 + c.related.length,
@@ -452,7 +553,16 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
         })}
         {filtered.length === 0 && !loadingMore && (
           <div className="text-center py-16 text-ast-muted">
-            No items match your filters.
+            <p>No items match your filters.</p>
+            {activeCount > 0 && (
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="mt-3 rounded border border-ast-accent/40 px-3 py-1 text-xs text-ast-accent hover:bg-ast-accent/10 transition-colors"
+              >
+                Clear filters
+              </button>
+            )}
           </div>
         )}
 
