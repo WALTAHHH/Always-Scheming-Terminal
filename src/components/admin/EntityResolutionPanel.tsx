@@ -433,6 +433,7 @@ export default function EntityResolutionPanel({ entityNames, onAliasSaved }: Ent
                           aria-label={`New entity for ${tag.value}`}
                           onClick={() => {
                             closeForm();
+                            focusRowAfterClose.current = null;
                             setRowError(null);
                             setCreating(tag.value);
                           }}

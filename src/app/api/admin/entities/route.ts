@@ -445,6 +445,25 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // The name must not already be an alias of another entity either, or the
+  // new entity would compete with it for the same tags.
+  const { data: aliasOwner, error: aliasCheckError } = await serviceClient
+    .from("entity_aliases")
+    .select("alias, entities!inner(canonical_name)")
+    .ilike("alias", escapeLike(entity.canonical_name))
+    .limit(1);
+  if (aliasCheckError) {
+    console.error("[admin/entities] alias check failed", aliasCheckError);
+    return NextResponse.json({ error: "Could not check existing aliases" }, { status: 500 });
+  }
+  if (aliasOwner && aliasOwner.length > 0) {
+    const owner = (aliasOwner[0] as unknown as { entities: { canonical_name: string } }).entities?.canonical_name;
+    return NextResponse.json(
+      { error: `"${entity.canonical_name}" is already an alias of ${owner ?? "another entity"}. Map the tag to it instead.` },
+      { status: 409 }
+    );
+  }
+
   const { data: created, error: insertError } = await serviceClient
     .from("entities")
     .insert({ ...entity, exchange: null })

@@ -26,6 +26,8 @@ export function parseNewEntity(body: unknown): { ok: true; value: NewEntity } | 
   const name = typeof b.canonical_name === "string" ? b.canonical_name.trim().replace(/\s+/g, " ") : "";
   if (!name) return { ok: false, error: "Name is required" };
   if (name.length > 120) return { ok: false, error: "Name must be 120 characters or fewer" };
+  // PostgREST reads "*" in like patterns as a wildcard.
+  if (name.includes("*")) return { ok: false, error: "Name can't contain *" };
 
   const type = b.entity_type === undefined || b.entity_type === "" ? "company" : b.entity_type;
   if (typeof type !== "string" || !(ENTITY_TYPES as readonly string[]).includes(type)) {

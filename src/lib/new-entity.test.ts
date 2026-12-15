@@ -21,6 +21,7 @@ describe("parseNewEntity", () => {
     [{ canonical_name: "Disney", segment: "Theme parks" }, "Unknown segment"],
     [{ canonical_name: "Disney", ticker: "DIS; drop" }, "Ticker"],
     [null, "JSON object"],
+    [{ canonical_name: "*" }, "can't contain"],
   ])("rejects %j", (body, message) => {
     const r = parseNewEntity(body);
     expect(r.ok).toBe(false);

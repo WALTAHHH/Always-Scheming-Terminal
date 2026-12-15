@@ -4,6 +4,8 @@ import { NextRequest, NextResponse } from "next/server";
 const m = vi.hoisted(() => ({
   admin: true,
   existing: [] as Array<{ canonical_name: string }>,
+  aliasOwner: [] as Array<{ alias: string; entities: { canonical_name: string } }>,
+  ilikes: [] as Array<{ table: string; col: string; value: string }>,
   entityInsertError: null as null | { code: string },
   aliasInsertError: null as null | { code: string },
   inserts: [] as Array<{ table: string; row: unknown }>,
@@ -24,7 +26,11 @@ vi.mock("@supabase/supabase-js", () => ({
       let row: unknown;
       const b = {
         select: () => b,
-        ilike: async () => ({ data: m.existing, error: null }),
+        ilike: (col: string, value: string) => {
+          m.ilikes.push({ table, col, value });
+          if (table === "entity_aliases") return { limit: async () => ({ data: m.aliasOwner, error: null }) };
+          return Promise.resolve({ data: m.existing, error: null });
+        },
         insert: (r: unknown) => {
           row = r;
           m.inserts.push({ table, row: r });
@@ -50,6 +56,8 @@ describe("POST /api/admin/entities", () => {
   beforeEach(() => {
     m.admin = true;
     m.existing = [];
+    m.aliasOwner = [];
+    m.ilikes = [];
     m.entityInsertError = null;
     m.aliasInsertError = null;
     m.inserts = [];
@@ -85,7 +93,28 @@ describe("POST /api/admin/entities", () => {
     expect(res.status).toBe(400);
   });
 
-  it("still succeeds, with a warning, when the alias belongs to another entity", async () => {
+  it("refuses a name that is already another entity's alias, ignoring case", async () => {
+    m.aliasOwner = [{ alias: "disney", entities: { canonical_name: "The Walt Disney Company" } }];
+    const res = await POST(req({ canonical_name: "Disney" }));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toContain("The Walt Disney Company");
+    expect(m.inserts).toHaveLength(0);
+    expect(m.link).not.toHaveBeenCalled();
+  });
+
+  it("escapes LIKE wildcards in the duplicate checks", async () => {
+    await POST(req({ canonical_name: "100%_Games" }));
+    expect(m.ilikes.map((i) => i.value)).toEqual(["100\\%\\_Games", "100\\%\\_Games"]);
+  });
+
+  it("only inserts the allowed columns", async () => {
+    await POST(req({ canonical_name: "Atari", id: "evil", parent_id: "x", description: "y", is_public: true, ticker: "atar" }));
+    expect(m.inserts[0].row).toEqual({
+      canonical_name: "Atari", entity_type: "company", segment: null, is_public: true, ticker: "ATAR", exchange: null,
+    });
+  });
+
+  it("still succeeds, with a warning, if the alias insert races and fails", async () => {
     m.aliasInsertError = { code: "23505" };
     const res = await POST(req({ canonical_name: "Atari" }));
     expect(res.status).toBe(201);
