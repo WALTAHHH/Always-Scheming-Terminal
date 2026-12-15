@@ -1161,30 +1161,68 @@ function EntitiesDashboard() {
     });
   }, [entities, segmentFilter, typeFilter, visibilityFilter]);
 
+  // The header and the resolution queue render whatever state the entity list
+  // is in, so a slow or failed entity fetch never hides the triage queue.
+  const top = (
+    <>
+      <div className="flex items-center justify-between">
+        <h2 className="text-sm font-mono font-semibold uppercase tracking-wider text-ast-text">Entities</h2>
+        <button onClick={fetchData} className={BTN_SECONDARY}>
+          Refresh
+        </button>
+      </div>
+
+      {/* Resolution triage: unresolved company tags and their fixes */}
+      <EntityResolutionPanel
+        entityNames={entities.map((e) => e.canonical_name)}
+        onAliasSaved={() => {
+          // Refresh the alias and tag counts quietly, without the loading
+          // state that would replace the entity list.
+          clearEntitiesCache();
+          fetchEntitiesCached()
+            .then((data) => {
+              setEntities(data.entities || []);
+              setTagTimeSeries(data.tagTimeSeries || []);
+            })
+            .catch(() => {});
+        }}
+      />
+    </>
+  );
+
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-12">
-        <div className="text-ast-muted text-sm">Loading entities...</div>
+      <div className="space-y-6">
+        {top}
+        <div className="flex items-center justify-center py-12">
+          <div className="text-ast-muted text-sm">Loading entities...</div>
+        </div>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="bg-ast-surface border border-ast-border rounded-lg p-6 text-center">
-        <div className="text-ast-pink text-sm mb-2">Failed to load entities</div>
-        <div className="text-ast-muted text-xs mb-4">{error}</div>
-        <button onClick={fetchData} className={BTN_SECONDARY}>
-          Retry
-        </button>
+      <div className="space-y-6">
+        {top}
+        <div className="bg-ast-surface border border-ast-border rounded-lg p-6 text-center">
+          <div className="text-ast-pink text-sm mb-2">Failed to load entities</div>
+          <div className="text-ast-muted text-xs mb-4">{error}</div>
+          <button onClick={fetchData} className={BTN_SECONDARY}>
+            Retry
+          </button>
+        </div>
       </div>
     );
   }
 
   if (!entities || entities.length === 0) {
     return (
-      <div className="bg-ast-surface border border-ast-border rounded-lg p-6 text-center">
-        <div className="text-ast-muted text-sm">No entities found</div>
+      <div className="space-y-6">
+        {top}
+        <div className="bg-ast-surface border border-ast-border rounded-lg p-6 text-center">
+          <div className="text-ast-muted text-sm">No entities found</div>
+        </div>
       </div>
     );
   }
@@ -1198,29 +1236,7 @@ function EntitiesDashboard() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-mono font-semibold uppercase tracking-wider text-ast-text">Entities</h2>
-        <button onClick={fetchData} className={BTN_SECONDARY}>
-          Refresh
-        </button>
-      </div>
-
-      {/* Resolution triage: unresolved company tags and their fixes */}
-      <EntityResolutionPanel
-        entityNames={entities.map((e) => e.canonical_name)}
-        onAliasSaved={() => {
-          // Refresh the alias and tag counts quietly, without the loading
-          // state that would unmount this panel and its "saved" message.
-          clearEntitiesCache();
-          fetchEntitiesCached()
-            .then((data) => {
-              setEntities(data.entities || []);
-              setTagTimeSeries(data.tagTimeSeries || []);
-            })
-            .catch(() => {});
-        }}
-      />
+      {top}
 
       {/* Charts */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
