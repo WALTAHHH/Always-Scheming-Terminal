@@ -18,6 +18,7 @@ import FollowingCard, {
 import NotificationsCard from "@/components/profile/NotificationsCard";
 import SubscriptionCard from "@/components/profile/SubscriptionCard";
 import AccountCard from "@/components/profile/AccountCard";
+import ApiKeysCard from "@/components/profile/ApiKeysCard";
 import { validateDisplayName } from "@/lib/display-name";
 import { useUnsavedGuard } from "@/components/profile/useUnsavedGuard";
 import { Header } from "@/components/Header";
@@ -524,6 +525,9 @@ export default function ProfilePage() {
           {/* 6. Subscription (stub) — #plan */}
           <section id="plan" tabIndex={-1} className="scroll-mt-28">
           <SubscriptionCard tier={profile?.subscription_tier} />
+          <div className="mt-6">
+            <ApiKeysCard />
+          </div>
           </section>
 
           {/* 7. Account — #account */}

@@ -1,13 +1,13 @@
 # Status
 
-As of 2026-12-14. Last commit on `main`: 2026-12-13 (retag chaining fix, PR #209).
+As of 2026-12-15. Last commit on `main`: 2026-12-15 (company drawer focus trap, PR #205).
 
 ## Built
 - Ingestion from RSS sources (19 per Matt), with Gemini tagging and importance scoring. Pipeline: ingest, extract signals, retag (decision 003). Ingest stores a Gemini embedding for each new item; `scripts/backfill-embeddings.ts` fills older gaps.
 - Feed, signal panel, and a company drawer covering about 75 companies.
 - PWA and mobile support.
 - RAG `/api/v1/brief` endpoint and an MCP server with 4 tools (`ast_brief` and item, entity and signal lookups).
-- REST API under `/api/v1` with API keys; API explorer page; OpenAPI spec.
+- REST API under `/api/v1` with API keys; API explorer page; OpenAPI spec. Signed-in users make and revoke their own keys on `/profile` (up to 3 active; decision 007).
 - Invite-gated sign-in, access requests, and an admin tab (sources, entities, invites, pipeline).
 - Profile page (redesign merged as PR #201), watchlists, alerts and email digests.
 - Discovery layer: `llms.txt`, MCP well-known file, OpenAPI.
@@ -15,7 +15,7 @@ As of 2026-12-14. Last commit on `main`: 2026-12-13 (retag chaining fix, PR #209
 - Live on Vercel; `main` deploys to production.
 
 ## Checks
-- `npm test`: 78 Vitest files, 1,085 tests, all pass (2026-12-14).
+- `npm test`: 80 Vitest files, 1,107 tests, all pass (2026-12-15).
 - `npm run typecheck` passes.
 - `npm run build` passes with placeholder Supabase variables (45 routes); it fails with none set.
 - `npm run lint`: not set up (no ESLint config).
@@ -32,7 +32,6 @@ As of 2026-12-14. Last commit on `main`: 2026-12-13 (retag chaining fix, PR #209
 - Launch gate: Matt uses AST himself regularly (`docs/context.md`).
 - End-to-end `ast_brief` walkthrough.
 - Tester outreach, gated on quality.
-- Self-serve API-key request form, which unblocks the paid API.
 - GEO and AI-discoverability work.
 - Phase 2 reviewer GitHub Action, due 2027-01-15 or after 10 merged factory PRs, whichever is first (`web-factory/framework/agreements.md`).
 - Set up `lint`.
