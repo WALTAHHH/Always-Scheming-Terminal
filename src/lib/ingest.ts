@@ -4,6 +4,7 @@ import { tagItem, tagItemWithAI } from "./tagger";
 import { extractSignal } from "./signal-extractor";
 import { scoreItem } from "./importance";
 import { resolveEntitiesFromText, resolveCompanyNamesToEntityIds } from "./entity-resolver";
+import { embedContentRows } from "./embeddings";
 
 const parser = new Parser({
   timeout: 8000, // Reduced from 15s for faster failure on stale feeds
@@ -249,6 +250,10 @@ async function ingestSource(source: SourceRow): Promise<IngestResult> {
             supabase.from("content").update({ tags: item.tags }).eq("id", item.id)
           )
         );
+
+        // Step 2b: Embed new items so ast_brief's vector search can find them.
+        // Awaited: Vercel stops work left running after the response.
+        await embedContentRows(supabase, data);
 
         // Step 3: Collect all content_tags rows for single batch upsert
         const allTagRows: { content_id: string; dimension: string; value: string; manual: boolean }[] = [];

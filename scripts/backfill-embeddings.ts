@@ -60,6 +60,7 @@ async function backfillEmbeddings() {
       break;
     }
 
+    let updatedThisBatch = 0;
     console.log(`Processing batch ${Math.floor(offset / BATCH_SIZE) + 1} (${rows.length} rows)`);
 
     for (const row of rows) {
@@ -93,12 +94,15 @@ async function backfillEmbeddings() {
       }
 
       totalUpdated++;
+      updatedThisBatch++;
       if (totalUpdated % 10 === 0) {
         console.log(`  Updated ${totalUpdated} rows so far...`);
       }
     }
 
-    offset += BATCH_SIZE;
+    // Updated rows no longer match `embedding IS NULL`, so only skip past the
+    // rows that are still null; advancing by the full batch skipped rows.
+    offset += rows.length - updatedThisBatch;
     if (rows.length < BATCH_SIZE) break;
   }
 
