@@ -33,10 +33,13 @@ export async function POST() {
   const batch = (rows ?? []) as Array<{ id: string; title: string; body: string | null }>
   const embedded = batch.length > 0 ? await embedContentRows(db as unknown as Parameters<typeof embedContentRows>[0], batch) : 0
 
-  const { count: remaining } = await db
+  const { count: remaining, error: countError } = await db
     .from('content')
     .select('id', { count: 'exact', head: true })
     .is('embedding', null)
+  if (countError) {
+    return NextResponse.json({ error: 'Embedded this round, but could not count what is left' }, { status: 500 })
+  }
 
   return NextResponse.json({ ok: true, attempted: batch.length, embedded, remaining: remaining ?? 0 })
 }

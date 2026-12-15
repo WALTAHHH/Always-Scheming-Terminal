@@ -696,7 +696,7 @@ function BackfillEmbeddingsButton() {
     try {
       for (let round = 0; round < 100; round++) {
         const res = await fetch("/api/admin/backfill-embeddings", { method: "POST" });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({ error: `Server error ${res.status}` }));
         if (!res.ok) throw new Error(data.error || "Failed");
         total += data.embedded;
         setMsg({ ok: true, text: `${total} embedded · ${data.remaining} left` });
