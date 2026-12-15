@@ -415,7 +415,7 @@ describe("CompanyList table view", () => {
     const vs = screen.getByRole("columnheader", { name: /vs S&P 1D/ });
     expect(vs.getAttribute("aria-sort")).toBeNull();
     // Sorted by the day's change, shown on the 1D column.
-    expect(screen.getByRole("columnheader", { name: /^1D/ }).getAttribute("aria-sort")).toBe("descending");
+    expect(screen.getByRole("columnheader", { name: /^1D( ↓)?$/ }).getAttribute("aria-sort")).toBe("descending");
   });
 
   it("opens the drawer from a company's name and stars from the first column", async () => {
