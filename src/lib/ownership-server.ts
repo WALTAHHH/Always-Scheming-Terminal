@@ -23,6 +23,8 @@ export function isMissingOwnershipTable(error: { code?: string } | null | undefi
 export interface LoadedOwnership extends EntityOwnership {
   /** False until migration 033 has been run; owners then come from parent_id. */
   available: boolean;
+  /** True when the ownership query failed for another reason; lists fall back to parent_id. */
+  failed: boolean;
 }
 
 export async function loadOwnership(
@@ -42,7 +44,8 @@ export async function loadOwnership(
       const { data: p } = await client.from("entities").select("id, canonical_name").eq("id", parentId).maybeSingle();
       parent = p ?? null;
     }
-    return { ...ownershipFromParent(parent), available: !isMissingOwnershipTable(error) };
+    const missing = isMissingOwnershipTable(error);
+    return { ...ownershipFromParent(parent), available: !missing, failed: !missing };
   }
 
   const rows = (data ?? []) as OwnershipRow[];
@@ -56,5 +59,5 @@ export async function loadOwnership(
     if (namesError) console.error("[ownership] name lookup failed", namesError);
     for (const e of (ents ?? []) as Array<{ id: string; canonical_name: string }>) names.set(e.id, e.canonical_name);
   }
-  return { ...splitOwnership(entityId, rows, names), available: true };
+  return { ...splitOwnership(entityId, rows, names), available: true, failed: false };
 }

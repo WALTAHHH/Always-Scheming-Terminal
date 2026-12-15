@@ -56,6 +56,9 @@ describe("EntityOwnershipEditor", () => {
     fireEvent.click(screen.getByRole("button", { name: "End" }));
     await waitFor(() => expect(writes).toEqual([{ method: "PATCH", body: { id: "r1" } }]));
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    fireEvent.click(screen.getByRole("button", { name: "Keep" }));
+    expect(screen.queryByRole("button", { name: "Remove for good" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     expect(writes).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Remove for good" }));
     await waitFor(() => expect(writes[1]).toEqual({ method: "DELETE", body: { id: "r1" } }));

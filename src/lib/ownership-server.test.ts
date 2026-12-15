@@ -48,3 +48,13 @@ describe("loadOwnership", () => {
     expect(own.owners[0]).toMatchObject({ role: "controlling", entity: { canonical_name: "Amazon" } });
   });
 });
+
+describe("loadOwnership on a database error", () => {
+  it("flags the failure instead of reporting no owners", async () => {
+    const own = await loadOwnership(
+      fake({ entity_ownership: { data: null, error: { code: "57014" } }, entities: { data: null, error: null } }),
+      JAGEX
+    );
+    expect(own).toMatchObject({ available: true, failed: true, owners: [] });
+  });
+});

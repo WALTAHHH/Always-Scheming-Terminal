@@ -260,9 +260,14 @@ function OwnerRow({
             Remove
           </button>
         ) : (
-          <button type="button" disabled={busy} onClick={onRemove} className={BTN_DANGER}>
-            Remove for good
-          </button>
+          <>
+            <button type="button" disabled={busy} onClick={onRemove} className={BTN_DANGER}>
+              Remove for good
+            </button>
+            <button type="button" onClick={() => setConfirmRemove(false)} className={BTN_SECONDARY}>
+              Keep
+            </button>
+          </>
         )}
       </span>
     </li>

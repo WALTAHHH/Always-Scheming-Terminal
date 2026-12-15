@@ -39,6 +39,7 @@ export async function GET(req: NextRequest) {
 
   const own = await loadOwnership(client(), entityId);
   if (!own.available) return NextResponse.json({ error: NEEDS_MIGRATION }, { status: 503 });
+  if (own.failed) return NextResponse.json({ error: "Could not load the owners" }, { status: 500 });
   return NextResponse.json({ owners: own.owners, holdings: own.holdings });
 }
 

@@ -85,6 +85,7 @@ declare
   v_children int;
   v_owners int;
   v_holdings int;
+  v_dup record;
 begin
   if p_source is null or p_target is null or p_source = p_target then
     raise exception 'Pick two different entities' using errcode = '22023';
@@ -99,19 +100,22 @@ begin
     raise exception 'Entity not found' using errcode = 'P0002';
   end if;
 
-  -- Refuse when the source is the target's parent, grandparent, and so on:
-  -- moving its children to the target would make a parent loop.
+  -- Refuse when the source is the target's parent, grandparent, and so on
+  -- (current controlling rows in entity_ownership): moving its holdings to the
+  -- target would make an ownership loop. parent_id is no longer kept up to
+  -- date, so it is not consulted.
   if exists (
     with recursive ancestors(id, depth) as (
-      select parent_id, 1 from entities where id = p_target and parent_id is not null
+      select owner_id, 1 from entity_ownership
+       where owned_id = p_target and role = 'controlling' and until is null
       union all
-      select e.parent_id, a.depth + 1
-        from entities e join ancestors a on e.id = a.id
-       where e.parent_id is not null and a.depth < 50
+      select o.owner_id, a.depth + 1
+        from entity_ownership o join ancestors a on o.owned_id = a.id
+       where o.role = 'controlling' and o.until is null and a.depth < 50
     )
-    select 1 from ancestors where id = p_source
+    select 1 from ancestors where id = p_source and depth > 1
   ) then
-    raise exception 'The entity you are merging is a parent of the target. Merge the other way round, or change the parent first.'
+    raise exception 'The entity you are merging is a parent of the target''s parent. Merge the other way round, or end that ownership first.'
       using errcode = '22023';
   end if;
 
@@ -124,6 +128,7 @@ begin
         on t.owned_id = p_target and t.role = 'controlling' and t.until is null
      where s.owned_id = p_source and s.role = 'controlling' and s.until is null
        and s.owner_id <> t.owner_id and s.owner_id <> p_target
+       and t.owner_id <> p_source
   ) then
     raise exception 'Both entities have a different controlling owner. End one of those ownerships first.'
       using errcode = '22023';
@@ -165,14 +170,30 @@ begin
   delete from entity_ownership
    where (owner_id = p_source and owned_id = p_target)
       or (owner_id = p_target and owned_id = p_source);
-  delete from entity_ownership s
-   where s.owned_id = p_source and s.until is null
-     and exists (select 1 from entity_ownership t
-                  where t.owned_id = p_target and t.owner_id = s.owner_id and t.until is null);
-  delete from entity_ownership s
-   where s.owner_id = p_source and s.until is null
-     and exists (select 1 from entity_ownership t
-                  where t.owner_id = p_target and t.owned_id = s.owned_id and t.until is null);
+  -- Where source and target both have a current row with the same company,
+  -- keep the target's row but give it the stronger role of the two (parent
+  -- over co-owner over minority), so a merge never loses a parent link.
+  for v_dup in
+    select s.id as s_id, t.id as t_id, s.role as s_role, s.stake_pct as s_stake
+      from entity_ownership s
+      join entity_ownership t
+        on t.until is null
+       and ((s.owned_id = p_source and t.owned_id = p_target and t.owner_id = s.owner_id)
+         or (s.owner_id = p_source and t.owner_id = p_target and t.owned_id = s.owned_id))
+     where s.until is null
+  loop
+    delete from entity_ownership where id = v_dup.s_id;
+    update entity_ownership
+       set role = case
+             when array_position(array['minority','co-owner','controlling'], v_dup.s_role)
+                > array_position(array['minority','co-owner','controlling'], role)
+             then v_dup.s_role else role end,
+           stake_pct = coalesce(stake_pct, v_dup.s_stake)
+     where id = v_dup.t_id;
+  end loop;
+  -- Ownership loops (A owns B owns A) are not prevented here or in the admin
+  -- route: cross-holdings exist. Anything that walks ownership upward must
+  -- keep a depth limit, as the check above does.
   update entity_ownership set owned_id = p_target where owned_id = p_source;
   get diagnostics v_owners = row_count;
   update entity_ownership set owner_id = p_target where owner_id = p_source;

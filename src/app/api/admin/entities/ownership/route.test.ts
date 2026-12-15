@@ -108,6 +108,11 @@ describe("/api/admin/entities/ownership", () => {
     expect((await GET(req("GET", undefined, `?entity_id=${JAGEX}`))).status).toBe(503);
   });
 
+  it("answers 500, not an empty list, when loading fails for another reason", async () => {
+    m.error = { code: "57014", message: "statement timeout" };
+    expect((await GET(req("GET", undefined, `?entity_id=${JAGEX}`))).status).toBe(500);
+  });
+
   it("ends only a current ownership, today by default", async () => {
     const today = new Date().toISOString().slice(0, 10);
     expect((await PATCH(req("PATCH", { id: JAGEX }))).status).toBe(200);

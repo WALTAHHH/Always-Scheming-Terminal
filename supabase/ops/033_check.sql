@@ -1,6 +1,8 @@
 -- Read-only checks after running 033_entity_ownership.sql.
 
--- 1. Every parent_id was copied: expect 0 rows.
+-- 1. Every parent_id was copied: expect 0 rows. Only meaningful straight
+--    after the migration; once an admin ends or removes a copied parent, that
+--    company shows up here, and that is fine.
 select e.canonical_name as company, p.canonical_name as parent
   from public.entities e
   join public.entities p on p.id = e.parent_id
