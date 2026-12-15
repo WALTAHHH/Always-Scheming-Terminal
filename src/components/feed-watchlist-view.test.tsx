@@ -140,6 +140,16 @@ describe("Feed watchlist view", () => {
     expect(nav.replace).toHaveBeenCalledWith("/?company=Roblox", { scroll: false });
   });
 
+  it("turns on when ?watch=1 arrives while the feed is already open (account menu link)", async () => {
+    const { rerender } = render(<Feed items={items} sources={[]} filters={EMPTY_FILTERS} />);
+    const button = screen.getByTestId("feed-watchlist-button");
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+    nav.query = "watch=1";
+    rerender(<Feed items={items} sources={[]} filters={EMPTY_FILTERS} />);
+    await waitFor(() => expect(button.getAttribute("aria-pressed")).toBe("true"));
+    expect(nav.replace).toHaveBeenCalledWith("/", { scroll: false });
+  });
+
   it("shows the whole feed with a sign-in note when signed out", async () => {
     watchlistStatus = 401;
     localStorage.setItem("ast.feed-watchlist-view", "1");

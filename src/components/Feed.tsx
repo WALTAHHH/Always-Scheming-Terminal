@@ -405,6 +405,24 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // `?watch=1` can also arrive while the feed is already mounted (the account
+  // menu's "My watchlist" link on the feed page). Turn the view on then too.
+  const watchParam = searchParams.get("watch");
+  const sawWatchParamOnMount = useRef(watchParam === "1");
+  useEffect(() => {
+    if (watchParam !== "1") return;
+    if (sawWatchParamOnMount.current) {
+      sawWatchParamOnMount.current = false;
+      return;
+    }
+    setWatchOnly(true);
+    const rest = new URLSearchParams(searchParams.toString());
+    rest.delete("watch");
+    const qs = rest.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watchParam]);
+
   // Load the watchlist only while the view is on, and again when a follow or
   // unfollow happens. A request counter drops answers that arrive out of order.
   useEffect(() => {

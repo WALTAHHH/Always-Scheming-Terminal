@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 
+import { AccountMenu } from "./AccountMenu";
 import { TickerBar } from "./TickerBar";
 import { useTheme } from "./ThemeProvider";
 import { createAuthBrowserClient } from "@/lib/supabase";
@@ -114,6 +115,29 @@ export function Header() {
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [alerts, setAlerts] = useState<AlertRow[]>([]);
   const [alertsLoading, setAlertsLoading] = useState(false);
+  // False until the first session check, so a signed-in reader never sees a
+  // flash of the signed-out controls ("Sign in").
+  const [sessionChecked, setSessionChecked] = useState(false);
+  const alertsRef = useRef<HTMLDivElement>(null);
+
+  // Close the alerts list on Escape or a tap outside it. The header is a
+  // containing block for fixed children (backdrop blur), so a full-screen
+  // overlay would only cover the header.
+  useEffect(() => {
+    if (!alertsOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setAlertsOpen(false);
+    };
+    const onPointer = (e: PointerEvent) => {
+      if (!alertsRef.current?.contains(e.target as Node)) setAlertsOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointer);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPointer);
+    };
+  }, [alertsOpen]);
 
   useEffect(() => {
     const getUser = async () => {
@@ -131,7 +155,9 @@ export function Header() {
         } catch {}
       }
     };
-    getUser();
+    getUser()
+      .catch(() => {})
+      .finally(() => setSessionChecked(true));
   }, [supabase]);
 
   // Unread badge count — GET /api/v1/alerts?unread=1 returns { unread: n }.
@@ -252,33 +278,24 @@ export function Header() {
             </h1>
             <span className="text-ast-muted text-xs hidden sm:inline">v0.1</span>
           </Link>
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-3 sm:gap-4">
             
-            <a
-              href="/api/feed.xml"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-ast-muted hover:text-orange-400 text-xs transition-colors hidden sm:flex items-center gap-1"
-              title="RSS Feed"
-            >
-              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
-                <circle cx="6.18" cy="17.82" r="2.18"/>
-                <path d="M4 4.44v2.83c7.03 0 12.73 5.7 12.73 12.73h2.83c0-8.59-6.97-15.56-15.56-15.56zm0 5.66v2.83c3.9 0 7.07 3.17 7.07 7.07h2.83c0-5.47-4.43-9.9-9.9-9.9z"/>
-              </svg>
-              <span className="hidden sm:inline">RSS</span>
-            </a>
-            <a
-              href="/api-explorer"
-              className="text-ast-muted hover:text-ast-accent text-xs transition-colors flex items-center gap-1"
-              title="API Explorer"
-            >
-              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <polyline points="16 18 22 12 16 6" />
-                <polyline points="8 6 2 12 8 18" />
-              </svg>
-              <span className="hidden sm:inline">API</span>
-            </a>
-            <ThemeToggle />
+            {sessionChecked && !userEmail && (
+              <>
+                <a
+                  href="/api-explorer"
+                  className="text-ast-muted hover:text-ast-accent text-xs transition-colors flex items-center gap-1"
+                  title="API Explorer"
+                >
+                  <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <polyline points="16 18 22 12 16 6" />
+                    <polyline points="8 6 2 12 8 18" />
+                  </svg>
+                  <span className="hidden sm:inline">API</span>
+                </a>
+                <ThemeToggle />
+              </>
+            )}
             <button
               onClick={() => window.dispatchEvent(new CustomEvent('ast-open-company-tray'))}
               className="text-ast-muted hover:text-ast-mint text-xs transition-colors flex items-center gap-1"
@@ -291,7 +308,7 @@ export function Header() {
               <span className="hidden sm:inline">Markets</span>
             </button>
             {userEmail && (
-              <div className="relative">
+              <div className="relative" ref={alertsRef}>
                 <button
                   type="button"
                   onClick={toggleAlerts}
@@ -312,11 +329,6 @@ export function Header() {
                 </button>
                 {alertsOpen && (
                   <>
-                    <div
-                      className="fixed inset-0 z-40"
-                      onClick={() => setAlertsOpen(false)}
-                      aria-hidden="true"
-                    />
                     <div className="absolute right-0 top-full mt-2 w-80 max-w-[90vw] rounded border border-ast-border bg-ast-surface shadow-lg z-50 overflow-hidden">
                       <div className="flex items-center justify-between px-3 py-2 border-b border-ast-border">
                         <span className="text-xs font-semibold text-ast-text">Alerts</span>
@@ -374,30 +386,26 @@ export function Header() {
                 )}
               </div>
             )}
-            {userEmail && (
+            {userEmail ? (
+              <AccountMenu
+                initials={getAvatarInitials()}
+                displayName={displayName}
+                email={userEmail}
+                isAdmin={isAdmin}
+                onSignOut={handleSignOut}
+                onOpen={() => setAlertsOpen(false)}
+                forceClosed={alertsOpen}
+              />
+            ) : sessionChecked ? (
               <Link
-                href="/profile"
-                className="w-7 h-7 rounded-full bg-ast-accent/20 border border-ast-accent/40 flex items-center justify-center text-ast-accent text-xs font-semibold hover:bg-ast-accent/30 transition-colors"
-                title={displayName || userEmail || 'Profile'}
+                href="/auth/login"
+                className="text-ast-muted hover:text-ast-accent text-xs transition-colors whitespace-nowrap"
               >
-                {getAvatarInitials()}
+                Sign in
               </Link>
+            ) : (
+              <span className="w-7 h-7" aria-hidden="true" />
             )}
-            {isAdmin && (
-              <Link
-                href="/admin"
-                className="hidden sm:inline text-ast-muted hover:text-ast-accent text-xs transition-colors"
-              >
-                ⚙ Admin
-              </Link>
-            )}
-            <button
-              onClick={handleSignOut}
-              className="text-ast-muted hover:text-red-400 text-xs transition-colors whitespace-nowrap"
-              title="Sign out"
-            >
-              Sign out
-            </button>
           </div>
         </div>
         {/* Ticker bar */}
