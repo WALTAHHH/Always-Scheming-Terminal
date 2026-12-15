@@ -12,6 +12,8 @@
  *     own because a tag can offer more than one candidate and there is no undo;
  *   - "Add alias" opens the form empty-ish (prefilled with the tag) with
  *     autocomplete against /api/v1/entity-aliases.
+ *   - "New entity" is for a tag with no entity at all (e.g. "Disney"): it
+ *     creates one through POST /api/admin/entities, which links the tags.
  *
  * Data: `entityResolution` from /api/admin/pipeline. Writes: POST
  * /api/v1/entity-aliases with `{ alias, canonical_name }`.
@@ -19,6 +21,7 @@
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import AdminCard from "./AdminCard";
+import CreateEntityForm, { type CreatedEntity } from "./CreateEntityForm";
 import { BTN_PRIMARY, BTN_SECONDARY, BTN_SECONDARY_LG, TEXT_INPUT } from "@/components/ui/styles";
 
 export interface UnresolvedTag {
@@ -62,6 +65,7 @@ export default function EntityResolutionPanel({ entityNames, onAliasSaved }: Ent
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [highlighted, setHighlighted] = useState(-1);
   const [toast, setToast] = useState("");
+  const [creating, setCreating] = useState<string | null>(null);
   const latestQuery = useRef("");
   const saveButtonRef = useRef<HTMLButtonElement | null>(null);
   const focusSaveNext = useRef(false);
@@ -94,10 +98,10 @@ export default function EntityResolutionPanel({ entityNames, onAliasSaved }: Ent
 
   // After the form closes, put focus back on the row's "Add alias" button.
   useEffect(() => {
-    if (form || !focusRowAfterClose.current) return;
+    if (form || creating || !focusRowAfterClose.current) return;
     rowButtonRefs.current[focusRowAfterClose.current]?.focus();
     focusRowAfterClose.current = null;
-  }, [form]);
+  }, [form, creating]);
 
   useEffect(() => {
     if (!toast) return;
@@ -106,6 +110,7 @@ export default function EntityResolutionPanel({ entityNames, onAliasSaved }: Ent
   }, [toast]);
 
   function openForm(tag: string, input: string, focusSave: boolean) {
+    setCreating(null);
     focusSaveNext.current = focusSave;
     setForm({ tag, input, saving: false });
     setSuggestions([]);
@@ -119,6 +124,16 @@ export default function EntityResolutionPanel({ entityNames, onAliasSaved }: Ent
     setSuggestions([]);
     setHighlighted(-1);
     focusRowAfterClose.current = tag ?? null;
+  }
+
+  function onEntityCreated(tag: string, result: CreatedEntity) {
+    setCreating(null);
+    setStats((st) => (st ? { ...st, topUnresolved: st.topUnresolved.filter((t) => t.value !== tag) } : st));
+    const linkedText = ` · ${result.linked.toLocaleString()} tag${result.linked === 1 ? "" : "s"} linked`;
+    setToast(`Created "${result.entity}"${linkedText}${result.warning ? `. ${result.warning}` : ""}`);
+    statusRef.current?.focus();
+    onAliasSaved?.();
+    void load();
   }
 
   async function save(tag: string, canonical: string) {
@@ -370,6 +385,16 @@ export default function EntityResolutionPanel({ entityNames, onAliasSaved }: Ent
                         </button>
                       </form>
                     )}
+                    {creating === tag.value && (
+                      <CreateEntityForm
+                        tag={tag.value}
+                        onCreated={(r) => onEntityCreated(tag.value, r)}
+                        onCancel={() => {
+                          setCreating(null);
+                          focusRowAfterClose.current = tag.value;
+                        }}
+                      />
+                    )}
                     {rowError?.tag === tag.value && (
                       <p role="alert" className="mt-1.5 text-xs text-ast-pink">
                         {rowError.message}
@@ -389,18 +414,33 @@ export default function EntityResolutionPanel({ entityNames, onAliasSaved }: Ent
                       >
                         {busy ? "Saving…" : `Map to ${exact}`}
                       </button>
-                    ) : isOpen ? null : (
-                      <button
-                        type="button"
-                        ref={(el) => {
-                          rowButtonRefs.current[tag.value] = el;
-                        }}
-                        aria-expanded={false}
-                        onClick={() => openForm(tag.value, tag.value, false)}
-                        className={BTN_SECONDARY}
-                      >
-                        Add alias
-                      </button>
+                    ) : isOpen || creating === tag.value ? null : (
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          ref={(el) => {
+                            rowButtonRefs.current[tag.value] = el;
+                          }}
+                          aria-expanded={false}
+                          onClick={() => openForm(tag.value, tag.value, false)}
+                          className={BTN_SECONDARY}
+                        >
+                          Add alias
+                        </button>
+                        <button
+                          type="button"
+                          aria-expanded={false}
+                          aria-label={`New entity for ${tag.value}`}
+                          onClick={() => {
+                            closeForm();
+                            setRowError(null);
+                            setCreating(tag.value);
+                          }}
+                          className={BTN_SECONDARY}
+                        >
+                          New entity
+                        </button>
+                      </div>
                     )}
                   </div>
                 </li>

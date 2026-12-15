@@ -76,4 +76,30 @@ describe("EntityResolutionPanel", () => {
     await waitFor(() => expect(posts).toEqual([{ alias: "nintendo", canonical_name: "Nintendo" }]));
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
   });
+
+  it("creates a new entity for a tag with no match and removes the row", async () => {
+    const posts: Array<{ url: string; body: unknown }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === "POST") {
+          posts.push({ url, body: JSON.parse(String(init.body)) });
+          return new Response(JSON.stringify({ ok: true, entity: "Riot", linked: 17, warning: null }), { status: 201 });
+        }
+        if (url.startsWith("/api/admin/pipeline")) return new Response(JSON.stringify(pipeline), { status: 200 });
+        return new Response(JSON.stringify({ results: [] }), { status: 200 });
+      })
+    );
+    const onAliasSaved = vi.fn();
+    render(<EntityResolutionPanel entityNames={[]} onAliasSaved={onAliasSaved} />);
+    fireEvent.click(await screen.findByRole("button", { name: "New entity for Riot" }));
+    const form = screen.getByRole("form", { name: "New entity for Riot" });
+    expect((within(form).getByLabelText("Entity name") as HTMLInputElement).value).toBe("Riot");
+    fireEvent.click(within(form).getByRole("button", { name: "Create entity" }));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain('Created "Riot" · 17 tags linked'));
+    expect(posts).toEqual([
+      { url: "/api/admin/entities", body: { canonical_name: "Riot", entity_type: "company", segment: null, is_public: false, ticker: "" } },
+    ]);
+    expect(onAliasSaved).toHaveBeenCalled();
+  });
 });
