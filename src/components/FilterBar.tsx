@@ -134,7 +134,7 @@ export function FilterBar({ sources, tagCounts, onFilterChange }: FilterBarProps
           // drawer is portalled and may not be mounted yet, so focus on the
           // next frame.
           setDrawerOpen(true);
-          requestAnimationFrame(() => searchInputRef.current?.focus());
+          requestAnimationFrame(() => searchInputRef.current?.focus({ preventScroll: true }));
           break;
         case "close":
           setDrawerOpen(false);

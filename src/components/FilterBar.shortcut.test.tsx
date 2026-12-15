@@ -22,5 +22,7 @@ describe("FilterBar — search shortcut", () => {
     });
 
     await waitFor(() => expect(document.activeElement).toBe(input));
+    // The drawer slid open (it stays mounted off-screen while closed).
+    expect(input.closest(".translate-x-0")).not.toBeNull();
   });
 });
