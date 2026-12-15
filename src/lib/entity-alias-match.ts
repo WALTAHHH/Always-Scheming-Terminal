@@ -6,7 +6,8 @@
  * unit-tested without a live database.
  *
  * Matching rules:
- *  - Case-insensitive, word-boundary matched (`\b`), so "Niantic" does not
+ *  - Word-boundary matched (`\b`), case-insensitive except tickers (see
+ *    findOccurrences), so "Niantic" does not
  *    match inside "Nianticx" and "Niantic's" does match.
  *  - Longest-match-wins: a longer alias that covers a span consumes it, so
  *    "Niantic Spatial" is resolved to the Niantic Spatial entity and the
@@ -65,13 +66,23 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** All word-boundary, case-insensitive start offsets of `alias` in `text`. */
-function findOccurrences(text: string, alias: string): Array<{ start: number; end: number }> {
+/**
+ * All word-boundary start offsets of `alias` in `text`. Names match in any
+ * case. Tickers are short and often ordinary words ("U" in "U.S.", "APP" in
+ * "app"), so they match only as written (capitals) and only at 2+ characters.
+ */
+function findOccurrences(
+  text: string,
+  alias: string,
+  aliasType: string | null = null
+): Array<{ start: number; end: number }> {
   const trimmed = alias.trim();
   if (!trimmed) return [];
+  const isTicker = aliasType === "ticker";
+  if (isTicker && trimmed.length < 2) return [];
 
-  // Global + case-insensitive; keep \b so partial-word hits are rejected.
-  const re = new RegExp(`\\b${escapeRegExp(trimmed)}\\b`, "gi");
+  // Global; keep \b so partial-word hits are rejected.
+  const re = new RegExp(`\\b${escapeRegExp(trimmed)}\\b`, isTicker ? "g" : "gi");
   const found: Array<{ start: number; end: number }> = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) !== null) {
@@ -101,7 +112,7 @@ export function resolveAliasMatches(
 
   const matches: SpanMatch[] = [];
   for (const candidate of aliases) {
-    for (const { start, end } of findOccurrences(text, candidate.alias)) {
+    for (const { start, end } of findOccurrences(text, candidate.alias, candidate.alias_type)) {
       matches.push({
         start,
         end,
