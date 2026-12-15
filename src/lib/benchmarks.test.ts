@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chartPaths, equalWeightChange, equalWeightSeries, normalizedSeries, seriesChange } from "./benchmarks";
+import { chartPaths, equalWeightChange, equalWeightSeries, normalizedSeries, previousClose, seriesChange } from "./benchmarks";
 
 const h = (...closes: number[]) => closes.map((close, i) => ({ date: `d${i}`, close }));
 
@@ -47,5 +47,15 @@ describe("chartPaths", () => {
   });
   it("has no baseline without series", () => {
     expect(chartPaths([])).toEqual({ points: [], baselineY: null });
+  });
+});
+
+describe("previousClose", () => {
+  it("backs the previous close out of price and day change", () => {
+    expect(previousClose({ price: 105, changePercent: 5 })).toBeCloseTo(100);
+    expect(previousClose(null)).toBeNull();
+  });
+  it("rebases a 1D line to it", () => {
+    expect(normalizedSeries(h(102, 105), 2, 100)).toEqual([102, 105]);
   });
 });

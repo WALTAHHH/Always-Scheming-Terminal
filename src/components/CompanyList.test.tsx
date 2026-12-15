@@ -300,6 +300,27 @@ describe("CompanyList benchmarks", () => {
     expect(card("HERO").getAttribute("aria-pressed")).toBe("false");
   });
 
+  it("on 1D shows each card's day change and ends its line there", async () => {
+    render(<CompanyList items={[]} range="1d" onRangeChange={() => {}} />);
+    // The mock quote says ESPO is up 5% on the day.
+    await waitFor(() => expect(card("ESPO").textContent).toContain("▲5.0%"));
+    const line = screen
+      .getByTestId("compare-chart")
+      .querySelector('polyline[data-series="ESPO"]')!
+      .getAttribute("points")!;
+    const ys = line.split(" ").map((p) => Number(p.split(",")[1]));
+    // Rebased to the previous close, the line starts above the 100 baseline.
+    expect(ys[0]).toBeLessThan(Number(screen.getByTestId("compare-chart").querySelector("line")!.getAttribute("y1")));
+  });
+
+  it("stops loading the rest of All after a rate-limit answer", async () => {
+    stockStatus = { EA: 429 };
+    render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
+    await waitFor(() => expect(calls.some((c) => c.url.startsWith("/api/stock/EA?"))).toBe(true));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(calls.some((c) => c.url.startsWith("/api/stock/259960.KS?"))).toBe(false);
+  });
+
   it("has no My list card when signed out", async () => {
     signedIn = false;
     render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);

@@ -36,11 +36,13 @@ function cleanCloses(history: HistoryPoint[] | null | undefined): number[] {
  */
 export function normalizedSeries(
   history: HistoryPoint[] | null | undefined,
-  points = SAMPLE_POINTS
+  points = SAMPLE_POINTS,
+  /** Price that maps to 100; defaults to the first close. 1D passes the previous close. */
+  baseline?: number | null
 ): number[] | null {
   const closes = cleanCloses(history);
   if (closes.length < 2) return null;
-  const base = closes[0];
+  const base = baseline && Number.isFinite(baseline) && baseline > 0 ? baseline : closes[0];
   const out: number[] = [];
   for (let i = 0; i < points; i++) {
     const pos = (i / (points - 1)) * (closes.length - 1);
@@ -52,10 +54,7 @@ export function normalizedSeries(
   return out;
 }
 
-/**
- * The change a rebased series shows, so a card always matches its line. On 1D
- * this is from the first bar of the window, not from the previous close.
- */
+/** The change a rebased series shows at its end, so a card matches its line. */
 export function seriesChange(series: number[] | null): number | null {
   return series && series.length > 0 ? series[series.length - 1] - 100 : null;
 }
@@ -63,10 +62,11 @@ export function seriesChange(series: number[] | null): number | null {
 /** Equal-weight basket: the average of the members' normalized series. Null when none has data. */
 export function equalWeightSeries(
   histories: (HistoryPoint[] | null | undefined)[],
-  points = SAMPLE_POINTS
+  points = SAMPLE_POINTS,
+  baselines: (number | null | undefined)[] = []
 ): number[] | null {
   const series = histories
-    .map((h) => normalizedSeries(h, points))
+    .map((h, i) => normalizedSeries(h, points, baselines[i]))
     .filter((s): s is number[] => s !== null);
   if (series.length === 0) return null;
   return Array.from({ length: points }, (_, i) => series.reduce((sum, s) => sum + s[i], 0) / series.length);
@@ -93,4 +93,11 @@ export function chartPaths(series: number[][]): { points: string[]; baselineY: n
     ),
     baselineY: y(100),
   };
+}
+
+/** The previous close implied by a quote, for rebasing a 1D line; null without a quote. */
+export function previousClose(quote: { price: number; changePercent: number } | null | undefined): number | null {
+  if (!quote || !Number.isFinite(quote.price) || !Number.isFinite(quote.changePercent)) return null;
+  const prev = quote.price / (1 + quote.changePercent / 100);
+  return Number.isFinite(prev) && prev > 0 ? prev : null;
 }
