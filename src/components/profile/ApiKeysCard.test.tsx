@@ -30,7 +30,7 @@ afterEach(() => {
 
 describe("ApiKeysCard create", () => {
   it("names the default key after the date", () => {
-    expect(defaultKeyName(new Date("2026-12-15T04:00:00Z"))).toBe("API key 2026-12-15");
+    expect(defaultKeyName(new Date(2026, 11, 15, 22, 30))).toBe("API key 2026-12-15");
   });
 
   it("enables Create with an empty name and sends the default name", async () => {

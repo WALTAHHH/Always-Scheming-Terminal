@@ -23,7 +23,7 @@ import ProfileCard from "./ProfileCard";
 import SaveStatus from "./SaveStatus";
 import type { SaveFieldStatus } from "./useSaveField";
 import { validateDisplayName } from "@/lib/display-name";
-import { BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL, TEXT_INPUT } from "./styles";
+import { BTN_PRIMARY, BTN_SECONDARY_LG, FIELD_LABEL, TEXT_INPUT } from "./styles";
 
 export interface IdentityCardProps {
   /** Current (possibly unsaved) display-name value. */
@@ -108,7 +108,7 @@ export default function IdentityCard({
               aria-disabled={saving || writesDisabled || !validation.ok}
               // Filled only when there is something to save, so an unchanged name
               // does not shout for attention.
-              className={dirty ? BTN_PRIMARY : `${BTN_SECONDARY} px-4 py-2`}
+              className={dirty ? BTN_PRIMARY : BTN_SECONDARY_LG}
             >
               {saving ? "Saving..." : "Save"}
             </button>

@@ -40,7 +40,7 @@ export const PROFILE_NAV_GROUPS: ProfileNavGroup[] = [
   },
   { label: "Notifications", items: [{ id: "digest", label: "Digest" }] },
   { label: "Plan", items: [{ id: "plan", label: "Plan & API" }] },
-  { label: "Session", items: [{ id: "account", label: "Sign out" }] },
+  { label: "Session", items: [{ id: "account", label: "Account" }] },
 ];
 
 /** Flat, ordered list of every anchor — the mobile strip and scroll-spy use it. */
