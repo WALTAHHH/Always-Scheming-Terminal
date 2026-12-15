@@ -35,21 +35,62 @@ export interface SignalPromptInput {
   categories: string[];
 }
 
+/**
+ * The model rates a few plain factors; the 0–1 score is computed from them in
+ * code. Asking a small model for a single 0–1 number makes it snap to a few
+ * round values (0.7, 0.75, 0.8), which flattens the ranking. Factors also give
+ * users a short, honest explanation of what the score means.
+ */
+export interface RelevanceFactors {
+  /** 0 no listed company affected, 1 slight, 2 noticeable, 3 likely share-price move. */
+  listed_impact: number;
+  /** 0 one small company, 1 one mid-size company, 2 a major company, 3 a segment or the sector. */
+  scale: number;
+  /** 0 rumour or opinion, 1 reported but unconfirmed, 2 confirmed by the company or a filing. */
+  certainty: number;
+  /** The article bundles several unrelated stories (newsletter, weekly recap, "five things"). */
+  roundup: boolean;
+}
+
 export interface ScoredSignal {
   signal_type: string;
   summary: string;
   companies: string[];
+  factors: RelevanceFactors;
   investment_relevance_score: number;
   reasoning: string;
 }
 
-export const RELEVANCE_RUBRIC = `Score investment_relevance_score for an investor who holds listed gaming companies and gaming ETFs. The question is: how much could this news move the share price of a listed company involved, or the gaming sector as a whole?
-- 0.90 to 1.00: likely to move a listed company's share price on its own. Examples: an acquisition that is large next to the buyer's market cap or that takes over a listed company; guidance raised or cut; results far from expectations; layoffs of 10% or more at a listed company; regulation or a platform policy change that hits the whole sector.
-- 0.70 to 0.89: material for a company or segment, but unlikely to move a share price alone. Examples: mid-size acquisitions or funding rounds of $100M or more; results roughly in line; a CEO or CFO change at a listed company; large layoffs at a big private studio.
-- 0.40 to 0.69: worth knowing. Examples: funding under $100M; a small private studio closing; a launch with commercial numbers; leadership moves at private companies.
-- 0.10 to 0.39: background. Commentary, previews, minor launches, hiring news.
-- 0.00 to 0.09: noise, or not about the gaming business.
-Judge size against the company: use the market cap given below when there is one. News that only involves small private companies rarely belongs above 0.70. Use the whole range; do not default to 0.7 or 0.8.`;
+/** Highest score a roundup can get: it repeats stories that are scored on their own. */
+export const ROUNDUP_CAP = 0.35;
+
+const ROUNDUP_TITLE = /\b(hot (five|ten|\d+)|round-?up|this week in|week in review|news ?letter|weekly recap|daily recap|(five|ten|\d+) things)\b/i;
+
+/** Title-based roundup check, a backstop for when the model misses one. */
+export function looksLikeRoundup(title: string): boolean {
+  return ROUNDUP_TITLE.test(title);
+}
+
+/** Marks a scored signal as a roundup when its title says so, even if the model missed it. */
+export function withRoundupBackstop(scored: ScoredSignal, title: string): ScoredSignal {
+  if (scored.factors.roundup || !looksLikeRoundup(title)) return scored;
+  const factors = { ...scored.factors, roundup: true };
+  return { ...scored, factors, investment_relevance_score: computeRelevance(factors) };
+}
+
+/** Score = 0.05 + 0.55 × listed impact + 0.25 × scale + 0.15 × certainty, each as a share of its maximum. */
+export function computeRelevance(f: RelevanceFactors): number {
+  const raw = 0.05 + 0.55 * (f.listed_impact / 3) + 0.25 * (f.scale / 3) + 0.15 * (f.certainty / 2);
+  const score = Math.round(Math.min(raw, 1) * 100) / 100;
+  return f.roundup ? Math.min(score, ROUNDUP_CAP) : score;
+}
+
+export const RELEVANCE_RUBRIC = `Rate how much this news matters to an investor who holds listed gaming companies and gaming ETFs, using these factors. Be strict: most news is 0 or 1 on listed_impact.
+- listed_impact (0-3): how much could it move the share price of the most affected LISTED company? 0 = no listed company is materially affected (only private companies, or commentary). 1 = slight: relevant to a listed company but small next to its market cap. 2 = noticeable for that company, but probably not a share-price move on its own. 3 = likely to move the share price: guidance raised or cut, results far from expectations, an acquisition that is large next to the buyer's market cap or takes over a listed company, layoffs of 10% or more at a listed company, regulation or a platform change that hits the sector.
+- scale (0-3): who is involved? 0 = one small company. 1 = one mid-size company or a notable private studio. 2 = a major company (a top publisher, platform holder or one of the largest private studios). 3 = a whole segment or the sector.
+- certainty (0-2): 0 = rumour, speculation or opinion. 1 = reported by press, not confirmed. 2 = confirmed by the company, a filing or a regulator.
+- roundup (true/false): true if the article bundles several unrelated stories (a newsletter, weekly recap, "five things" list). Rate the factors for its biggest story anyway.
+Use the market cap given below to judge size against the company.`;
 
 function describeCompany(c: CompanyContext): string {
   const parts: string[] = [];
@@ -79,8 +120,9 @@ Return only a JSON object, no markdown, with:
 - signal_type: one of ${SIGNAL_TYPES.join(", ")}
 - summary: one declarative sentence, at most 120 characters, stating the fact (company, action, number if known). Good: "Microsoft cuts 3,200 Xbox roles, closing Bethesda studios." Bad: "Xbox is undergoing restructuring."
 - companies: the specific companies involved, by name; empty array if none
-- investment_relevance_score: a number from 0 to 1 following the rubric
-- reasoning: one sentence a reader would understand, saying why it scored where it did`;
+- listed_impact, scale, certainty: whole numbers as defined above
+- roundup: true or false
+- reasoning: one plain sentence a reader would understand, saying what makes this matter or not (name the listed company if there is one)`;
 }
 
 /** Parse and validate a model reply. Returns null when it doesn't fit. */
@@ -93,16 +135,23 @@ export function parseScoredSignal(text: string | null | undefined): ScoredSignal
   } catch {
     return null;
   }
-  const p = parsed as Partial<ScoredSignal>;
+  const p = parsed as Record<string, unknown>;
   if (!p || typeof p !== "object") return null;
-  if (!p.signal_type || !(SIGNAL_TYPES as readonly string[]).includes(p.signal_type)) return null;
+  if (typeof p.signal_type !== "string" || !(SIGNAL_TYPES as readonly string[]).includes(p.signal_type)) return null;
   if (typeof p.summary !== "string" || !p.summary) return null;
-  if (typeof p.investment_relevance_score !== "number" || Number.isNaN(p.investment_relevance_score)) return null;
+  const rating = (v: unknown, max: number): number | null =>
+    typeof v === "number" && Number.isFinite(v) ? Math.min(Math.max(Math.round(v), 0), max) : null;
+  const listed_impact = rating(p.listed_impact, 3);
+  const scale = rating(p.scale, 3);
+  const certainty = rating(p.certainty, 2);
+  if (listed_impact === null || scale === null || certainty === null) return null;
+  const factors: RelevanceFactors = { listed_impact, scale, certainty, roundup: p.roundup === true };
   return {
     signal_type: p.signal_type,
     summary: p.summary,
     companies: Array.isArray(p.companies) ? p.companies.filter((c): c is string => typeof c === "string") : [],
-    investment_relevance_score: Math.min(Math.max(p.investment_relevance_score, 0), 1),
+    factors,
+    investment_relevance_score: computeRelevance(factors),
     reasoning: typeof p.reasoning === "string" ? p.reasoning : "",
   };
 }

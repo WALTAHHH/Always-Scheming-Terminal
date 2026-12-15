@@ -2,7 +2,15 @@
  * Admin preview: re-score recent signals with the v2 rubric prompt and return
  * old and new scores side by side. Read-only: nothing is written.
  */
-import { buildSignalPrompt, parseScoredSignal, type CompanyContext } from "./signal-prompt";
+import { clusterItems } from "./cluster";
+import {
+  buildSignalPrompt,
+  parseScoredSignal,
+  withRoundupBackstop,
+  type CompanyContext,
+  type RelevanceFactors,
+} from "./signal-prompt";
+import type { FeedItem } from "./database.types";
 
 export const PREVIEW_LIMIT = 50;
 const CONCURRENCY = 5;
@@ -18,6 +26,9 @@ export interface PreviewRow {
   new_score: number | null;
   new_type: string | null;
   new_reasoning: string | null;
+  factors: RelevanceFactors | null;
+  /** Signals on the same story, merged the way the public Signals list merges them. */
+  report_count: number;
   error: string | null;
 }
 
@@ -26,7 +37,7 @@ interface SignalRow {
   content_id: string;
   signal_type: string;
   investment_relevance_score: number;
-  content: { title: string | null; body: string | null; url: string | null; tags: Record<string, string[]> | null } | null;
+  content: { title: string | null; body: string | null; url: string | null; published_at: string | null; tags: Record<string, string[]> | null } | null;
 }
 
 interface EntityRow {
@@ -84,11 +95,25 @@ export async function runScorePreview(
 ): Promise<PreviewResult> {
   const { data, error } = await db
     .from("signals")
-    .select("id, content_id, signal_type, investment_relevance_score, content:content_id (title, body, url, tags)")
+    .select("id, content_id, signal_type, investment_relevance_score, content:content_id (title, body, url, published_at, tags)")
     .order("created_at", { ascending: false })
     .limit(limit);
   if (error) throw new Error("Could not read signals");
-  const signals = (data ?? []) as SignalRow[];
+  const allSignals = (data ?? []) as SignalRow[];
+
+  // Merge signals on the same story (same title clustering as /api/v1/signals),
+  // so each story is scored once and shown once.
+  const byId = new Map(allSignals.map((s) => [s.id, s]));
+  const clusters = clusterItems(
+    allSignals.map((s) => ({ id: s.id, title: s.content?.title ?? "", published_at: s.content?.published_at ?? null }) as unknown as FeedItem)
+  );
+  const reportCount = new Map<string, number>();
+  const signals: SignalRow[] = clusters.map((c) => {
+    const members = [c.lead, ...c.related].map((m) => byId.get(m.id)!).filter(Boolean);
+    const best = members.reduce((a, b) => (b.investment_relevance_score > a.investment_relevance_score ? b : a));
+    reportCount.set(best.id, members.length);
+    return best;
+  });
 
   // Company context comes from resolved company tags (entity_id set by ingest
   // through aliases), so "Blizzard" in a story still finds Activision Blizzard.
@@ -142,15 +167,18 @@ export async function runScorePreview(
         categories: tags.category ?? [],
       });
       const r = await scoreOne(prompt, apiKey, fetchImpl);
+      const parsed = "parsed" in r && r.parsed ? withRoundupBackstop(r.parsed, s.content?.title ?? "") : null;
       rows[i] = {
         signal_id: s.id,
         title: s.content?.title ?? "(no title)",
         url: s.content?.url ?? null,
         signal_type: s.signal_type,
         old_score: s.investment_relevance_score,
-        new_score: "parsed" in r && r.parsed ? r.parsed.investment_relevance_score : null,
-        new_type: "parsed" in r && r.parsed ? r.parsed.signal_type : null,
-        new_reasoning: "parsed" in r && r.parsed ? r.parsed.reasoning : null,
+        new_score: parsed ? parsed.investment_relevance_score : null,
+        new_type: parsed ? parsed.signal_type : null,
+        new_reasoning: parsed ? parsed.reasoning : null,
+        factors: parsed ? parsed.factors : null,
+        report_count: reportCount.get(s.id) ?? 1,
         error: "error" in r ? (r.error ?? null) : null,
       };
     }
