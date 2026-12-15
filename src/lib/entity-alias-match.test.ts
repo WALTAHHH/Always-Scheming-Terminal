@@ -244,6 +244,19 @@ describe("ticker aliases", () => {
     expect(names("an ea of sorts", [EA])).toEqual([]);
   });
 
+  it("matches 4+ letter tickers in title case, not lower case", () => {
+    const SONY = ticker("SONY", "Sony Interactive Entertainment");
+    const META = ticker("META", "Meta");
+    expect(names("Sony announced a new PS5", [SONY])).toEqual(["Sony Interactive Entertainment"]);
+    expect(names("the current meta favours tanks", [META])).toEqual([]);
+  });
+
+  it("keeps other alias types case-insensitive, including a missing type", () => {
+    expect(names("ea sports fc", [{ ...EA, alias: "EA Sports", alias_type: null }])).toEqual([
+      "Electronic Arts",
+    ]);
+  });
+
   it("still matches names in any case", () => {
     expect(names("NIANTIC SPATIAL raises funds", [NIANTIC_SPATIAL])).toEqual(["Niantic Spatial"]);
   });

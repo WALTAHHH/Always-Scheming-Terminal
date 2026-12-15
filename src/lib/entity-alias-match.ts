@@ -69,7 +69,8 @@ function escapeRegExp(text: string): string {
 /**
  * All word-boundary start offsets of `alias` in `text`. Names match in any
  * case. Tickers are short and often ordinary words ("U" in "U.S.", "APP" in
- * "app"), so they match only as written (capitals) and only at 2+ characters.
+ * "app", "META" in "the meta"), so they match only in capitals (or title case
+ * for 4+ letters) and only at 2+ characters.
  */
 function findOccurrences(
   text: string,
@@ -81,8 +82,14 @@ function findOccurrences(
   const isTicker = aliasType === "ticker";
   if (isTicker && trimmed.length < 2) return [];
 
-  // Global; keep \b so partial-word hits are rejected.
-  const re = new RegExp(`\\b${escapeRegExp(trimmed)}\\b`, isTicker ? "g" : "gi");
+  // Global; keep \b so partial-word hits are rejected. An all-letter ticker of
+  // 4+ letters also matches in title case ("SONY" -> "Sony"), since some
+  // companies are written that way and have no other alias for it.
+  const pattern =
+    isTicker && /^[A-Z]{4,}$/.test(trimmed)
+      ? `(?:${trimmed}|${trimmed[0]}${trimmed.slice(1).toLowerCase()})`
+      : escapeRegExp(trimmed);
+  const re = new RegExp(`\\b${pattern}\\b`, isTicker ? "g" : "gi");
   const found: Array<{ start: number; end: number }> = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) !== null) {
