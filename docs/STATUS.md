@@ -4,7 +4,7 @@ As of 2026-12-15. Last commit on `main`: 2026-12-15 (Companies redesign).
 
 ## Built
 - Ingestion from RSS sources (19 per Matt), with Gemini tagging and importance scoring. Pipeline: ingest, extract signals, retag (decision 003). Ingest stores a Gemini embedding for each new item; `scripts/backfill-embeddings.ts` fills older gaps.
-- Feed, signal panel, and a company drawer covering about 75 companies. The drawer shows who owns a company and what it owns (decision 008).
+- Feed beside a Signals briefing ranked by impact (Top 3, also notable, the rest collapsed; decision 009), and a company drawer covering about 75 companies. The drawer shows who owns a company and what it owns (decision 008).
 - Companies view: a `/companies` page (the header's Markets link) with a sortable table on wide screens, and the same dense list as the phone Companies tab. Lists: My list (the watchlist), All and segments. Benchmarks (My list equal weight, S&P 500, Nasdaq 100, ESPO, HERO) with a compare chart; the AS Primitives Index is one line that opens its detail.
 - PWA and mobile support.
 - RAG `/api/v1/brief` endpoint and an MCP server with 4 tools (`ast_brief` and item, entity and signal lookups).

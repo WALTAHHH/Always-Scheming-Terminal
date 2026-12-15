@@ -24,7 +24,7 @@ export async function GET(request: Request) {
   let query = supabase
     .from("signals")
     .select(`
-      id, signal_type, summary, investment_relevance_score, created_at,
+      id, signal_type, summary, investment_relevance_score, created_at, raw_llm_output,
       content:content_id (
         id, title, url, published_at,
         content_tags (value, dimension, entity_id)
@@ -58,6 +58,11 @@ export async function GET(request: Request) {
       signal_type: signal.signal_type,
       summary: signal.summary,
       investment_relevance_score: signal.investment_relevance_score,
+      // The extractor's one-sentence explanation of the score, when stored.
+      reasoning:
+        typeof signal.raw_llm_output?.reasoning === "string"
+          ? (signal.raw_llm_output.reasoning as string)
+          : null,
       companies: companyTags,
       title: signal.content?.title || "",
       url: signal.content?.url || "",
@@ -122,10 +127,12 @@ export async function GET(request: Request) {
     const candidates = [cluster.lead, ...cluster.related]
       .map((item) => signalByContentId.get(item.id))
       .filter((s): s is NonNullable<typeof s> => s != null);
-    // Pick highest scoring signal among candidates
-    return candidates.reduce((best, s) =>
-      s.investment_relevance_score > best.investment_relevance_score ? s : best
+    // Pick highest scoring signal among candidates; report_count says how
+    // many signals were on the same story.
+    const best = candidates.reduce((top, s) =>
+      s.investment_relevance_score > top.investment_relevance_score ? s : top
     );
+    return { ...best, report_count: candidates.length };
   }).filter(Boolean);
 
   // Strip internal content_id field from final response, then order newest-first

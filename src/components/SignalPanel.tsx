@@ -9,15 +9,14 @@ import { SourceFavicon } from "./SourceFavicon";
 import { TimeAgo } from "./TimeAgo";
 import {
   DEFAULT_EXPANSION,
-  getHiddenCount,
   readExpansion,
-  sliceVisible,
   toggleSection,
   writeExpansion,
   type ExpansionState,
   type SectionId,
 } from "@/lib/sectionExpansion";
 import { getSignalChip, getSignalStripeClass } from "@/lib/chip-styles";
+import { buildBrief, type BriefWindow, type Ranked } from "@/lib/signal-brief";
 
 interface SignalPanelProps {
   items: FeedItem[];
@@ -66,6 +65,10 @@ interface DbSignal {
   url: string;
   published_at: string | null;
   created_at: string | null;
+  /** The extractor's one-sentence explanation of the score, if stored. */
+  reasoning?: string | null;
+  /** Signals on the same story, merged into this one. */
+  report_count?: number | null;
 }
 
 function getHoursAgo(dateStr: string | null): number {
@@ -170,40 +173,18 @@ interface WatchlistApiEntry {
   entity?: { canonical_name?: string | null; ticker?: string | null } | null;
 }
 
-/**
- * Inline "Show N more" / "Show less" control for a capped section. Renders
- * nothing when the section fits inside the collapsed cap. `aria-expanded`
- * conveys the state and the button is a plain toggle, so expanding never
- * remounts the scroll container (the panel keeps its scroll position and the
- * content below simply grows).
- */
-function SectionToggle({
-  hidden,
-  expanded,
-  onToggle,
-  accentClass,
-}: {
-  hidden: number;
-  expanded: boolean;
-  onToggle: () => void;
-  accentClass: string;
-}) {
-  if (!expanded && hidden <= 0) return null;
-  return (
-    <button
-      type="button"
-      aria-expanded={expanded}
-      onClick={onToggle}
-      className={`text-[11px] font-medium px-2 py-1 rounded border border-transparent hover:border-ast-border transition-colors ${accentClass}`}
-    >
-      {expanded ? "Show less" : `Show ${hidden} more`}
-    </button>
-  );
-}
-
 export function SignalPanel({ items, initialFilter = "all", onHide }: SignalPanelProps) {
   const [expandedStory] = useState<string | null>(null); // kept for future use
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>(initialFilter);
+  const [briefWindow, setBriefWindow] = useState<BriefWindow>("week");
+  // Ranking uses the current time; set after mount so server and client
+  // render the same (empty-until-fetched) markup.
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 5 * 60_000);
+    return () => clearInterval(t);
+  }, []);
   const [signals, setSignals] = useState<DbSignal[]>([]);
   // Lowercased canonical names + tickers of the companies the user watches.
   const [watchedNames, setWatchedNames] = useState<Set<string>>(new Set());
@@ -276,154 +257,219 @@ export function SignalPanel({ items, initialFilter = "all", onHide }: SignalPane
     );
   }, [signals, sourceFilter, watchedNames]);
   
-  // Capped views: each section renders the top N (collapsed) or every item
-  // (expanded). The signals fetch already returns up to the API's default
-  // limit, so expanding never triggers another request.
-  const shownSignals = useMemo(
-    () => sliceVisible(visibleSignals, expansion.signals),
-    [visibleSignals, expansion.signals]
+  const brief = useMemo(
+    () =>
+      buildBrief(visibleSignals, {
+        now: now ?? 0,
+        watched: watchedNames,
+        window: briefWindow,
+      }),
+    [visibleSignals, now, watchedNames, briefWindow]
   );
-  const hiddenSignals = getHiddenCount(visibleSignals.length, expansion.signals);
+  const inWindow = brief.top.length + brief.notable.length + brief.rest.length;
+  const restOpen = expansion.signals;
+
+  const open = (url: string) => window.open(url, "_blank", "noopener,noreferrer");
+
+  const emptyText =
+    sourceFilter === "watchlist"
+      ? "No signals for the companies you watch yet. Watch more companies to widen the net."
+      : sourceFilter === "deals"
+        ? "No deals or earnings yet"
+        : "No signals extracted yet";
+
+  const meta = (r: Ranked<DbSignal>) => {
+    const s = r.signal;
+    const reports = s.report_count ?? 1;
+    return (
+      <div className="flex items-center gap-2 mt-2 flex-wrap text-[10px] text-ast-muted">
+        {s.companies.slice(0, 3).map((c) => (
+          <CompanyTag key={c} name={c} />
+        ))}
+        {r.watched && <span className="text-ast-gold" title="On your watchlist">★ watched</span>}
+        {reports > 1 && <span>{reports} reports</span>}
+        {(s.published_at || s.created_at) && (
+          <TimeAgo date={s.published_at || s.created_at} relativeOnly className="text-ast-muted text-[10px]" />
+        )}
+        <span
+          className="ml-auto"
+          title="Relevance, 0 to 100: how strongly this looks like a market-moving event."
+          data-testid="signal-relevance"
+        >
+          Relevance {relevancePercent(s.investment_relevance_score)}
+        </span>
+      </div>
+    );
+  };
+
+  const row = (r: Ranked<DbSignal>, quiet: boolean) => {
+    const s = r.signal;
+    const badge = getSignalBadge(s.signal_type);
+    return (
+      <li key={s.id}>
+        <button
+          type="button"
+          onClick={() => open(s.url)}
+          className="w-full text-left flex items-baseline gap-2 py-2 border-b border-ast-border/50 group"
+        >
+          <span className={`${badge.className} w-[4.25rem] justify-center`}>{badge.label}</span>
+          <span
+            className={`flex-1 min-w-0 leading-snug group-hover:text-ast-accent transition-colors ${
+              quiet ? "text-ast-muted text-xs" : "text-ast-text text-[13px]"
+            }`}
+          >
+            {r.watched && <span className="text-ast-gold mr-1" title="On your watchlist">★</span>}
+            {s.summary}
+          </span>
+          {(s.published_at || s.created_at) && (
+            <TimeAgo
+              date={s.published_at || s.created_at}
+              relativeOnly
+              className="text-ast-muted text-[10px] flex-shrink-0"
+            />
+          )}
+        </button>
+      </li>
+    );
+  };
 
   return (
     <div className="h-full flex flex-col bg-ast-bg">
-
-      
       <div className="flex-1 overflow-y-auto flex flex-col">
         <div className="max-w-5xl mx-auto w-full">
-          {/* DB Signals Section */}
-          <div className="border-b border-ast-border">
-            <div className="sticky top-0 px-4 py-2 bg-ast-bg/95 backdrop-blur-sm border-b border-ast-border/50 flex items-center gap-1.5 flex-wrap">
-              <span className="text-ast-accent text-xs font-semibold tracking-wide mr-1">
-                ⚡ SIGNALS · {visibleSignals.length}
-              </span>
-              {FILTER_CHIPS.map(({ value, label }) => {
-                const active = sourceFilter === value;
-                return (
-                  <button
-                    key={value}
-                    type="button"
-                    onClick={() => setSourceFilter(value)}
-                    aria-pressed={active}
-                    className={`text-[10px] px-2 py-0.5 rounded-full border transition-colors ${
-                      active
-                        ? "bg-ast-accent/20 border-ast-accent/40 text-ast-accent"
-                        : "border-ast-border text-ast-muted hover:text-ast-text hover:border-ast-accent/40"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-              {onHide && (
+          <div className="sticky top-0 z-10 px-4 py-2 bg-ast-bg/95 backdrop-blur-sm border-b border-ast-border/50 flex items-center gap-1.5 flex-wrap">
+            <span className="text-ast-accent text-xs font-semibold tracking-wide mr-1">
+              ⚡ SIGNALS · {visibleSignals.length}
+            </span>
+            <div className="inline-flex border border-ast-border rounded overflow-hidden mr-1" role="group" aria-label="Time window">
+              {(
+                [
+                  { value: "today", label: "Today" },
+                  { value: "week", label: "This week" },
+                ] as const
+              ).map(({ value, label }) => (
                 <button
+                  key={value}
                   type="button"
-                  onClick={onHide}
-                  title="Hide signals (feed only)"
-                  aria-label="Hide signals"
-                  className="ml-auto hidden sm:inline-flex items-center gap-1 text-[10px] text-ast-muted hover:text-ast-text px-2 py-0.5 rounded border border-transparent hover:border-ast-border transition-colors"
+                  onClick={() => setBriefWindow(value)}
+                  aria-pressed={briefWindow === value}
+                  className={`text-[10px] px-2 py-0.5 transition-colors ${
+                    briefWindow === value
+                      ? "bg-ast-accent/15 text-ast-accent"
+                      : "text-ast-muted hover:text-ast-text"
+                  }`}
                 >
-                  Hide ⇥
+                  {label}
                 </button>
-              )}
+              ))}
             </div>
-            <div className="px-4 py-3 space-y-3">
-              {visibleSignals.length === 0 ? (
-                <p className="text-ast-muted text-xs">
-                  {sourceFilter === "watchlist"
-                    ? "No signals for the companies you watch yet. Watch more companies to widen the net."
-                    : sourceFilter === "deals"
-                      ? "No deals or earnings yet"
-                      : "No signals extracted yet"}
-                </p>
-              ) : (
-                shownSignals.map((signal) => {
-                  const badge = getSignalBadge(signal.signal_type);
-                  const scoreColor = signal.investment_relevance_score >= 0.8 
-                    ? "text-ast-mint" 
-                    : "text-ast-gold";
-                  
-                  return (
-                    <div
-                      key={signal.id}
-                      onClick={() => window.open(signal.url, '_blank', 'noopener,noreferrer')}
-                      className={`block group rounded hover:bg-ast-mint/5 cursor-pointer transition-colors -mx-2 px-2 border-l-2 ${getSignalBorderColor(signal.signal_type)}`}
-                    >
-                      <div className="flex items-start gap-2">
-                        <span className={badge.className}>
-                          {badge.label}
-                        </span>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-ast-text text-sm font-medium leading-snug line-clamp-3 sm:line-clamp-2 group-hover:text-ast-accent transition-colors">
-                            {signal.summary}
-                          </p>
-                          <div className="flex items-center gap-2 mt-1 flex-wrap">
-                            <div className="relative inline-flex group/tip">
-                              <span
-                                className={`${scoreColor} text-[10px] cursor-help`}
-                                title="Relevance, 0 to 100: how strongly this looks like a market-moving event."
-                                data-testid="signal-relevance"
-                              >
-                                Relevance {relevancePercent(signal.investment_relevance_score)}
-                              </span>
-                              <div className="absolute left-0 top-full mt-1 hidden group-hover/tip:block z-50">
-                                <div className="px-3 py-2 rounded text-[10px] min-w-[210px] border border-ast-border bg-ast-surface shadow-lg text-ast-text">
-                                  <div className="flex flex-col gap-1">
-                                    <div className="flex items-baseline justify-between">
-                                      <span className="text-ast-muted">Relevance</span>
-                                      <span className={`text-sm font-bold ${scoreColor}`}>
-                                        {relevancePercent(signal.investment_relevance_score)}
-                                      </span>
-                                    </div>
-                                    <div className="flex items-baseline justify-between">
-                                      <span className="text-ast-muted">Signal</span>
-                                      <span className="text-ast-text font-medium">
-                                        {formatSignalType(signal.signal_type)}
-                                      </span>
-                                    </div>
-                                  </div>
-                                  <div className="mt-1.5 pt-1.5 border-t border-ast-border/50 text-ast-muted leading-snug">
-                                    Relevance, 0 to 100. Higher means stronger evidence of a market-moving event.
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-                            {(signal.published_at || signal.created_at) && (
-                              <TimeAgo
-                                date={signal.published_at || signal.created_at}
-                                relativeOnly
-                                className="text-ast-muted text-[10px]"
-                              />
-                            )}
-                            {signal.companies.length > 0 && (
-                              <div className="flex gap-1">
-                                {signal.companies.slice(0, 3).map((c) => (
-                                  <CompanyTag key={c} name={c} />
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-              <SectionToggle
-                hidden={hiddenSignals}
-                expanded={expansion.signals}
-                onToggle={() => handleToggleSection("signals")}
-                accentClass="text-ast-accent"
-              />
-
-
-            </div>
+            {FILTER_CHIPS.map(({ value, label }) => {
+              const active = sourceFilter === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setSourceFilter(value)}
+                  aria-pressed={active}
+                  className={`text-[10px] px-2 py-0.5 rounded-full border transition-colors ${
+                    active
+                      ? "bg-ast-accent/20 border-ast-accent/40 text-ast-accent"
+                      : "border-ast-border text-ast-muted hover:text-ast-text hover:border-ast-accent/40"
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+            {onHide && (
+              <button
+                type="button"
+                onClick={onHide}
+                title="Hide signals (feed only)"
+                aria-label="Hide signals"
+                className="ml-auto hidden sm:inline-flex items-center gap-1 text-[10px] text-ast-muted hover:text-ast-text px-2 py-0.5 rounded border border-transparent hover:border-ast-border transition-colors"
+              >
+                Hide ⇥
+              </button>
+            )}
           </div>
-  
+
+          <div className="px-4 pb-4">
+            {visibleSignals.length === 0 ? (
+              <p className="text-ast-muted text-xs py-3">{emptyText}</p>
+            ) : now !== null && inWindow === 0 ? (
+              <p className="text-ast-muted text-xs py-3">
+                Nothing in the last 24 hours.{" "}
+                <button type="button" className="text-ast-accent hover:underline" onClick={() => setBriefWindow("week")}>
+                  Show this week
+                </button>
+              </p>
+            ) : (
+              <>
+                <div className="flex justify-between text-[10px] uppercase tracking-wider text-ast-muted mt-3 mb-2">
+                  <span>Top {brief.top.length} · {briefWindow === "today" ? "today" : "this week"}</span>
+                  <span title="Relevance, fading over about a day and a half, plus more outlets on the story and your watchlist">
+                    ranked by impact
+                  </span>
+                </div>
+                <ol className="space-y-2.5">
+                  {brief.top.map((r, i) => {
+                    const s = r.signal;
+                    const badge = getSignalBadge(s.signal_type);
+                    return (
+                      <li key={s.id}>
+                        <article
+                          onClick={() => open(s.url)}
+                          className={`group cursor-pointer rounded border border-ast-border border-l-2 ${getSignalBorderColor(s.signal_type)} bg-ast-surface/40 hover:bg-ast-surface/70 transition-colors px-3 py-2.5`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <span className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-sm bg-ast-border text-ast-text text-[10px] font-semibold">
+                              {i + 1}
+                            </span>
+                            <span className={badge.className}>{badge.label}</span>
+                            <span className="text-[10px] text-ast-muted">{formatSignalType(s.signal_type)}</span>
+                          </div>
+                          <h3 className="mt-1.5 text-[15px] font-semibold text-ast-text leading-snug group-hover:text-ast-accent transition-colors">
+                            {s.summary}
+                          </h3>
+                          {s.reasoning && (
+                            <p className="mt-1 text-xs text-ast-muted leading-relaxed line-clamp-2">{s.reasoning}</p>
+                          )}
+                          {meta(r)}
+                        </article>
+                      </li>
+                    );
+                  })}
+                </ol>
+
+                {brief.notable.length > 0 && (
+                  <>
+                    <div className="flex justify-between text-[10px] uppercase tracking-wider text-ast-muted mt-4 mb-1">
+                      <span>Also notable</span>
+                      <span>{brief.notable.length}</span>
+                    </div>
+                    <ul>{brief.notable.map((r) => row(r, false))}</ul>
+                  </>
+                )}
+
+                {brief.rest.length > 0 && (
+                  <div className="mt-2">
+                    <button
+                      type="button"
+                      aria-expanded={restOpen}
+                      onClick={() => handleToggleSection("signals")}
+                      className="text-[11px] font-medium text-ast-accent py-1.5 hover:underline"
+                    >
+                      {restOpen ? "Hide the rest ▴" : `Everything else (${brief.rest.length}) ▾`}
+                    </button>
+                    {restOpen && <ul>{brief.rest.map((r) => row(r, true))}</ul>}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
         </div>
-
       </div>
-
     </div>
   );
 }
