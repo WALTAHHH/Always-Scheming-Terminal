@@ -21,9 +21,9 @@ const signals = [
   { id: "s2", content_id: "c2", signal_type: "layoffs", investment_relevance_score: 0.64, content: { title: "Studio cuts staff", body: null, url: null, tags: {} } },
 ];
 
-function geminiReply(score: number) {
+function geminiReply(listed_impact: number, roundup = false) {
   return new Response(
-    JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ signal_type: "acquisition", summary: "s", companies: [], investment_relevance_score: score, reasoning: "why" }) }] } }] }),
+    JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ signal_type: "acquisition", summary: "s", companies: [], listed_impact, scale: 2, certainty: 2, roundup, reasoning: "why" }) }] } }] }),
     { status: 200 }
   );
 }
@@ -36,7 +36,7 @@ describe("runScorePreview", () => {
     const prompts: string[] = [];
     const fetchImpl = vi.fn(async (_url: string, init: RequestInit) => {
       prompts.push(JSON.parse(String(init.body)).contents[0].parts[0].text);
-      return geminiReply(prompts.length === 1 ? 0.71 : 0.35);
+      return geminiReply(prompts.length === 1 ? 2 : 1);
     }) as unknown as typeof fetch;
 
     const { rows, warning } = await runScorePreview(db, "key", { fetchImpl });
@@ -49,6 +49,29 @@ describe("runScorePreview", () => {
     expect(db.calls).toEqual(["signals", "content_tags"]);
   });
 
+  it("merges signals on the same story into one row and scores it once", async () => {
+    const now = Date.now();
+    const dupes = [
+      { id: "d1", content_id: "c1", signal_type: "acquisition", investment_relevance_score: 0.7, content: { title: "Activision acquires Methodical Games to lead development on next Halo title", body: "b", url: null, published_at: new Date(now - 3600e3).toISOString(), tags: {} } },
+      { id: "d2", content_id: "c2", signal_type: "acquisition", investment_relevance_score: 0.72, content: { title: "Activision acquires Methodical Games to develop next Halo title", body: "b", url: null, published_at: new Date(now - 5 * 3600e3).toISOString(), tags: {} } },
+      { id: "d3", content_id: "c3", signal_type: "layoffs", investment_relevance_score: 0.7, content: { title: "Playrix cuts staff from 4,500 to under 900", body: "b", url: null, published_at: new Date(now - 2 * 3600e3).toISOString(), tags: {} } },
+    ];
+    const fetchImpl = vi.fn(async () => geminiReply(1)) as unknown as typeof fetch;
+    const { rows } = await runScorePreview(stubDb(dupes, []), "key", { fetchImpl });
+    expect(rows.map((r) => [r.signal_id, r.report_count])).toEqual([["d2", 2], ["d3", 1]]);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("caps roundups, from the model's flag or the title", async () => {
+    const roundup = [
+      { id: "r1", content_id: "c1", signal_type: "layoffs", investment_relevance_score: 0.7, content: { title: "Hot Five: Xbox layoffs, AppLovin's ad spend and Lilith's new hit", body: "b", url: null, published_at: null, tags: {} } },
+    ];
+    const fetchImpl = vi.fn(async () => geminiReply(3, false)) as unknown as typeof fetch;
+    const { rows } = await runScorePreview(stubDb(roundup, []), "key", { fetchImpl });
+    expect(rows[0].new_score).toBe(0.35);
+    expect(rows[0].factors?.roundup).toBe(true);
+  });
+
   it("records a failed call per row instead of failing the whole preview", async () => {
     const db = stubDb(signals, []);
     const fetchImpl = vi.fn(async () => new Response("rate limited", { status: 429 })) as unknown as typeof fetch;
@@ -59,14 +82,14 @@ describe("runScorePreview", () => {
 
   it("never writes: only selects are used", async () => {
     const db = stubDb(signals, []);
-    const fetchImpl = vi.fn(async () => geminiReply(0.5)) as unknown as typeof fetch;
+    const fetchImpl = vi.fn(async () => geminiReply(1)) as unknown as typeof fetch;
     await runScorePreview(db, "key", { fetchImpl });
     expect(db.calls.every((t) => t === "signals" || t === "content_tags")).toBe(true);
   });
 
   it("warns instead of silently dropping company context when the tag lookup fails", async () => {
     const db = stubDb(signals, [], { message: "boom" });
-    const fetchImpl = vi.fn(async () => geminiReply(0.5)) as unknown as typeof fetch;
+    const fetchImpl = vi.fn(async () => geminiReply(1)) as unknown as typeof fetch;
     const { rows, warning } = await runScorePreview(db, "key", { fetchImpl });
     expect(warning).toMatch(/without them/);
     expect(rows).toHaveLength(2);
@@ -74,7 +97,7 @@ describe("runScorePreview", () => {
 
   it("sends the API key in a header, not the URL", async () => {
     const db = stubDb(signals, []);
-    const fetchImpl = vi.fn(async () => geminiReply(0.5)) as unknown as typeof fetch;
+    const fetchImpl = vi.fn(async () => geminiReply(1)) as unknown as typeof fetch;
     await runScorePreview(db, "secret-key", { fetchImpl });
     const [url, init] = (fetchImpl as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls[0];
     expect(url).not.toContain("secret-key");
