@@ -50,6 +50,10 @@ interface CompanyListProps {
   asIndex?: AsIndexSummary;
 }
 
+/** A failed quote is retried after this delay, up to MAX_QUOTE_ATTEMPTS tries in all. */
+export const RETRY_DELAY_MS = 30_000;
+export const MAX_QUOTE_ATTEMPTS = 4;
+
 /** Listings quoted in a currency's hundredths: pence on London, cents in Johannesburg. */
 const SUBUNIT_CURRENCIES: Record<string, string> = { GBp: "p", GBX: "p", ZAc: "c", ZAC: "c" };
 
@@ -200,17 +204,32 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
   // Quotes and history for the companies on screen, for the chosen range.
   // Waits for the opening list, so it never loads All just to show My list.
   // A failed quote is retried once the retry timer ticks (30 seconds).
+  // Each ticker gets at most MAX_QUOTE_ATTEMPTS tries; the timer waits while
+  // the tab is hidden.
   const [retryTick, setRetryTick] = useState(0);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (retryTimer.current) clearTimeout(retryTimer.current);
+  const attempts = useRef(new Map<string, number>());
+  const unmounted = useRef(false);
+  useEffect(() => {
+    unmounted.current = false;
+    return () => {
+      unmounted.current = true;
+      if (retryTimer.current) clearTimeout(retryTimer.current);
+      retryTimer.current = null;
+    };
   }, []);
   const scheduleRetry = useCallback(() => {
-    if (retryTimer.current) return;
-    retryTimer.current = setTimeout(() => {
+    if (retryTimer.current || unmounted.current) return;
+    const tick = () => {
+      if (unmounted.current) return;
+      if (typeof document !== "undefined" && document.hidden) {
+        retryTimer.current = setTimeout(tick, RETRY_DELAY_MS);
+        return;
+      }
       retryTimer.current = null;
       setRetryTick((t) => t + 1);
-    }, 30_000);
+    };
+    retryTimer.current = setTimeout(tick, RETRY_DELAY_MS);
   }, []);
   useEffect(() => {
     if (list === null) return;
@@ -221,9 +240,21 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
       .filter((t) => !requested.current.has(`${t}:${range}`));
     if (tickers.length === 0) return;
     for (const t of tickers) requested.current.add(`${t}:${range}`);
+    const retryLater = (key: string) => {
+      const n = (attempts.current.get(key) ?? 0) + 1;
+      attempts.current.set(key, n);
+      if (n >= MAX_QUOTE_ATTEMPTS) return; // give up; the row stays "no quote"
+      requested.current.delete(key);
+      scheduleRetry();
+    };
     setStock((prev) => {
       const next = { ...prev };
-      for (const t of tickers) next[`${t}:${range}`] = { quote: null, history: [], loading: true };
+      // A retry keeps the settled no-quote row in place until a quote arrives,
+      // so rows do not jump between groups every 30 seconds.
+      for (const t of tickers) {
+        const key = `${t}:${range}`;
+        if (!next[key]) next[key] = { quote: null, history: [], loading: true };
+      }
       return next;
     });
     void mapLimited(tickers, 6, async (ticker) => {
@@ -238,13 +269,12 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
         } else if (!data?.unavailable) {
           // Rate limit or a passing Yahoo fault: try again later. A symbol
           // Yahoo does not know ("unavailable") is not retried.
-          requested.current.delete(`${ticker}:${range}`);
-          scheduleRetry();
+          retryLater(`${ticker}:${range}`);
         }
       } catch {
-        requested.current.delete(`${ticker}:${range}`);
-        scheduleRetry();
+        retryLater(`${ticker}:${range}`);
       }
+      if (unmounted.current) return;
       setStock((prev) => ({ ...prev, [`${ticker}:${range}`]: entry }));
     });
   }, [list, members, range, retryTick, scheduleRetry]);
@@ -298,7 +328,7 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
           type="button"
           onClick={asIndex.onOpen}
           disabled={asIndex.change === null}
-          className="disabled:cursor-wait flex items-center justify-between gap-2 px-3 py-2 border-b border-ast-border text-xs hover:bg-ast-surface/60 transition-colors text-left"
+          className="disabled:cursor-wait flex items-center justify-between gap-2 px-3 py-2 border-b border-ast-border text-xs enabled:hover:bg-ast-surface/60 transition-colors text-left"
           data-testid="as-index-line"
         >
           <span className="flex items-center gap-1.5 min-w-0">

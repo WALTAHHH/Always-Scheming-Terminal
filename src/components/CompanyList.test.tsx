@@ -8,7 +8,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 
 vi.mock("./CompanyDrawer", () => ({ openCompanyDrawer: vi.fn() }));
 
-import { CompanyList, formatPrice } from "./CompanyList";
+import { CompanyList, MAX_QUOTE_ATTEMPTS, formatPrice } from "./CompanyList";
 import { openCompanyDrawer } from "./CompanyDrawer";
 
 const ent = (id: string, name: string, ticker: string, segment: string) => ({
@@ -23,6 +23,7 @@ const entities = [
 ];
 const quotes: Record<string, number> = { TTWO: 4, EA: -1, "3659.T": 9 }; // Krafton has no quote
 let stockStatus: Record<string, number> = {};
+let stockHang = false; // stock requests never answer, to look at a retry in flight
 
 let watched: string[] = ["tt"];
 let signedIn = true;
@@ -32,6 +33,7 @@ beforeEach(() => {
   watched = ["tt"];
   signedIn = true;
   stockStatus = {};
+  stockHang = false;
   calls.length = 0;
   vi.stubGlobal(
     "fetch",
@@ -54,6 +56,7 @@ beforeEach(() => {
       const m = url.match(/^\/api\/stock\/([^?]+)/);
       if (m) {
         const t = decodeURIComponent(m[1]);
+        if (stockHang) return new Promise<Response>(() => {});
         if (stockStatus[t]) return new Response(JSON.stringify({ error: "Rate limit exceeded" }), { status: stockStatus[t] });
         if (!(t in quotes)) return new Response(JSON.stringify({ quote: null, history: [] }));
         return new Response(
@@ -165,6 +168,40 @@ describe("CompanyList", () => {
       stockStatus = {};
       await vi.advanceTimersByTimeAsync(30_000);
       await waitFor(() => expect(rowTickers()).toEqual(["TTWO"]));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a failed row in place while its retry is in flight", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      stockStatus = { TTWO: 429 };
+      render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
+      await screen.findByTestId("company-row-noquote");
+      stockHang = true;
+      await vi.advanceTimersByTimeAsync(30_000);
+      await waitFor(() => expect(calls.filter((c) => c.url.startsWith("/api/stock/TTWO"))).toHaveLength(2));
+      expect(screen.getByTestId("company-row-noquote").textContent).toMatch(/no quote right now/);
+      expect(screen.queryAllByTestId("company-row")).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops retrying a quote after four tries", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      stockStatus = { TTWO: 429 };
+      render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
+      await screen.findByTestId("company-row-noquote");
+      const ttwo = () => calls.filter((c) => c.url.startsWith("/api/stock/TTWO")).length;
+      for (let i = 0; i < 6; i++) {
+        await vi.advanceTimersByTimeAsync(30_000);
+      }
+      await waitFor(() => expect(ttwo()).toBe(MAX_QUOTE_ATTEMPTS));
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(ttwo()).toBe(MAX_QUOTE_ATTEMPTS);
     } finally {
       vi.useRealTimers();
     }
