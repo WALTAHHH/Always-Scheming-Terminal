@@ -687,6 +687,59 @@ function ExtractSignalsButton({ onDone }: { onDone: () => void }) {
   );
 }
 
+// ── Backfill Embeddings Button ─────────────────────────────────────
+// Calls /api/admin/backfill-embeddings repeatedly until no rows are left or a
+// round makes no progress (for example the embedding API is rate limiting).
+
+function BackfillEmbeddingsButton() {
+  const [running, setRunning] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function run() {
+    setRunning(true);
+    setMsg(null);
+    let total = 0;
+    try {
+      for (let round = 0; round < 100; round++) {
+        const res = await fetch("/api/admin/backfill-embeddings", { method: "POST" });
+        const data = await res.json().catch(() => ({ error: `Server error ${res.status}` }));
+        if (!res.ok) throw new Error(data.error || "Failed");
+        total += data.embedded;
+        setMsg({ ok: true, text: `${total} embedded · ${data.remaining} left` });
+        if (data.remaining === 0) break;
+        if (data.embedded === 0) {
+          setMsg({ ok: false, text: `${total} embedded · ${data.remaining} left · stopped: no progress this round, try again later` });
+          break;
+        }
+      }
+    } catch (err: unknown) {
+      setMsg({ ok: false, text: `${total} embedded · ${err instanceof Error ? err.message : "Failed"}` });
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  return (
+    <div className="mt-2">
+      <button
+        onClick={run}
+        disabled={running}
+        className="px-3 py-1.5 text-xs font-medium rounded border border-ast-accent/60 text-ast-accent hover:bg-ast-accent/15 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5"
+      >
+        {running ? (
+          <>
+            <span className="inline-block w-3 h-3 border-2 border-ast-accent/30 border-t-ast-accent rounded-full animate-spin" />
+            Backfilling…
+          </>
+        ) : (
+          "Backfill embeddings"
+        )}
+      </button>
+      {msg && <div className={`text-[10px] mt-1 ${msg.ok ? "text-ast-mint" : "text-ast-pink"}`}>{msg.text}</div>}
+    </div>
+  );
+}
+
 // ── Send Test Digest Button ─────────────────────────────────────────
 
 function DigestTestButton() {
@@ -1708,6 +1761,7 @@ function PipelineDashboard({ onOpenEntities }: { onOpenEntities: () => void }) {
               {stats.signals.total}
             </div>
             <ExtractSignalsButton onDone={fetchStats} />
+            <BackfillEmbeddingsButton />
           </div>
           <Stat
             label="Cleared gate"
