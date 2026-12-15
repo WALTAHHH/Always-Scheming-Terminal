@@ -330,12 +330,14 @@ export default function ApiExplorerPage() {
           <h2 className="text-ast-accent text-xs font-semibold tracking-wide uppercase mb-2">API Key</h2>
           <div className="space-y-2 mb-3">
             <p className="text-xs text-ast-muted">
-              A <span className="text-ast-text">demo key</span> is pre-loaded — it works on all endpoints with a{' '}
-              <span className="text-ast-gold">10 req/min</span> rate limit and read-only access to public data.
+              A <span className="text-ast-text">demo key</span> is pre-loaded. It works on the read endpoints;
+              briefs need your own key.
             </p>
             <div className="space-y-2">
               <p className="text-xs text-ast-muted">
-                API keys are in private beta.
+                Signed in? Create your own key under{' '}
+                <a href="/profile#plan" className="text-ast-accent underline">Profile, Plan &amp; API</a>.
+                Not invited yet? Request access:
               </p>
               {!requestSubmitted ? (
                 <div className="flex gap-2 items-center">
