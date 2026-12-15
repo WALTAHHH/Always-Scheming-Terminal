@@ -95,7 +95,7 @@ function ChangeText({ value, className = "" }: { value: number | null; className
 }
 
 function MiniSpark({ history, up }: { history: HistoryPoint[]; up: boolean }) {
-  if (history.length < 2) return <div className="w-[72px] h-6" aria-hidden="true" />;
+  if (history.length < 2) return <div className="w-12 sm:w-[72px] h-6 shrink-0" aria-hidden="true" />;
   const closes = history.map((h) => h.close);
   const min = Math.min(...closes);
   const span = Math.max(...closes) - min || 1;
@@ -103,7 +103,7 @@ function MiniSpark({ history, up }: { history: HistoryPoint[]; up: boolean }) {
     .map((c, i) => `${((i / (closes.length - 1)) * 100).toFixed(1)},${(95 - ((c - min) / span) * 90).toFixed(1)}`)
     .join(" ");
   return (
-    <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="w-[72px] h-6 shrink-0" aria-hidden="true">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="w-12 sm:w-[72px] h-6 shrink-0" aria-hidden="true">
       <polyline
         points={pts}
         fill="none"
@@ -246,12 +246,23 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
     () => (watchedIds ? companiesInList("mine", known, watchedIds) : []),
     [known, watchedIds]
   );
+  // Once the list on screen has its quotes, the rest of All loads in the
+  // background, so switching lists shows a filled list instead of rows
+  // trickling in.
+  const onScreenSettled =
+    list !== null &&
+    members.every((e) => {
+      if (!e.ticker) return true;
+      const s = stock[`${e.ticker}:${range}`];
+      return !!s && !s.loading;
+    });
   const wanted = useMemo(() => {
     const out = new Set<string>();
     for (const e of [...members, ...myList]) if (e.ticker) out.add(e.ticker);
     for (const b of BENCHMARKS) out.add(b.symbol);
+    if (onScreenSettled) for (const e of publicCompanies(known)) out.add(e.ticker!);
     return [...out];
-  }, [members, myList]);
+  }, [members, myList, known, onScreenSettled]);
   useEffect(() => {
     if (list === null) return;
     const config = RANGE_OPTIONS.find((r) => r.value === range)!;
@@ -277,7 +288,7 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
       }
       return next;
     });
-    void mapLimited(tickers, 6, async (ticker) => {
+    void mapLimited(tickers, 8, async (ticker) => {
       let entry: StockEntry = { quote: null, history: [], loading: false };
       try {
         const res = await fetch(
@@ -492,8 +503,8 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
                       className="w-full flex items-center justify-between px-2 py-1.5 text-xs hover:bg-ast-surface"
                     >
                       <span>
-                        <span className="text-ast-accent font-semibold">{e.ticker}</span>{" "}
-                        <span className="text-ast-muted">{e.canonical_name}</span>
+                        <span className="text-ast-text font-semibold">{e.canonical_name}</span>{" "}
+                        <span className="text-ast-muted">{e.ticker}</span>
                       </span>
                       <span className={on ? "text-ast-gold" : "text-ast-muted"}>{on ? "★ In my list" : "☆ Add"}</span>
                     </button>
@@ -530,14 +541,16 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
                     onClick={() => openCompanyDrawer(entity.canonical_name)}
                     className="flex-1 min-w-0 flex items-center gap-2.5 px-3 py-2 text-left hover:bg-ast-surface/60 transition-colors"
                   >
-                    <span className="w-[6.5rem] min-w-0">
-                      <span className="block text-sm font-semibold text-ast-accent truncate">
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-sm font-semibold text-ast-text truncate">
+                        {entity.canonical_name}
+                      </span>
+                      <span className="block text-[11px] text-ast-muted truncate" data-testid="row-ticker">
                         {entity.ticker ?? "Private"}
                       </span>
-                      <span className="block text-[11px] text-ast-muted truncate">{entity.canonical_name}</span>
                     </span>
                     <MiniSpark history={s?.history ?? []} up={(change ?? 0) >= 0} />
-                    <span className="flex-1 text-right min-w-0">
+                    <span className="w-[4.75rem] shrink-0 text-right">
                       {s?.loading ? (
                         <span className="text-[11px] text-ast-muted animate-pulse">…</span>
                       ) : s?.quote ? (

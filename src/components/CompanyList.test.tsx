@@ -88,7 +88,7 @@ afterEach(() => {
 });
 
 const rowTickers = () =>
-  screen.getAllByTestId("company-row").map((r) => r.querySelector("span span")?.textContent);
+  screen.getAllByTestId("company-row").map((r) => r.querySelector('[data-testid="row-ticker"]')?.textContent);
 
 describe("CompanyList", () => {
   it("opens on My list when the watchlist has companies", async () => {
@@ -161,13 +161,23 @@ describe("CompanyList", () => {
     expect(ttwo()[1]).toBe("/api/stock/TTWO?range=1y&interval=1wk");
   });
 
-  it("loads only My list's quotes before the reader picks another list", async () => {
+  it("loads My list's quotes first, then the rest of All in the background", async () => {
+    hangTickers = new Set(["TTWO"]);
     render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
-    await waitFor(() => expect(rowTickers()).toEqual(["TTWO"]));
     await waitFor(() => expect(calls.filter((c) => isBench(c.url))).toHaveLength(4));
-    expect(calls.filter((c) => c.url.startsWith("/api/stock/") && !isBench(c.url)).map((c) => c.url)).toEqual([
-      "/api/stock/TTWO?range=1mo&interval=1d",
-    ]);
+    const companyCalls = () =>
+      calls.filter((c) => c.url.startsWith("/api/stock/") && !isBench(c.url)).map((c) => c.url.split("?")[0]);
+    // While My list is still loading, nothing else is fetched.
+    expect(companyCalls()).toEqual(["/api/stock/TTWO"]);
+    cleanup();
+    hangTickers = new Set();
+    calls.length = 0;
+    render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
+    await waitFor(() => expect(companyCalls()).toHaveLength(4));
+    expect(companyCalls()[0]).toBe("/api/stock/TTWO");
+    // All is already filled when the reader taps it.
+    fireEvent.click(screen.getByRole("button", { name: "All · 4" }));
+    expect(rowTickers()).toEqual(["3659.T", "TTWO", "EA"]);
   });
 
   it("retries a rate-limited quote after 30 seconds and keeps the row's star", async () => {
