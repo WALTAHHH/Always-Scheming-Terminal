@@ -69,7 +69,7 @@ function escapeRegExp(text: string): string {
 /**
  * All word-boundary start offsets of `alias` in `text`. Names match in any
  * case. Tickers are short and often ordinary words ("U" in "U.S.", "APP" in
- * "app", "META" in "the meta"), so they match only in capitals (or title case
+ * "app"), so they match only in capitals (or title case
  * for 4+ letters) and only at 2+ characters.
  */
 function findOccurrences(
