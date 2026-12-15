@@ -412,7 +412,7 @@ function HealthDashboard({ sources, logs, onRefresh }: { sources: SourceRow[]; l
         action={<SortSelect options={HEALTH_SORTS} field={hSortField} dir={hSortDir} onSort={handleHealthSort} />}
       >
         <div className="-mx-5 -mb-5">
-          <div role="row" className={`hidden sm:grid ${HEALTH_GRID} gap-x-3 items-center px-5 py-2 border-b border-ast-border`}>
+          <div className={`hidden sm:grid ${HEALTH_GRID} gap-x-3 items-center px-5 py-2 border-b border-ast-border`}>
             <span />
             <SortHeader label="Name" field="name" currentField={hSortField} currentDir={hSortDir} onSort={handleHealthSort} />
             <SortHeader label="Type" field="type" currentField={hSortField} currentDir={hSortDir} onSort={handleHealthSort} />
@@ -585,15 +585,15 @@ function SortHeader({
 }) {
   const isActive = currentField === field;
   return (
-    <span
-      role="columnheader"
-      aria-sort={isActive ? (currentDir === "asc" ? "ascending" : "descending") : "none"}
-      className={`flex items-center ${className}`}
-    >
+    <span className={`flex items-center ${className}`}>
       <button
         type="button"
         onClick={() => onSort(field)}
-        aria-label={`Sort by ${label}`}
+        aria-label={
+          isActive
+            ? `${label}, sorted ${currentDir === "asc" ? "ascending" : "descending"}. Click to reverse.`
+            : `Sort by ${label}`
+        }
         className={`flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider font-semibold rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ast-accent ${
           isActive ? "text-ast-accent" : "text-ast-muted hover:text-ast-text"
         }`}
@@ -1302,13 +1302,13 @@ function EntitiesDashboard() {
         </div>
 
         <div className="-mx-5 -mb-5 border-t border-ast-border">
-          <div role="row" className={`hidden sm:grid ${ENTITY_GRID} gap-3 px-5 py-2 border-b border-ast-border text-[10px] font-mono uppercase tracking-wider text-ast-muted`}>
-            <span role="columnheader">Entity</span>
-            <span role="columnheader">Segment</span>
-            <span role="columnheader">Type</span>
-            <span role="columnheader" className="text-right">Aliases</span>
-            <span role="columnheader" className="text-right">Tags</span>
-            <span role="columnheader" className="text-right">Signals</span>
+          <div className={`hidden sm:grid ${ENTITY_GRID} gap-3 px-5 py-2 border-b border-ast-border text-[10px] font-mono uppercase tracking-wider text-ast-muted`}>
+            <span>Entity</span>
+            <span>Segment</span>
+            <span>Type</span>
+            <span className="text-right">Aliases</span>
+            <span className="text-right">Tags</span>
+            <span className="text-right">Signals</span>
             <span />
           </div>
 
@@ -1589,10 +1589,10 @@ function InvitesDashboard() {
       {/* Table */}
       <AdminCard title="Allowlist">
         <div className="-mx-5 -mb-5">
-          <div role="row" className="hidden sm:grid grid-cols-[minmax(0,1fr)_7rem_6.5rem_auto] gap-3 px-5 py-2 border-b border-ast-border text-[10px] font-mono uppercase tracking-wider text-ast-muted">
-            <span role="columnheader">Email</span>
-            <span role="columnheader">Added</span>
-            <span role="columnheader">Status</span>
+          <div className="hidden sm:grid grid-cols-[minmax(0,1fr)_7rem_6.5rem_auto] gap-3 px-5 py-2 border-b border-ast-border text-[10px] font-mono uppercase tracking-wider text-ast-muted">
+            <span>Email</span>
+            <span>Added</span>
+            <span>Status</span>
             <span />
           </div>
           {invites.length === 0 ? (
@@ -2160,10 +2160,11 @@ export default function AdminPage() {
               <h2 className="text-sm font-mono font-semibold uppercase tracking-wider text-ast-text">
                 Sources <span className="text-ast-muted tabular-nums">· {sources.length}</span>
               </h2>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="ml-auto">
                 <FetchAllButton onDone={() => { fetchSources(); fetchLogs(); }} />
-                <AddSourceForm onAdded={fetchSources} />
               </div>
+              {/* Closed: a button beside Fetch all. Open: a full-width card (basis-full). */}
+              <AddSourceForm onAdded={fetchSources} />
             </div>
 
             <AdminCard
@@ -2214,7 +2215,7 @@ export default function AdminPage() {
               </div>
 
               <div className="-mx-5 -mb-5 border-t border-ast-border">
-                <div role="row" className={`hidden sm:grid ${SOURCE_GRID} gap-x-3 items-center px-5 py-2 border-b border-ast-border`}>
+                <div className={`hidden sm:grid ${SOURCE_GRID} gap-x-3 items-center px-5 py-2 border-b border-ast-border`}>
                   <span />
                   <SortHeader label="Name" field="name" currentField={sortField} currentDir={sortDir} onSort={handleSort} />
                   <SortHeader label="Type" field="type" currentField={sortField} currentDir={sortDir} onSort={handleSort} />
