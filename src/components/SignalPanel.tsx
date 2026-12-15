@@ -173,6 +173,35 @@ interface WatchlistApiEntry {
   entity?: { canonical_name?: string | null; ticker?: string | null } | null;
 }
 
+/** Plain-language explanation of the relevance score and the ranking. */
+export function HowRanked() {
+  return (
+    <div
+      id="signals-how-ranked"
+      className="mb-3 rounded border border-ast-border bg-ast-surface/60 px-3 py-2.5 text-[11px] leading-relaxed text-ast-muted normal-case tracking-normal"
+    >
+      <p className="text-ast-text font-medium mb-1">How signals are ranked</p>
+      <ul className="space-y-1 list-disc pl-4">
+        <li>
+          <span className="text-ast-text">Relevance (0 to 100)</span> is an AI estimate of how much a story could move
+          gaming stocks or the sector, from noise (0) to a market-moving event (100). Acquisitions, earnings
+          surprises and big layoffs tend to score high; routine news scores low.
+        </li>
+        <li>
+          <span className="text-ast-text">Freshness:</span> a story&apos;s weight halves every 36 hours, so today&apos;s
+          news can outrank a bigger story from last week.
+        </li>
+        <li>
+          <span className="text-ast-text">Coverage:</span> more outlets reporting the same story lift it a little.
+        </li>
+        <li>
+          <span className="text-ast-text">Your watchlist:</span> stories about companies you watch get a small boost.
+        </li>
+      </ul>
+    </div>
+  );
+}
+
 export function SignalPanel({ items, initialFilter = "all", onHide }: SignalPanelProps) {
   const [expandedStory] = useState<string | null>(null); // kept for future use
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>(initialFilter);
@@ -267,6 +296,7 @@ export function SignalPanel({ items, initialFilter = "all", onHide }: SignalPane
   );
   const inWindow = brief.top.length + brief.notable.length + brief.rest.length;
   const [olderOpen, setOlderOpen] = useState(false);
+  const [howOpen, setHowOpen] = useState(false);
   const restOpen = expansion.signals;
 
   const open = (url: string) => window.open(url, "_blank", "noopener,noreferrer");
@@ -295,7 +325,7 @@ export function SignalPanel({ items, initialFilter = "all", onHide }: SignalPane
         )}
         <span
           className="ml-auto"
-          title="Relevance, 0 to 100: how strongly this looks like a market-moving event."
+          title="Relevance, 0 to 100: an AI estimate of how much this could move gaming stocks or the sector."
           data-testid="signal-relevance"
         >
           Relevance {relevancePercent(s.investment_relevance_score)}
@@ -412,12 +442,20 @@ export function SignalPanel({ items, initialFilter = "all", onHide }: SignalPane
               )
             ) : (
               <>
-                <div className="flex justify-between text-[10px] uppercase tracking-wider text-ast-muted mt-3 mb-2">
+                <div className="flex justify-between items-center text-[10px] uppercase tracking-wider text-ast-muted mt-3 mb-2">
                   <span>Top {brief.top.length} · {briefWindow === "today" ? "today" : "this week"}</span>
-                  <span title="Relevance, fading over about a day and a half, plus more outlets on the story and your watchlist">
-                    ranked by impact
-                  </span>
+                  <button
+                    type="button"
+                    aria-expanded={howOpen}
+                    aria-controls={howOpen ? "signals-how-ranked" : undefined}
+                    onClick={() => setHowOpen((v) => !v)}
+                    title="How signals are ranked"
+                    className="uppercase tracking-wider hover:text-ast-text inline-flex items-center gap-1 py-1.5 -my-1.5"
+                  >
+                    ranked by impact <span aria-hidden="true" className="normal-case">ⓘ</span>
+                  </button>
                 </div>
+                {howOpen && <HowRanked />}
                 <ol className="space-y-2.5">
                   {brief.top.map((r, i) => {
                     const s = r.signal;
