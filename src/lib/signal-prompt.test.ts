@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSignalPrompt, computeRelevance, parseScoredSignal, RELEVANCE_RUBRIC, SECONDHAND_CAP, titleFormat } from "./signal-prompt";
+import { buildSignalPrompt, computeRelevance, parseScoredSignal, RELEVANCE_RUBRIC, SECONDHAND_CAP, titleFormat, withFormatBackstop } from "./signal-prompt";
 
 describe("buildSignalPrompt", () => {
   const prompt = buildSignalPrompt({
@@ -59,39 +59,66 @@ describe("computeRelevance", () => {
 });
 
 describe("titleFormat", () => {
-  it("spots roundup titles", () => {
-    for (const t of [
-      "Hot Five: Xbox layoffs, AppLovin's growing ad spend",
-      "This week in games: ...",
-      "Weekly recap: layoffs and deals",
-      "The Week in Games: layoffs and deals",
-      "Weekly digest: Xbox, Krafton",
-      "5 biggest stories this week",
-    ]) expect(titleFormat(t)).toBe("roundup");
+  const cases: [string, "news" | "roundup" | "commentary"][] = [
+    // Roundups
+    ["Hot Five: Xbox layoffs, AppLovin's growing ad spend", "roundup"],
+    ["This week in games: layoffs and deals", "roundup"],
+    ["The Week in Games: layoffs and deals", "roundup"],
+    ["Weekly recap: layoffs and deals", "roundup"],
+    ["Weekly digest: Xbox, Krafton", "roundup"],
+    ["5 biggest stories this week", "roundup"],
+    ["Mobile deals and layoffs | Weekly roundup", "roundup"],
+    // Commentary
+    ["Apple's $2,000+ iPhone Duo and the backlash against new EU App Store rules | Week in Mobile Games podcast", "commentary"],
+    ["Podcast: GTA 6 smashed records, but will other games benefit?", "commentary"],
+    ["The big GTA 6 interview: how Rockstar Games made a modern classic", "commentary"],
+    ["Opinion: Game Pass is a trap", "commentary"],
+    ["Analysis | What Take-Two's guidance means", "commentary"],
+    ["Interview with Shuhei Yoshida on indie publishing", "commentary"],
+    ["Krafton CEO on PUBG's future | Interview", "commentary"],
+    ["Ep. 212: the console war is over", "commentary"],
+    ["GI Microcast: Switch 2 sales", "commentary"],
+    // News, even with roundup- or commentary-ish words
+    ["Activision acquires Methodical Games", "news"],
+    ["Nintendo investor briefing raises guidance", "news"],
+    ["Nintendo will report earnings this week in Kyoto", "news"],
+    ["Sony to hold State of Play this week in place of showcase", "news"],
+    ["Ubisoft shuts down newsletter team", "news"],
+    ["3 things investors should know about EA's buyout", "news"],
+    ["Take-Two CEO says in interview GTA 6 is on track", "news"],
+    ["Review board approves Microsoft deal", "news"],
+    ["Spotify acquires gaming podcast network", "news"],
+    ["Life is Strange: Episode 1 tops charts", "news"],
+    ["Episode Interactive owner Pocket Gems acquired", "news"],
+    ["Daily Telegraph: Sony to cut 900 jobs", "news"],
+    ["Weekly active users at Roblox hit record", "news"],
+    ["Roundup Studios acquired by Tencent", "news"],
+    ["Nintendo Switch 2 sells 10m units | GamesIndustry.biz", "news"],
+    ["Feature-length Zelda film dated", "news"],
+  ];
+  it.each(cases)("%s → %s", (title, expected) => {
+    expect(titleFormat(title)).toBe(expected);
   });
+});
 
-  it("spots podcasts, interviews and opinion pieces", () => {
-    for (const t of [
-      "Apple's $2,000+ iPhone Duo and the backlash against new EU App Store rules | Week in Mobile Games podcast",
-      "Podcast: GTA 6 smashed records, but will other games benefit?",
-      "The big GTA 6 interview: how Rockstar Games made a modern classic",
-      "Opinion: Game Pass is a trap",
-      "Analysis | What Take-Two's guidance means",
-      "Episode 212: the console war is over",
-    ]) expect(["roundup", "commentary"]).toContain(titleFormat(t));
+describe("withFormatBackstop", () => {
+  const base = { signal_type: "acquisition", summary: "s", companies: [], reasoning: "r" };
+  const scored = (certainty: number) => {
+    const factors = { listed_impact: 3, scale: 2, certainty, format: "news" as const };
+    return { ...base, factors, investment_relevance_score: computeRelevance(factors) };
+  };
+  it("caps a podcast the model called news", () => {
+    const r = withFormatBackstop(scored(1), "Podcast: GTA 6 smashed records");
+    expect(r.factors.format).toBe("commentary");
+    expect(r.investment_relevance_score).toBe(SECONDHAND_CAP);
   });
-
-  it("leaves ordinary news alone, even with roundup-ish words", () => {
-    for (const t of [
-      "Activision acquires Methodical Games",
-      "Nintendo investor briefing raises guidance",
-      "Nintendo will report earnings this week in Kyoto",
-      "Sony to hold State of Play this week in place of showcase",
-      "Ubisoft shuts down newsletter team",
-      "3 things investors should know about EA's buyout",
-      "Take-Two CEO says in interview GTA 6 is on track",
-      "Review board approves Microsoft deal",
-    ]) expect(titleFormat(t)).toBe("news");
+  it("keeps confirmed news behind an interview-style title", () => {
+    const r = withFormatBackstop(scored(2), "Interview: Krafton CEO confirms $500m buyback");
+    expect(r.factors.format).toBe("news");
+    expect(r.investment_relevance_score).toBeGreaterThan(0.8);
+  });
+  it("always caps roundups by title", () => {
+    expect(withFormatBackstop(scored(2), "Hot Five: Xbox layoffs").investment_relevance_score).toBe(SECONDHAND_CAP);
   });
 });
 
@@ -110,6 +137,8 @@ describe("parseScoredSignal", () => {
     expect(parseScoredSignal(JSON.stringify({ ...ok, format: undefined, roundup: "true" }))?.factors.format).toBe("roundup");
     expect(parseScoredSignal(JSON.stringify({ ...ok, format: "commentary" }))?.factors.format).toBe("commentary");
     expect(parseScoredSignal(JSON.stringify({ ...ok, format: "blog" }))?.factors.format).toBe("news");
+    expect(parseScoredSignal(JSON.stringify({ ...ok, format: " Commentary " }))?.factors.format).toBe("commentary");
+    expect(parseScoredSignal(JSON.stringify({ ...ok, format: "Podcast" }))?.factors.format).toBe("commentary");
   });
 
   it("clamps and rounds ratings into range", () => {

@@ -74,24 +74,39 @@ export type ArticleFormat = (typeof ARTICLE_FORMATS)[number];
  */
 export const SECONDHAND_CAP = 0.35;
 
-const ROUNDUP_ANYWHERE = /\b(hot (five|ten|\d+)|round-?up)\b|\|\s*(the )?(week in|weekly)\b/i;
-const ROUNDUP_START = /^(the )?(this week in|week in|week in review|weekly|daily|morning|evening|news ?letter|recap)\b/i;
-const COMMENTARY_ANYWHERE = /\b(podcast|episode)\b|\b(the big|exclusive|in-depth) [^|:]*\binterview\b/i;
-const COMMENTARY_START = /^(opinion|op-ed|editorial|column|analysis|review|preview|interview|feature|explainer)\s*[:|–-]/i;
+// A separator after a leading label: "Opinion: ...", "Podcast | ...", "Review - ...".
+const SEP = String.raw`\s*(?::|\||\s[–—-]\s)`;
+const ROUNDUP_ANYWHERE = /\bhot (five|ten|\d+)\b/i;
+const ROUNDUP_START = new RegExp(
+  String.raw`^(the )?(this week in [^:|]{1,40}|week in [^:|]{1,40}|week in review|(weekly|daily|morning|evening)( (news|recap|digest|brief|briefing|round-?up|update))?|news ?letter|recap|round-?up)` + SEP,
+  "i"
+);
+const ROUNDUP_SUFFIX = /\|[^|]*\b(round-?up|recap|digest|newsletter)\s*$/i;
 const ROUNDUP_LIST = /^(top )?(five|ten|\d+) (biggest |top )?(stories|things|headlines)\b.*\b(week|today)\b/i;
+const COMMENTARY_START = new RegExp(
+  String.raw`^(opinion|op-ed|editorial|comment|column|analysis|review|preview|interview|feature|explainer|q&a|hands-on|deep dive|long read|in conversation|podcast|[a-z ]{0,20}microcast|episode \d+|ep\.? ?\d+)` + SEP,
+  "i"
+);
+const COMMENTARY_OTHER = /^interview with\b|\bthe big [^|:]*\binterview\b|\|[^|]*\b(podcast|microcast|interview)\s*$/i;
 
 /** Title-based check for roundups and commentary, a backstop for when the model misses one. */
 export function titleFormat(title: string): ArticleFormat {
   const t = title.trim();
-  if (ROUNDUP_ANYWHERE.test(t) || ROUNDUP_START.test(t) || ROUNDUP_LIST.test(t)) return "roundup";
-  if (COMMENTARY_ANYWHERE.test(t) || COMMENTARY_START.test(t)) return "commentary";
+  if (ROUNDUP_ANYWHERE.test(t) || ROUNDUP_START.test(t) || ROUNDUP_SUFFIX.test(t) || ROUNDUP_LIST.test(t)) return "roundup";
+  if (COMMENTARY_START.test(t) || COMMENTARY_OTHER.test(t)) return "commentary";
   return "news";
 }
 
-/** Marks a scored signal as a roundup or commentary when its title says so, even if the model missed it. */
+/**
+ * Marks a scored signal as a roundup or commentary when its title says so,
+ * even if the model missed it. A commentary-looking title ("Interview: ...")
+ * is not overridden when the model rated the news as confirmed, because such
+ * titles sometimes carry real news ("Interview: Krafton CEO confirms buyback").
+ */
 export function withFormatBackstop(scored: ScoredSignal, title: string): ScoredSignal {
   const fromTitle = titleFormat(title);
   if (scored.factors.format !== "news" || fromTitle === "news") return scored;
+  if (fromTitle === "commentary" && scored.factors.certainty >= 2) return scored;
   const factors = { ...scored.factors, format: fromTitle };
   return { ...scored, factors, investment_relevance_score: computeRelevance(factors) };
 }
@@ -143,6 +158,8 @@ Return only a JSON object, no markdown, with:
 - reasoning: one plain sentence a reader would understand, saying what makes this matter or not (name the listed company if there is one)`;
 }
 
+const COMMENTARY_WORDS = new Set(["opinion", "podcast", "interview", "analysis", "review", "preview", "feature", "editorial"]);
+
 /** Parse and validate a model reply. Returns null when it doesn't fit. */
 export function parseScoredSignal(text: string | null | undefined): ScoredSignal | null {
   if (!text) return null;
@@ -165,11 +182,14 @@ export function parseScoredSignal(text: string | null | undefined): ScoredSignal
   const scale = rating(p.scale, 3);
   const certainty = rating(p.certainty, 2);
   if (listed_impact === null || scale === null || certainty === null) return null;
-  const format: ArticleFormat = (ARTICLE_FORMATS as readonly string[]).includes(p.format as string)
-    ? (p.format as ArticleFormat)
-    : p.roundup === true || p.roundup === "true"
-      ? "roundup"
-      : "news";
+  const rawFormat = typeof p.format === "string" ? p.format.trim().toLowerCase() : "";
+  const format: ArticleFormat = (ARTICLE_FORMATS as readonly string[]).includes(rawFormat)
+    ? (rawFormat as ArticleFormat)
+    : COMMENTARY_WORDS.has(rawFormat)
+      ? "commentary"
+      : p.roundup === true || p.roundup === "true"
+        ? "roundup"
+        : "news";
   const factors: RelevanceFactors = { listed_impact, scale, certainty, format };
   return {
     signal_type: p.signal_type,
