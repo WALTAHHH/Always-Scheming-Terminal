@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import AdminCard, { Stat } from "@/components/admin/AdminCard";
 import EntityResolutionPanel from "@/components/admin/EntityResolutionPanel";
-import { BTN_PRIMARY, BTN_SECONDARY } from "@/components/ui/styles";
+import { BTN_DANGER, BTN_PRIMARY, BTN_SECONDARY, BTN_SECONDARY_LG, FIELD_LABEL, TEXT_INPUT } from "@/components/ui/styles";
 
 interface SourceRow {
   id: string;
@@ -201,89 +201,88 @@ function AddSourceForm({ onAdded }: { onAdded: () => void }) {
 
   if (!open) {
     return (
-      <button
-        onClick={() => setOpen(true)}
-        className="px-4 py-2 text-xs bg-ast-accent/10 border border-ast-accent/30 text-ast-accent rounded hover:bg-ast-accent/20 transition-colors"
-      >
-        + Add Source
+      <button type="button" onClick={() => setOpen(true)} className={BTN_PRIMARY}>
+        Add source
       </button>
     );
   }
 
   return (
-    <form onSubmit={handleSubmit} className="border border-ast-border rounded-lg p-4 bg-ast-surface space-y-3">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-ast-accent">Add New Source</h3>
-        <button type="button" onClick={() => setOpen(false)} className="text-ast-muted hover:text-ast-text text-xs">✕</button>
-      </div>
+    <form onSubmit={handleSubmit} className="basis-full">
+      <AdminCard
+        title="Add source"
+        action={
+          <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="text-ast-muted hover:text-ast-text text-xs px-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ast-accent">
+            ✕
+          </button>
+        }
+      >
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="source-name" className={FIELD_LABEL}>Name *</label>
+              <input
+                id="source-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+                placeholder="e.g. Kotaku"
+                className={TEXT_INPUT}
+              />
+            </div>
+            <div>
+              <label htmlFor="source-type" className={FIELD_LABEL}>Type *</label>
+              <select
+                id="source-type"
+                value={sourceType}
+                onChange={(e) => setSourceType(e.target.value)}
+                className={TEXT_INPUT}
+              >
+                <option value="news">News</option>
+                <option value="newsletter">Newsletter</option>
+                <option value="analysis">Analysis</option>
+                <option value="podcast">Podcast</option>
+              </select>
+            </div>
+          </div>
 
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="block text-[10px] text-ast-muted mb-1 uppercase tracking-wider">Name *</label>
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-            placeholder="e.g. Kotaku"
-            className="w-full bg-ast-bg border border-ast-border rounded px-3 py-1.5 text-xs text-ast-text placeholder:text-ast-muted focus:border-ast-accent focus:outline-none"
-          />
+          <div>
+            <label htmlFor="source-feed-url" className={FIELD_LABEL}>RSS feed URL *</label>
+            <input
+              id="source-feed-url"
+              value={feedUrl}
+              onChange={(e) => setFeedUrl(e.target.value)}
+              required
+              type="url"
+              placeholder="https://example.com/rss.xml"
+              className={TEXT_INPUT}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="source-url" className={FIELD_LABEL}>Website URL (optional)</label>
+            <input
+              id="source-url"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              type="url"
+              placeholder="https://example.com"
+              className={TEXT_INPUT}
+            />
+          </div>
+
+          {error && <p role="alert" className="text-ast-pink text-xs">{error}</p>}
+
+          <div className="flex gap-2 justify-end">
+            <button type="button" onClick={() => setOpen(false)} className={BTN_SECONDARY_LG}>
+              Cancel
+            </button>
+            <button type="submit" disabled={saving} className={BTN_PRIMARY}>
+              {saving ? "Adding…" : "Add source"}
+            </button>
+          </div>
         </div>
-        <div>
-          <label className="block text-[10px] text-ast-muted mb-1 uppercase tracking-wider">Type *</label>
-          <select
-            value={sourceType}
-            onChange={(e) => setSourceType(e.target.value)}
-            className="w-full bg-ast-bg border border-ast-border rounded px-3 py-1.5 text-xs text-ast-text focus:border-ast-accent focus:outline-none"
-          >
-            <option value="news">News</option>
-            <option value="newsletter">Newsletter</option>
-            <option value="analysis">Analysis</option>
-            <option value="podcast">Podcast</option>
-          </select>
-        </div>
-      </div>
-
-      <div>
-        <label className="block text-[10px] text-ast-muted mb-1 uppercase tracking-wider">RSS Feed URL *</label>
-        <input
-          value={feedUrl}
-          onChange={(e) => setFeedUrl(e.target.value)}
-          required
-          type="url"
-          placeholder="https://example.com/rss.xml"
-          className="w-full bg-ast-bg border border-ast-border rounded px-3 py-1.5 text-xs text-ast-text placeholder:text-ast-muted focus:border-ast-accent focus:outline-none"
-        />
-      </div>
-
-      <div>
-        <label className="block text-[10px] text-ast-muted mb-1 uppercase tracking-wider">Website URL (optional)</label>
-        <input
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          type="url"
-          placeholder="https://example.com"
-          className="w-full bg-ast-bg border border-ast-border rounded px-3 py-1.5 text-xs text-ast-text placeholder:text-ast-muted focus:border-ast-accent focus:outline-none"
-        />
-      </div>
-
-      {error && <p className="text-ast-pink text-xs">{error}</p>}
-
-      <div className="flex gap-2 justify-end">
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          className="px-3 py-1.5 text-xs border border-ast-border text-ast-muted rounded hover:text-ast-text transition-colors"
-        >
-          Cancel
-        </button>
-        <button
-          type="submit"
-          disabled={saving}
-          className="px-4 py-1.5 text-xs bg-ast-accent text-ast-bg rounded font-medium hover:bg-ast-accent/80 disabled:opacity-50 transition-colors"
-        >
-          {saving ? "Adding..." : "Add Source"}
-        </button>
-      </div>
+      </AdminCard>
     </form>
   );
 }
@@ -359,161 +358,210 @@ function HealthDashboard({ sources, logs, onRefresh }: { sources: SourceRow[]; l
   const logsForSource = (sourceId: string) =>
     logs.filter((l) => l.source_id === sourceId).slice(0, 10);
 
-  return (
-    <div className="space-y-4">
-      {/* Summary cards */}
-      <div className="grid grid-cols-5 gap-3">
-        <div className="border border-ast-border rounded-lg p-3 bg-ast-surface">
-          <div className="text-[10px] text-ast-muted uppercase tracking-wider mb-1">Sources</div>
-          <div className="text-2xl font-bold text-ast-text">{activeSources.length}</div>
-          <div className="text-[10px] text-ast-muted">{sources.length - activeSources.length} disabled</div>
-        </div>
-        <div className="border border-ast-border rounded-lg p-3 bg-ast-surface">
-          <div className="text-[10px] text-ast-muted uppercase tracking-wider mb-1">Articles</div>
-          <div className="text-2xl font-bold text-ast-text">{totalArticles}</div>
-        </div>
-        <div className="border border-ast-border rounded-lg p-3 bg-ast-surface">
-          <div className="text-[10px] text-ast-muted uppercase tracking-wider mb-1">Healthy</div>
-          <div className="text-2xl font-bold text-ast-mint">{healthy.length}</div>
-          <div className="text-[10px] text-ast-muted">fetched &lt;{HEALTHY_HOURS}h ago</div>
-        </div>
-        <div className="border border-ast-border rounded-lg p-3 bg-ast-surface">
-          <div className="text-[10px] text-ast-muted uppercase tracking-wider mb-1">Stale / Dead</div>
-          <div className={`text-2xl font-bold ${stale.length + dead.length > 0 ? "text-ast-gold" : "text-ast-mint"}`}>
-            {stale.length + dead.length}
-          </div>
-          <div className="text-[10px] text-ast-muted">{stale.length} stale, {dead.length} dead</div>
-        </div>
-        <div className="border border-ast-border rounded-lg p-3 bg-ast-surface">
-          <div className="text-[10px] text-ast-muted uppercase tracking-wider mb-1">Errors</div>
-          <div className={`text-2xl font-bold ${erroring.length > 0 ? "text-ast-pink" : "text-ast-mint"}`}>
-            {erroring.length}
-          </div>
-          <div className="text-[10px] text-ast-muted">consecutive failures</div>
-        </div>
-      </div>
+  const HEALTH_SORTS: { field: SortField; label: string }[] = [
+    { field: "name", label: "Name" },
+    { field: "type", label: "Type" },
+    { field: "articles", label: "Articles" },
+    { field: "last_fetch", label: "Last fetch" },
+    { field: "latest_article", label: "Latest article" },
+    { field: "errors", label: "Errors" },
+  ];
+  const HEALTH_GRID = "sm:grid-cols-[0.5rem_minmax(0,1fr)_5rem_4.5rem_6rem_6.5rem_3.5rem_1rem]";
 
-      {/* Last run info */}
-      <div className="flex items-center gap-4 text-xs text-ast-muted px-1">
-        <span>
-          Last run: {lastRunTime ? (
-            <span className={healthColor(lastRunTime)}>{timeAgo(lastRunTime)}</span>
-          ) : (
-            <span className="text-ast-pink">never</span>
+  return (
+    <div className="space-y-6">
+      {/* Summary */}
+      <AdminCard title="Summary">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+          <Stat label="Sources" value={activeSources.length} sub={`${sources.length - activeSources.length} disabled`} />
+          <Stat label="Articles" value={totalArticles.toLocaleString()} />
+          <Stat label="Healthy" value={healthy.length} tone="text-ast-mint" sub={`fetched <${HEALTHY_HOURS}h ago`} />
+          <Stat
+            label="Stale / dead"
+            value={stale.length + dead.length}
+            tone={stale.length + dead.length > 0 ? "text-ast-gold" : "text-ast-mint"}
+            sub={`${stale.length} stale, ${dead.length} dead`}
+          />
+          <Stat
+            label="Errors"
+            value={erroring.length}
+            tone={erroring.length > 0 ? "text-ast-pink" : "text-ast-mint"}
+            sub="consecutive failures"
+          />
+        </div>
+        <div className="mt-4 pt-3 border-t border-ast-border text-xs text-ast-muted flex flex-wrap gap-x-3 gap-y-1">
+          <span>
+            Last run:{" "}
+            {lastRunTime ? (
+              <span className={healthColor(lastRunTime)}>{timeAgo(lastRunTime)}</span>
+            ) : (
+              <span className="text-ast-pink">never</span>
+            )}
+          </span>
+          {logs.length > 0 && (
+            <span>
+              Recent logs: {logs.length} runs, {recentErrors.length} failures
+            </span>
           )}
-        </span>
-        {logs.length > 0 && (
-          <>
-            <span>•</span>
-            <span>Recent logs: {logs.length} runs, {recentErrors.length} failures</span>
-          </>
-        )}
-      </div>
+        </div>
+      </AdminCard>
 
       {/* Source health list */}
-      <div className="border border-ast-border rounded-lg overflow-hidden">
-        <div className="bg-ast-surface px-3 py-2 border-b border-ast-border flex items-center gap-3">
-          <div className="w-5" /> {/* health dot */}
-          <SortHeader label="Name" field="name" currentField={hSortField} currentDir={hSortDir} onSort={handleHealthSort} className="flex-1 min-w-0" />
-          <SortHeader label="Type" field="type" currentField={hSortField} currentDir={hSortDir} onSort={handleHealthSort} className="w-16" />
-          <SortHeader label="Articles" field="articles" currentField={hSortField} currentDir={hSortDir} onSort={handleHealthSort} className="w-24 justify-end" />
-          <SortHeader label="Last Fetch" field="last_fetch" currentField={hSortField} currentDir={hSortDir} onSort={handleHealthSort} className="w-28 justify-end" />
-          <div className="flex-1" />
-          <SortHeader label="Latest Article" field="latest_article" currentField={hSortField} currentDir={hSortDir} onSort={handleHealthSort} className="w-28 justify-end" />
-          <SortHeader label="Errors" field="errors" currentField={hSortField} currentDir={hSortDir} onSort={handleHealthSort} className="w-14 justify-end" />
-          <div className="w-5" /> {/* expand arrow */}
-        </div>
-        <div className="divide-y divide-ast-border/50">
-          {sorted.map((source) => (
-            <div key={source.id}>
-              <button
-                onClick={() => setExpandedSource(expandedSource === source.id ? null : source.id)}
-                className="w-full px-3 py-2.5 flex items-center gap-3 hover:bg-ast-surface/30 transition-colors text-left"
-              >
-                <span
-                  className={`w-2 h-2 rounded-full flex-shrink-0 ${healthDot(source.last_fetched_at)}`}
-                  title={healthTooltip(source.last_fetched_at)}
-                />
-                <span className="text-sm text-ast-text flex-1 min-w-0 truncate">
-                  {source.name}
-                </span>
-                <span className="text-[10px] text-ast-muted w-16">{source.source_type}</span>
-                <span className="text-xs text-ast-muted w-24 text-right tabular-nums">{source.article_count}</span>
-                <span className={`text-xs w-28 text-right ${healthColor(source.last_fetched_at)}`}>
-                  {timeAgo(source.last_fetched_at)}
-                </span>
-                <div className="flex-1" />
-                <span className="text-[10px] text-ast-muted w-28 text-right">
-                  {source.latest_article_at ? timeAgo(source.latest_article_at) : "—"}
-                </span>
-                <span className="w-14 text-right">
-                  {source.consecutive_errors > 0 ? (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-ast-pink/10 border border-ast-pink/30 text-ast-pink">
-                      {source.consecutive_errors}×
+      <AdminCard
+        title="Active sources"
+        action={<SortSelect options={HEALTH_SORTS} field={hSortField} dir={hSortDir} onSort={handleHealthSort} />}
+      >
+        <div className="-mx-5 -mb-5">
+          <div className={`hidden sm:grid ${HEALTH_GRID} gap-x-3 items-center px-5 py-2 border-b border-ast-border`}>
+            <span />
+            <SortHeader label="Name" field="name" currentField={hSortField} currentDir={hSortDir} onSort={handleHealthSort} />
+            <SortHeader label="Type" field="type" currentField={hSortField} currentDir={hSortDir} onSort={handleHealthSort} />
+            <SortHeader label="Articles" field="articles" currentField={hSortField} currentDir={hSortDir} onSort={handleHealthSort} className="justify-end" />
+            <SortHeader label="Last fetch" field="last_fetch" currentField={hSortField} currentDir={hSortDir} onSort={handleHealthSort} className="justify-end" />
+            <SortHeader label="Latest article" field="latest_article" currentField={hSortField} currentDir={hSortDir} onSort={handleHealthSort} className="justify-end" />
+            <SortHeader label="Errors" field="errors" currentField={hSortField} currentDir={hSortDir} onSort={handleHealthSort} className="justify-end" />
+            <span />
+          </div>
+          <ul className="divide-y divide-ast-border">
+            {sorted.map((source) => {
+              const open = expandedSource === source.id;
+              const panelId = `health-${source.id}`;
+              return (
+                <li key={source.id}>
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    aria-controls={panelId}
+                    onClick={() => setExpandedSource(open ? null : source.id)}
+                    className={`w-full text-left px-5 py-3 grid grid-cols-[0.5rem_minmax(0,1fr)_1rem] ${HEALTH_GRID} gap-x-3 gap-y-1 items-center hover:bg-ast-bg/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ast-accent`}
+                  >
+                    <span
+                      className={`w-2 h-2 rounded-full ${healthDot(source.last_fetched_at)}`}
+                      title={healthTooltip(source.last_fetched_at)}
+                    />
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm text-ast-text">{source.name}</span>
+                      <span className="sm:hidden block mt-0.5 text-[11px] text-ast-muted tabular-nums">
+                        {source.source_type} · {source.article_count.toLocaleString()} articles · fetched{" "}
+                        <span className={healthColor(source.last_fetched_at)}>{timeAgo(source.last_fetched_at)}</span>
+                        {source.consecutive_errors > 0 && (
+                          <span className="text-ast-pink"> · {source.consecutive_errors}× errors</span>
+                        )}
+                      </span>
                     </span>
-                  ) : (
-                    <span className="text-[10px] text-ast-muted">—</span>
-                  )}
-                </span>
-                <span className="text-ast-muted text-xs w-5 text-center">
-                  {expandedSource === source.id ? "▾" : "▸"}
-                </span>
-              </button>
+                    <span aria-hidden="true" className="sm:hidden text-ast-muted text-xs">{open ? "▾" : "▸"}</span>
+                    <span className="hidden sm:block truncate text-[11px] text-ast-muted">{source.source_type}</span>
+                    <span className="hidden sm:block text-right text-xs text-ast-muted tabular-nums">{source.article_count.toLocaleString()}</span>
+                    <span className={`hidden sm:block text-right text-xs ${healthColor(source.last_fetched_at)}`}>
+                      {timeAgo(source.last_fetched_at)}
+                    </span>
+                    <span className="hidden sm:block text-right text-[11px] text-ast-muted">
+                      {source.latest_article_at ? timeAgo(source.latest_article_at) : "—"}
+                    </span>
+                    <span className="hidden sm:block text-right">
+                      {source.consecutive_errors > 0 ? (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded-full border border-ast-pink/40 text-ast-pink">
+                          {source.consecutive_errors}×
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-ast-muted">—</span>
+                      )}
+                    </span>
+                    <span aria-hidden="true" className="hidden sm:block text-ast-muted text-xs text-center">{open ? "▾" : "▸"}</span>
+                  </button>
 
-              {/* Expanded detail: error info + recent logs */}
-              {expandedSource === source.id && (
-                <div className="px-4 pb-3 pt-1 bg-ast-surface/20 border-t border-ast-border/30">
-                  {source.last_error && (
-                    <div className="mb-2 p-2 rounded bg-ast-pink/5 border border-ast-pink/20">
-                      <div className="text-[10px] text-ast-pink uppercase tracking-wider font-semibold mb-1">Last Error</div>
-                      <div className="text-xs text-ast-text font-mono break-all">{source.last_error}</div>
-                    </div>
-                  )}
-
-                  <div className="text-[10px] text-ast-muted uppercase tracking-wider font-semibold mb-1.5">
-                    Recent Runs
-                  </div>
-                  {logsForSource(source.id).length === 0 ? (
-                    <div className="text-xs text-ast-muted italic">No ingestion logs yet</div>
-                  ) : (
-                    <div className="space-y-1">
-                      {logsForSource(source.id).map((log) => (
-                        <div key={log.id} className="flex items-center gap-3 text-xs">
-                          <span className={`w-1.5 h-1.5 rounded-full ${log.success ? "bg-ast-mint" : "bg-ast-pink"}`} />
-                          <span className="text-ast-muted w-24">{timeAgo(log.started_at)}</span>
-                          <span className="text-ast-text tabular-nums w-20">
-                            {log.fetched} fetched
-                          </span>
-                          <span className="text-ast-accent tabular-nums w-20">
-                            {log.inserted} new
-                          </span>
-                          <span className="text-ast-muted tabular-nums w-16">
-                            {log.duration_ms}ms
-                          </span>
-                          {log.errors.length > 0 && (
-                            <span className="text-ast-pink truncate flex-1" title={log.errors.join("; ")}>
-                              {log.errors[0]}
-                            </span>
-                          )}
+                  {/* Expanded detail: error info + recent logs */}
+                  {open && (
+                    <div id={panelId} className="px-5 pb-4 pt-1 bg-ast-bg/30 border-t border-ast-border/50">
+                      {source.last_error && (
+                        <div className="my-2 p-2 rounded border border-ast-pink/30">
+                          <div className="text-[10px] font-mono text-ast-pink uppercase tracking-wider font-semibold mb-1">Last error</div>
+                          <div className="text-xs text-ast-text font-mono break-all">{source.last_error}</div>
                         </div>
-                      ))}
+                      )}
+
+                      <div className="mt-2 text-[10px] font-mono text-ast-muted uppercase tracking-wider font-semibold mb-1.5">
+                        Recent runs
+                      </div>
+                      {logsForSource(source.id).length === 0 ? (
+                        <div className="text-xs text-ast-muted">No ingestion logs yet</div>
+                      ) : (
+                        <ul className="space-y-1">
+                          {logsForSource(source.id).map((log) => (
+                            <li key={log.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+                              <span className={`w-1.5 h-1.5 rounded-full ${log.success ? "bg-ast-mint" : "bg-ast-pink"}`} />
+                              <span className="text-ast-muted">{timeAgo(log.started_at)}</span>
+                              <span className="text-ast-text tabular-nums">{log.fetched} fetched</span>
+                              <span className="text-ast-accent tabular-nums">{log.inserted} new</span>
+                              <span className="text-ast-muted tabular-nums">{log.duration_ms}ms</span>
+                              {log.errors.length > 0 && (
+                                <span className="text-ast-pink break-all basis-full sm:basis-auto sm:flex-1 sm:truncate" title={log.errors.join("; ")}>
+                                  {log.errors[0]}
+                                </span>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                        {source.last_success_at ? (
+                          <div className="text-[11px] text-ast-muted">
+                            Last successful fetch: {timeAgo(source.last_success_at)}
+                          </div>
+                        ) : <div />}
+                        <FetchButton sourceId={source.id} onDone={onRefresh} />
+                      </div>
                     </div>
                   )}
-
-                  <div className="mt-2 flex items-center justify-between">
-                    {source.last_success_at ? (
-                      <div className="text-[10px] text-ast-muted">
-                        Last successful fetch: {timeAgo(source.last_success_at)}
-                      </div>
-                    ) : <div />}
-                    <FetchButton sourceId={source.id} onDone={onRefresh} />
-                  </div>
-                </div>
-              )}
-            </div>
-          ))}
+                </li>
+              );
+            })}
+          </ul>
         </div>
-      </div>
+      </AdminCard>
+    </div>
+  );
+}
+
+// ── Phone sort control (the column headers are hidden below sm) ─────
+
+function SortSelect({
+  options,
+  field,
+  dir,
+  onSort,
+}: {
+  options: { field: SortField; label: string }[];
+  field: SortField;
+  dir: SortDir;
+  onSort: (field: SortField) => void;
+}) {
+  return (
+    <div className="sm:hidden flex items-center gap-1.5">
+      <label className="sr-only" htmlFor={`sort-${options.map((o) => o.field).join("-")}`}>
+        Sort by
+      </label>
+      <select
+        id={`sort-${options.map((o) => o.field).join("-")}`}
+        value={field}
+        onChange={(e) => onSort(e.target.value as SortField)}
+        className="px-2 py-1 text-[11px] font-mono rounded border border-ast-border bg-ast-bg text-ast-text focus:outline-none focus:border-ast-accent focus:ring-1 focus:ring-ast-accent"
+      >
+        {options.map((o) => (
+          <option key={o.field} value={o.field}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      <button
+        type="button"
+        onClick={() => onSort(field)}
+        aria-label={dir === "asc" ? "Sorted ascending, switch to descending" : "Sorted descending, switch to ascending"}
+        className={`${BTN_SECONDARY} px-2 py-1`}
+      >
+        {dir === "asc" ? "↑" : "↓"}
+      </button>
     </div>
   );
 }
@@ -537,17 +585,25 @@ function SortHeader({
 }) {
   const isActive = currentField === field;
   return (
-    <button
-      onClick={() => onSort(field)}
-      className={`flex items-center gap-1 text-[10px] uppercase tracking-wider font-semibold transition-colors ${
-        isActive ? "text-ast-accent" : "text-ast-muted hover:text-ast-text"
-      } ${className}`}
-    >
-      {label}
-      {isActive && (
-        <span className="text-ast-accent">{currentDir === "asc" ? "↑" : "↓"}</span>
-      )}
-    </button>
+    <span className={`flex items-center ${className}`}>
+      <button
+        type="button"
+        onClick={() => onSort(field)}
+        aria-label={
+          isActive
+            ? `${label}, sorted ${currentDir === "asc" ? "ascending" : "descending"}. Click to reverse.`
+            : `Sort by ${label}`
+        }
+        className={`flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider font-semibold rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ast-accent ${
+          isActive ? "text-ast-accent" : "text-ast-muted hover:text-ast-text"
+        }`}
+      >
+        {label}
+        {isActive && (
+          <span aria-hidden="true" className="text-ast-accent">{currentDir === "asc" ? "↑" : "↓"}</span>
+        )}
+      </button>
+    </span>
   );
 }
 
@@ -582,32 +638,25 @@ function FetchAllButton({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      <span role="status" className={`text-[11px] ${toast?.ok ? "text-ast-mint" : "text-ast-pink"}`}>
+        {toast?.msg}
+      </span>
       <button
+        type="button"
         onClick={handleFetchAll}
         disabled={fetching}
-        className="px-3 py-1.5 text-xs font-medium rounded border border-ast-accent/40 text-ast-accent hover:bg-ast-accent/10 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5"
+        className={`${BTN_SECONDARY} gap-1.5`}
       >
         {fetching ? (
           <>
-            <span className="inline-block w-3 h-3 border-2 border-ast-accent/30 border-t-ast-accent rounded-full animate-spin" />
+            <span aria-hidden="true" className="inline-block w-3 h-3 border-2 border-ast-accent/30 border-t-ast-accent rounded-full animate-spin" />
             Fetching…
           </>
         ) : (
-          "⟳ Fetch All"
+          "Fetch all"
         )}
       </button>
-      {toast && (
-        <span
-          className={`text-xs px-2 py-1 rounded border ${
-            toast.ok
-              ? "bg-ast-mint/10 border-ast-mint/30 text-ast-mint"
-              : "bg-ast-pink/10 border-ast-pink/30 text-ast-pink"
-          }`}
-        >
-          {toast.msg}
-        </span>
-      )}
     </div>
   );
 }
@@ -1125,10 +1174,7 @@ function EntitiesDashboard() {
       <div className="bg-ast-surface border border-ast-border rounded-lg p-6 text-center">
         <div className="text-ast-pink text-sm mb-2">Failed to load entities</div>
         <div className="text-ast-muted text-xs mb-4">{error}</div>
-        <button
-          onClick={fetchData}
-          className="px-4 py-2 rounded bg-ast-accent/10 border border-ast-accent/30 text-ast-accent text-xs hover:bg-ast-accent/20 transition-colors"
-        >
+        <button onClick={fetchData} className={BTN_SECONDARY}>
           Retry
         </button>
       </div>
@@ -1148,6 +1194,7 @@ function EntitiesDashboard() {
     .sort((a, b) => b.tag_count - a.tag_count)
     .slice(0, 10);
   const topFiveEntities = tagTimeSeries.slice(0, 5);
+  const topTagMax = Math.max(...topTenByTagCount.map((e) => Number(e.tag_count) || 0), 1);
 
   return (
     <div className="space-y-6">
@@ -1178,154 +1225,192 @@ function EntitiesDashboard() {
       {/* Charts */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Bar chart: top 10 entities by tag count */}
-        <div className="bg-ast-surface border border-ast-border rounded-lg p-4">
-          <div className="text-[10px] font-mono font-semibold text-ast-accent uppercase tracking-wider mb-3">
-            Top Entities by Tag Count
-          </div>
+        <AdminCard title="Top entities by tag count">
           <div className="space-y-2">
             {topTenByTagCount.map((entity) => {
-              const maxCount = Math.max(...topTenByTagCount.map(e => Number(e.tag_count) || 0), 1);
-              const pct = Math.max(((Number(entity.tag_count) || 0) / maxCount) * 100, 1);
+              const pct = Math.max(((Number(entity.tag_count) || 0) / topTagMax) * 100, 1);
               return (
                 <div key={entity.id} className="space-y-0.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] text-ast-text truncate max-w-[160px]">{entity.canonical_name}</span>
-                    <span className="text-[10px] text-ast-muted tabular-nums ml-2 flex-shrink-0">{entity.tag_count}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 flex-1 truncate text-[11px] text-ast-text">{entity.canonical_name}</span>
+                    <span className="text-[11px] text-ast-muted tabular-nums shrink-0">{entity.tag_count}</span>
                   </div>
                   <div className="w-full bg-ast-border/40 rounded h-1.5 overflow-hidden">
-                    <div
-                      className="h-full rounded bg-ast-accent"
-                      style={{ width: `${pct}%` }}
-                    />
+                    <div className="h-full rounded bg-ast-accent" style={{ width: `${pct}%` }} />
                   </div>
                 </div>
               );
             })}
           </div>
-        </div>
+        </AdminCard>
 
         {/* Line chart: tag mentions over time (30 days, top 5 entities) */}
-        <div className="bg-ast-surface border border-ast-border rounded-lg p-4 flex flex-col">
-          <div className="text-[10px] font-semibold text-ast-muted uppercase tracking-wider mb-2">
-            Tag Mentions Over Time (Last 30 Days)
-          </div>
-          <div className="h-full min-h-[240px] flex-1">
+        <AdminCard title="Tag mentions, last 30 days" className="flex flex-col">
+          <div className={topFiveEntities.length > 0 ? "h-full min-h-[240px] flex-1" : "h-24"}>
             <MultiLineChart data={topFiveEntities} />
           </div>
-        </div>
-      </div>
-
-      {/* Filter bar */}
-      <div className="flex items-center gap-3 flex-wrap">
-        <select
-          value={segmentFilter}
-          onChange={(e) => setSegmentFilter(e.target.value)}
-          className="bg-ast-surface border border-ast-border text-xs text-ast-text rounded px-2 py-1 focus:outline-none focus:border-ast-accent"
-        >
-          <option value="">All Segments</option>
-          {uniqueSegments.map(s => <option key={s} value={s}>{s}</option>)}
-        </select>
-        
-        <select
-          value={typeFilter}
-          onChange={(e) => setTypeFilter(e.target.value)}
-          className="bg-ast-surface border border-ast-border text-xs text-ast-text rounded px-2 py-1 focus:outline-none focus:border-ast-accent"
-        >
-          <option value="">All Types</option>
-          {uniqueTypes.map(t => <option key={t} value={t}>{t}</option>)}
-        </select>
-        
-        <div className="flex items-center gap-1">
-          <button
-            onClick={() => setVisibilityFilter("all")}
-            className={`px-2 py-1 text-xs rounded border ${visibilityFilter === "all" ? "bg-ast-accent/10 border-ast-accent text-ast-accent" : "bg-ast-surface border-ast-border text-ast-muted hover:text-ast-text"}`}
-          >
-            All
-          </button>
-          <button
-            onClick={() => setVisibilityFilter("public")}
-            className={`px-2 py-1 text-xs rounded border ${visibilityFilter === "public" ? "bg-ast-mint/10 border-ast-mint text-ast-mint" : "bg-ast-surface border-ast-border text-ast-muted hover:text-ast-text"}`}
-          >
-            Public
-          </button>
-          <button
-            onClick={() => setVisibilityFilter("private")}
-            className={`px-2 py-1 text-xs rounded border ${visibilityFilter === "private" ? "bg-ast-surface/50 border-ast-border text-ast-text" : "bg-ast-surface border-ast-border text-ast-muted hover:text-ast-text"}`}
-          >
-            Private
-          </button>
-        </div>
-        
-        <div className="text-xs text-ast-muted ml-auto">
-          Showing {filteredEntities.length} of {entities.length} entities
-        </div>
+        </AdminCard>
       </div>
 
       {/* Entity table */}
-      <div className="bg-ast-surface border border-ast-border rounded-lg overflow-hidden">
-        <div className="bg-ast-surface px-3 py-2 border-b border-ast-border flex items-center gap-3">
-          <div className="w-40 font-semibold text-xs text-ast-muted">Canonical Name</div>
-          <div className="w-20 font-semibold text-xs text-ast-muted">Segment</div>
-          <div className="w-20 font-semibold text-xs text-ast-muted">Type</div>
-          <div className="w-20 font-semibold text-xs text-ast-muted">Aliases</div>
-          <div className="w-20 font-semibold text-xs text-ast-muted">Tags</div>
-          <div className="w-20 font-semibold text-xs text-ast-muted">Signals</div>
-          <div className="w-20 font-semibold text-xs text-ast-muted">Public/Ticker</div>
-          <div className="w-20 font-semibold text-xs text-ast-muted"></div>
-        </div>
-
-        <div className="divide-y divide-ast-border/50">
-          {filteredEntities.map((entity, index) => (
-            <div key={entity.id ?? index}>
-              <div
-                className="px-3 py-2.5 flex items-center gap-3 hover:bg-ast-surface/30 transition-colors cursor-pointer"
-                onClick={() => setExpandedRow(expandedRow === entity.id ? null : entity.id)}
-              >
-                <div className="w-40">
-                  <div className="flex items-center gap-2">
-                    <span className={`text-xs px-1.5 py-0.5 rounded ${entity.is_public ? 'bg-ast-mint/10 border border-ast-mint/30 text-ast-mint' : 'bg-ast-surface/50 border border-ast-border text-ast-text'}`}>
-                      {entity.is_public ? 'PUBLIC' : 'PRIVATE'}
-                    </span>
-                    <span className="text-sm text-ast-text truncate">{entity.canonical_name}</span>
-                  </div>
-                </div>
-                <div className="w-20 text-xs text-ast-text truncate">{entity.segment || '—'}</div>
-                <div className="w-20 text-xs text-ast-text truncate">{entity.entity_type || '—'}</div>
-                <div className="w-20 text-xs text-ast-text tabular-nums">{entity.alias_count}</div>
-                <div className="w-20 text-xs text-ast-text tabular-nums">{entity.tag_count}</div>
-                <div className="w-20 text-xs text-ast-text tabular-nums">{entity.signal_count}</div>
-                <div className="w-20 text-xs text-ast-text">{entity.is_public ? entity.ticker || '—' : '—'}</div>
-                <div className="w-20 text-right">
-                  <span className="text-ast-muted text-[10px]">▶</span>
-                </div>
-              </div>
-
-              {expandedRow === entity.id && (
-                <div className="px-3 py-2 bg-ast-bg/30 border-t border-ast-border">
-                  <div className="text-[10px] text-ast-muted uppercase tracking-wider mb-1.5">Aliases</div>
-                  {Array.isArray(entity.aliases) && entity.aliases.length > 0 ? (
-                    <div className="flex flex-wrap gap-1.5">
-                      {entity.aliases.map((alias: string) => (
-                        <span
-                          key={alias}
-                          className="text-[11px] px-2 py-0.5 rounded bg-ast-surface border border-ast-border text-ast-text"
-                        >
-                          {alias}
-                        </span>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-xs text-ast-muted">No aliases</p>
-                  )}
-                </div>
-              )}
+      <AdminCard
+        title="All entities"
+        action={
+          <span role="status" className="text-[11px] text-ast-muted tabular-nums">
+            {filteredEntities.length} of {entities.length}
+          </span>
+        }
+      >
+        {/* Filter bar */}
+        <div className="flex flex-wrap items-end gap-3 mb-4">
+          <div>
+            <label htmlFor="entities-segment" className={FIELD_LABEL}>Segment</label>
+            <select
+              id="entities-segment"
+              value={segmentFilter}
+              onChange={(e) => setSegmentFilter(e.target.value)}
+              className={`${TEXT_INPUT} py-1.5 text-xs w-auto`}
+            >
+              <option value="">All segments</option>
+              {uniqueSegments.map(s => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="entities-type" className={FIELD_LABEL}>Type</label>
+            <select
+              id="entities-type"
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value)}
+              className={`${TEXT_INPUT} py-1.5 text-xs w-auto`}
+            >
+              <option value="">All types</option>
+              {uniqueTypes.map(t => <option key={t} value={t}>{t}</option>)}
+            </select>
+          </div>
+          <div>
+            <span className={FIELD_LABEL} id="entities-visibility-label">Visibility</span>
+            <div role="group" aria-labelledby="entities-visibility-label" className="flex items-center">
+              {(["all", "public", "private"] as const).map((v, i) => (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={visibilityFilter === v}
+                  onClick={() => setVisibilityFilter(v)}
+                  className={`px-3 py-1.5 text-xs font-mono uppercase tracking-wider border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ast-accent focus-visible:z-10 ${
+                    i === 0 ? "rounded-l" : i === 2 ? "rounded-r -ml-px" : "-ml-px"
+                  } ${
+                    visibilityFilter === v
+                      ? "relative border-ast-accent text-ast-accent bg-ast-accent/10"
+                      : "border-ast-border text-ast-muted hover:text-ast-text"
+                  }`}
+                >
+                  {v}
+                </button>
+              ))}
             </div>
-          ))}
+          </div>
         </div>
-      </div>
+
+        <div className="-mx-5 -mb-5 border-t border-ast-border">
+          <div className={`hidden sm:grid ${ENTITY_GRID} gap-3 px-5 py-2 border-b border-ast-border text-[10px] font-mono uppercase tracking-wider text-ast-muted`}>
+            <span>Entity</span>
+            <span>Segment</span>
+            <span>Type</span>
+            <span className="text-right">Aliases</span>
+            <span className="text-right">Tags</span>
+            <span className="text-right">Signals</span>
+            <span />
+          </div>
+
+          {filteredEntities.length === 0 ? (
+            <div className="px-5 py-6 text-center">
+              <p className="text-xs text-ast-muted mb-3">No entities match these filters.</p>
+              <button
+                type="button"
+                onClick={() => { setSegmentFilter(""); setTypeFilter(""); setVisibilityFilter("all"); }}
+                className={BTN_SECONDARY}
+              >
+                Clear filters
+              </button>
+            </div>
+          ) : (
+            <ul className="divide-y divide-ast-border">
+              {filteredEntities.map((entity, index) => {
+                const key = entity.id ?? index;
+                const open = expandedRow === entity.id;
+                const panelId = `entity-aliases-${key}`;
+                return (
+                  <li key={key}>
+                    <button
+                      type="button"
+                      aria-expanded={open}
+                      aria-controls={panelId}
+                      onClick={() => setExpandedRow(open ? null : entity.id)}
+                      className={`w-full text-left px-5 py-3 grid grid-cols-[minmax(0,1fr)_1rem] ${ENTITY_GRID} gap-x-3 gap-y-1 items-center hover:bg-ast-bg/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ast-accent`}
+                    >
+                      <span className="min-w-0 flex items-center gap-2">
+                        <span className="truncate text-sm text-ast-text">{entity.canonical_name}</span>
+                        <VisibilityBadge isPublic={!!entity.is_public} ticker={entity.ticker} />
+                      </span>
+                      <span aria-hidden="true" className="sm:hidden row-span-2 text-ast-muted text-xs">{open ? "▾" : "▸"}</span>
+                      <span className="sm:hidden text-[11px] text-ast-muted tabular-nums">
+                        {entity.segment || "—"} · {entity.entity_type || "—"} · {entity.tag_count} tags · {entity.signal_count} signals · {entity.alias_count} aliases
+                      </span>
+                      <span className="hidden sm:block truncate text-xs text-ast-text">{entity.segment || "—"}</span>
+                      <span className="hidden sm:block truncate text-xs text-ast-text">{entity.entity_type || "—"}</span>
+                      <span className="hidden sm:block text-right text-xs text-ast-text tabular-nums">{entity.alias_count}</span>
+                      <span className="hidden sm:block text-right text-xs text-ast-text tabular-nums">{entity.tag_count}</span>
+                      <span className="hidden sm:block text-right text-xs text-ast-text tabular-nums">{entity.signal_count}</span>
+                      <span aria-hidden="true" className="hidden sm:block text-ast-muted text-xs text-center">{open ? "▾" : "▸"}</span>
+                    </button>
+
+                    {open && (
+                      <div id={panelId} className="px-5 pb-3 pt-1 bg-ast-bg/30">
+                        <div className="text-[10px] font-mono text-ast-muted uppercase tracking-wider mb-1.5">Aliases</div>
+                        {Array.isArray(entity.aliases) && entity.aliases.length > 0 ? (
+                          <div className="flex flex-wrap gap-1.5">
+                            {entity.aliases.map((alias: string) => (
+                              <span
+                                key={alias}
+                                className="text-[11px] px-2 py-0.5 rounded-full border border-ast-border text-ast-text"
+                              >
+                                {alias}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-xs text-ast-muted">No aliases</p>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </AdminCard>
     </div>
   );
 }
+
+/** Column template for the entities table at sm and up. */
+const ENTITY_GRID = "sm:grid-cols-[minmax(0,1fr)_6rem_6rem_4rem_4rem_4rem_1rem]";
+
+/** Public entities show their ticker (or PUBLIC); private ones say PRIVATE. */
+function VisibilityBadge({ isPublic, ticker }: { isPublic: boolean; ticker?: string | null }) {
+  return isPublic ? (
+    <span className="shrink-0 text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full border border-ast-mint/40 text-ast-mint">
+      {ticker || "Public"}
+    </span>
+  ) : (
+    <span className="shrink-0 text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full border border-ast-border text-ast-muted">
+      Private
+    </span>
+  );
+}
+
+// ── Invites Dashboard ──────────────────────────────────────────────
 
 function InvitesDashboard() {
   const [invites, setInvites] = useState<{email: string; created_at: string; status?: string}[]>([]);
@@ -1334,8 +1419,12 @@ function InvitesDashboard() {
   const [newEmail, setNewEmail] = useState('');
   const [toast, setToast] = useState<{ ok: boolean; msg: string } | null>(null);
 
+  // Only the first load shows the loading screen; refreshes after an action
+  // keep the list on screen.
+  const loadedOnce = useRef(false);
+
   const fetchInvites = useCallback(async () => {
-    setLoading(true);
+    if (!loadedOnce.current) setLoading(true);
     setError(null);
     try {
       const res = await fetch('/api/admin/invites');
@@ -1352,6 +1441,7 @@ function InvitesDashboard() {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to fetch invites');
     } finally {
+      loadedOnce.current = true;
       setLoading(false);
     }
   }, []);
@@ -1360,10 +1450,10 @@ function InvitesDashboard() {
     fetchInvites();
   }, [fetchInvites]);
 
-  const handleAdd = async () => {
+  const handleAdd = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!newEmail.trim()) return;
     setToast(null);
-    setError(null);
     try {
       const res = await fetch('/api/admin/invites', {
         method: 'POST',
@@ -1382,13 +1472,12 @@ function InvitesDashboard() {
         : { ok: true, msg: `Invite sent to ${newEmail.trim()}` });
       setTimeout(() => setToast(null), 6000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to add invite');
+      setToast({ ok: false, msg: err instanceof Error ? err.message : 'Failed to add invite' });
     }
   };
 
   const handleApprove = async (email: string) => {
     setToast(null);
-    setError(null);
     try {
       const res = await fetch('/api/admin/invites', {
         method: 'POST',
@@ -1406,7 +1495,7 @@ function InvitesDashboard() {
         : { ok: true, msg: `Invite sent to ${email}` });
       setTimeout(() => setToast(null), 6000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to approve request');
+      setToast({ ok: false, msg: err instanceof Error ? err.message : 'Failed to approve request' });
     }
   };
 
@@ -1422,7 +1511,7 @@ function InvitesDashboard() {
       }
       fetchInvites();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete invite');
+      setToast({ ok: false, msg: err instanceof Error ? err.message : 'Failed to delete invite' });
     }
   };
 
@@ -1441,7 +1530,7 @@ function InvitesDashboard() {
       setToast({ ok: true, msg: `Invite resent to ${email}` });
       setTimeout(() => setToast(null), 6000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to resend invite');
+      setToast({ ok: false, msg: err instanceof Error ? err.message : 'Failed to resend invite' });
     }
   };
 
@@ -1458,129 +1547,113 @@ function InvitesDashboard() {
       <div className="bg-ast-surface border border-ast-border rounded-lg p-6 text-center">
         <div className="text-ast-pink text-sm mb-2">Failed to load invites</div>
         <div className="text-ast-muted text-xs mb-4">{error}</div>
-        <button
-          onClick={fetchInvites}
-          className="px-4 py-2 rounded bg-ast-accent/10 border border-ast-accent/30 text-ast-accent text-xs hover:bg-ast-accent/20 transition-colors"
-        >
+        <button onClick={fetchInvites} className={BTN_SECONDARY}>
           Retry
         </button>
       </div>
     );
   }
 
+  const STATUS_LABEL: Record<string, string> = { activated: "Activated", invited: "Invited", requested: "Requested" };
+  const STATUS_CLASS: Record<string, string> = {
+    activated: "text-ast-mint border-ast-mint/40",
+    invited: "text-ast-accent border-ast-accent/40",
+    requested: "text-ast-gold border-ast-gold/40",
+  };
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-ast-text">
-          {invites.length} Invites
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-sm font-mono font-semibold uppercase tracking-wider text-ast-text">
+          Invites <span className="text-ast-muted tabular-nums">· {invites.length}</span>
         </h2>
-        <button
-          onClick={fetchInvites}
-          className="px-3 py-1.5 rounded bg-ast-accent/10 border border-ast-accent/30 text-ast-accent text-xs hover:bg-ast-accent/20 transition-colors"
-        >
-          ↻ Refresh
+        <button onClick={fetchInvites} className={BTN_SECONDARY}>
+          Refresh
         </button>
       </div>
 
       {/* Add Email Form */}
-      <div className="bg-ast-surface border border-ast-border rounded-lg p-4">
-        <h3 className="text-xs uppercase tracking-wider text-ast-muted font-semibold mb-3">
-          Add Email
-        </h3>
-        <div className="flex items-center gap-2">
-          <input
-            type="email"
-            value={newEmail}
-            onChange={(e) => setNewEmail(e.target.value)}
-            placeholder="user@example.com"
-            className="flex-1 bg-ast-bg border border-ast-border rounded px-3 py-1.5 text-xs text-ast-text placeholder:text-ast-muted focus:border-ast-accent focus:outline-none"
-          />
-          <button
-            onClick={handleAdd}
-            className="px-4 py-1.5 text-xs bg-ast-accent text-ast-bg rounded font-medium hover:bg-ast-accent/80 transition-colors"
-          >
-            Add
-          </button>
-          {toast && (
-            <span
-              className={`text-xs px-2 py-1 rounded border ${
-                toast.ok
-                  ? "bg-ast-mint/10 border-ast-mint/30 text-ast-mint"
-                  : "bg-ast-pink/10 border-ast-pink/30 text-ast-pink"
-              }`}
-            >
-              {toast.msg}
-            </span>
-          )}
-        </div>
-      </div>
+      <AdminCard title="Add email">
+        <form onSubmit={handleAdd}>
+          <label htmlFor="invite-email" className={FIELD_LABEL}>Email</label>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              id="invite-email"
+              type="email"
+              value={newEmail}
+              onChange={(e) => setNewEmail(e.target.value)}
+              placeholder="user@example.com"
+              className={`${TEXT_INPUT} sm:flex-1`}
+            />
+            <button type="submit" className={BTN_PRIMARY}>
+              Add and invite
+            </button>
+          </div>
+          <p role="status" aria-live="polite" className={`mt-2 min-h-[1rem] text-xs ${toast?.ok ? "text-ast-mint" : "text-ast-pink"}`}>
+            {toast?.msg}
+          </p>
+        </form>
+      </AdminCard>
 
       {/* Table */}
-      <div className="bg-ast-surface border border-ast-border rounded-lg overflow-hidden">
-        <div className="bg-ast-surface px-3 py-2 border-b border-ast-border flex items-center gap-3">
-          <div className="w-48 font-semibold text-xs text-ast-muted">Email</div>
-          <div className="w-32 font-semibold text-xs text-ast-muted">Added</div>
-          <div className="w-24 font-semibold text-xs text-ast-muted">Status</div>
-          <div className="flex-1"></div>
-          <div className="w-32 font-semibold text-xs text-ast-muted">Actions</div>
-        </div>
-        <div className="divide-y divide-ast-border/50">
+      <AdminCard title="Allowlist">
+        <div className="-mx-5 -mb-5">
+          <div className="hidden sm:grid grid-cols-[minmax(0,1fr)_7rem_6.5rem_auto] gap-3 px-5 py-2 border-b border-ast-border text-[10px] font-mono uppercase tracking-wider text-ast-muted">
+            <span>Email</span>
+            <span>Added</span>
+            <span>Status</span>
+            <span />
+          </div>
           {invites.length === 0 ? (
-            <div className="px-3 py-4 text-center text-ast-muted text-sm">
+            <div className="px-5 py-4 text-center text-ast-muted text-sm">
               No invites yet. Add an email above.
             </div>
           ) : (
-            invites.map((invite) => (
-              <div key={invite.email} className="px-3 py-2.5 flex items-center gap-3 hover:bg-ast-surface/30 transition-colors">
-                <div className="w-48 text-xs text-ast-text truncate">{invite.email}</div>
-                <div className="w-32 text-xs text-ast-muted">
-                  {invite.created_at ? new Date(invite.created_at).toLocaleDateString() : '—'}
-                </div>
-                <div className="w-24">
-                  {invite.status && (
-                    <span className={`text-[10px] px-1.5 py-0.5 rounded border font-medium ${
-                      invite.status === "activated"
-                        ? "text-ast-mint border-ast-mint/30 bg-ast-mint/10"
-                        : invite.status === "invited"
-                        ? "text-ast-accent border-ast-accent/30 bg-ast-accent/10"
-                        : invite.status === "requested"
-                        ? "text-ast-gold border-ast-gold/30 bg-ast-gold/10"
-                        : "text-ast-muted border-ast-border bg-transparent"
-                    }`}>
-                      {invite.status === "activated" ? "Activated" : invite.status === "invited" ? "Invited" : invite.status === "requested" ? "Requested" : "Pending"}
+            <ul className="divide-y divide-ast-border">
+              {invites.map((invite) => (
+                <li
+                  key={invite.email}
+                  className="px-5 py-3 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_7rem_6.5rem_auto] gap-x-3 gap-y-1.5 items-center hover:bg-ast-bg/40 transition-colors"
+                >
+                  <span className="text-sm text-ast-text break-all sm:truncate">{invite.email}</span>
+                  <span className="flex items-center gap-2 sm:contents">
+                    <span className="text-[11px] text-ast-muted tabular-nums">
+                      <span className="sm:hidden">Added </span>
+                      {invite.created_at ? new Date(invite.created_at).toLocaleDateString() : '—'}
                     </span>
-                  )}
-                </div>
-                <div className="flex-1"></div>
-                <div className="w-32 flex items-center gap-1.5">
-                  {invite.status === "requested" ? (
+                    <span>
+                      {invite.status && (
+                        <span className={`text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full border ${STATUS_CLASS[invite.status] ?? "text-ast-muted border-ast-border"}`}>
+                          {STATUS_LABEL[invite.status] ?? "Pending"}
+                        </span>
+                      )}
+                    </span>
+                  </span>
+                  <span className="flex flex-wrap items-center gap-1.5 sm:justify-end">
+                    {invite.status === "requested" ? (
+                      <button onClick={() => handleApprove(invite.email)} className={BTN_SECONDARY}>
+                        Approve
+                      </button>
+                    ) : (
+                      <button onClick={() => handleResend(invite.email)} className={BTN_SECONDARY}>
+                        Resend
+                      </button>
+                    )}
                     <button
-                      onClick={() => handleApprove(invite.email)}
-                      className="px-2 py-1 text-[10px] rounded border border-ast-border text-ast-muted hover:border-ast-mint hover:text-ast-mint transition-colors"
+                      onClick={() => handleDelete(invite.email)}
+                      aria-label={`Remove ${invite.email}`}
+                      className={BTN_DANGER}
                     >
-                      Approve
+                      Remove
                     </button>
-                  ) : (
-                    <button
-                      onClick={() => handleResend(invite.email)}
-                      className="px-2 py-1 text-[10px] rounded border border-ast-border text-ast-muted hover:border-ast-accent hover:text-ast-accent transition-colors"
-                    >
-                      Resend
-                    </button>
-                  )}
-                  <button
-                    onClick={() => handleDelete(invite.email)}
-                    className="px-2 py-1 text-[10px] rounded border border-ast-border text-ast-muted hover:border-ast-pink hover:text-ast-pink transition-colors"
-                  >
-                    Remove
-                  </button>
-                </div>
-              </div>
-            ))
+                  </span>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
-      </div>
+      </AdminCard>
     </div>
   );
 }
@@ -1974,7 +2047,7 @@ export default function AdminPage() {
           return 0;
       }
     });
-  }, [sources, sortField, sortDir]);
+  }, [sources, sortField, sortDir, minArticles, maxArticles]);
 
   async function toggleSource(id: string, active: boolean) {
     await fetch("/api/sources", {
@@ -2022,8 +2095,10 @@ export default function AdminPage() {
 
       {/* Tabs */}
       <div className="border-b border-ast-border bg-ast-bg/95 sticky top-[53px] z-40">
-        <div className="max-w-5xl mx-auto px-4 flex items-center gap-0 overflow-x-auto">
+        <div role="tablist" aria-label="Admin sections" className="max-w-5xl mx-auto px-4 flex items-center gap-0 overflow-x-auto">
           <button
+            role="tab"
+            aria-selected={tab === "pipeline"}
             onClick={() => setTab("pipeline")}
             className={`shrink-0 whitespace-nowrap px-4 py-2.5 text-xs font-mono uppercase tracking-wider border-b-2 transition-colors ${
               tab === "pipeline"
@@ -2034,6 +2109,8 @@ export default function AdminPage() {
             Pipeline
           </button>
           <button
+            role="tab"
+            aria-selected={tab === "entities"}
             onClick={() => setTab("entities")}
             className={`shrink-0 whitespace-nowrap px-4 py-2.5 text-xs font-mono uppercase tracking-wider border-b-2 transition-colors ${
               tab === "entities"
@@ -2044,6 +2121,8 @@ export default function AdminPage() {
             Entities
           </button>
           <button
+            role="tab"
+            aria-selected={tab === "invites"}
             onClick={() => setTab("invites")}
             className={`shrink-0 whitespace-nowrap px-4 py-2.5 text-xs font-mono uppercase tracking-wider border-b-2 transition-colors ${
               tab === "invites"
@@ -2054,6 +2133,8 @@ export default function AdminPage() {
             Invites
           </button>
           <button
+            role="tab"
+            aria-selected={tab === "sources"}
             onClick={() => setTab("sources")}
             className={`shrink-0 whitespace-nowrap px-4 py-2.5 text-xs font-mono uppercase tracking-wider border-b-2 transition-colors ${
               tab === "sources"
@@ -2064,6 +2145,8 @@ export default function AdminPage() {
             Sources
           </button>
           <button
+            role="tab"
+            aria-selected={tab === "health"}
             onClick={() => setTab("health")}
             className={`shrink-0 whitespace-nowrap px-4 py-2.5 text-xs font-mono uppercase tracking-wider border-b-2 transition-colors ${
               tab === "health"
@@ -2073,9 +2156,6 @@ export default function AdminPage() {
           >
             Ingestion Health
           </button>
-          <div className="ml-auto shrink-0 pl-4">
-            <FetchAllButton onDone={() => { fetchSources(); fetchLogs(); }} />
-          </div>
         </div>
       </div>
 
@@ -2085,65 +2165,103 @@ export default function AdminPage() {
           !sourcesLoaded ? (
             <AdminSkeleton />
           ) : (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-ast-text">
-                {sources.length} Sources
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-sm font-mono font-semibold uppercase tracking-wider text-ast-text">
+                Sources <span className="text-ast-muted tabular-nums">· {sources.length}</span>
               </h2>
+              <div className="ml-auto">
+                <FetchAllButton onDone={() => { fetchSources(); fetchLogs(); }} />
+              </div>
+              {/* Closed: a button beside Fetch all. Open: a full-width card (basis-full). */}
               <AddSourceForm onAdded={fetchSources} />
             </div>
 
-            {/* Sortable table header */}
-            <div className="border border-ast-border rounded-lg overflow-hidden">
-              <div className="bg-ast-surface px-3 py-2 border-b border-ast-border flex items-center gap-3">
-                <div className="w-5" /> {/* health dot */}
-                <SortHeader label="Name" field="name" currentField={sortField} currentDir={sortDir} onSort={handleSort} className="flex-1 min-w-0" />
-                <SortHeader label="Type" field="type" currentField={sortField} currentDir={sortDir} onSort={handleSort} className="w-20" />
-                <div className="w-20 flex flex-col items-end gap-0.5">
-                  <SortHeader label="Articles" field="articles" currentField={sortField} currentDir={sortDir} onSort={handleSort} className="justify-end" />
-                  <div className="flex items-center gap-1 text-[10px]">
-                    <input
-                      type="number"
-                      placeholder="min"
-                      value={minArticles}
-                      onChange={(e) => setMinArticles(e.target.value)}
-                      className="w-9 bg-ast-bg border border-ast-border rounded px-1 py-0.5 text-ast-muted text-[10px] tabular-nums text-right"
-                    />
-                    <span className="text-ast-muted">–</span>
-                    <input
-                      type="number"
-                      placeholder="max"
-                      value={maxArticles}
-                      onChange={(e) => setMaxArticles(e.target.value)}
-                      className="w-9 bg-ast-bg border border-ast-border rounded px-1 py-0.5 text-ast-muted text-[10px] tabular-nums text-right"
-                    />
-                  </div>
+            <AdminCard
+              title="All sources"
+              action={
+                <SortSelect
+                  options={[
+                    { field: "name", label: "Name" },
+                    { field: "type", label: "Type" },
+                    { field: "articles", label: "Articles" },
+                    { field: "last_fetch", label: "Last fetch" },
+                    { field: "latest_article", label: "Latest article" },
+                    { field: "status", label: "Status" },
+                  ]}
+                  field={sortField}
+                  dir={sortDir}
+                  onSort={handleSort}
+                />
+              }
+            >
+              {/* Article-count filter */}
+              <div className="flex flex-wrap items-end gap-2 mb-4">
+                <div className="w-28">
+                  <label htmlFor="sources-min-articles" className={FIELD_LABEL}>Min articles</label>
+                  <input
+                    id="sources-min-articles"
+                    type="number"
+                    inputMode="numeric"
+                    value={minArticles}
+                    onChange={(e) => setMinArticles(e.target.value)}
+                    className={`${TEXT_INPUT} py-1.5 tabular-nums`}
+                  />
                 </div>
-                <SortHeader label="Last Fetch" field="last_fetch" currentField={sortField} currentDir={sortDir} onSort={handleSort} className="w-24 justify-end" />
-                <SortHeader label="Latest Article" field="latest_article" currentField={sortField} currentDir={sortDir} onSort={handleSort} className="w-28 justify-end" />
-                <SortHeader label="Status" field="status" currentField={sortField} currentDir={sortDir} onSort={handleSort} className="w-16 justify-center" />
-                <div className="w-[160px]" /> {/* actions */}
+                <div className="w-28">
+                  <label htmlFor="sources-max-articles" className={FIELD_LABEL}>Max articles</label>
+                  <input
+                    id="sources-max-articles"
+                    type="number"
+                    inputMode="numeric"
+                    value={maxArticles}
+                    onChange={(e) => setMaxArticles(e.target.value)}
+                    className={`${TEXT_INPUT} py-1.5 tabular-nums`}
+                  />
+                </div>
+                <span role="status" className="ml-auto text-[11px] text-ast-muted tabular-nums">
+                  Showing {sortedSources.length} of {sources.length}
+                </span>
               </div>
 
-              <div className="divide-y divide-ast-border/50">
-                {sortedSources.map((source) => (
-                  <SourceTableRow
-                    key={source.id}
-                    source={source}
-                    onToggle={() => toggleSource(source.id, source.active)}
-                    onDelete={() => deleteSource(source.id)}
-                    onRefresh={() => { fetchSources(); fetchLogs(); }}
-                  />
-                ))}
+              <div className="-mx-5 -mb-5 border-t border-ast-border">
+                <div className={`hidden sm:grid ${SOURCE_GRID} gap-x-3 items-center px-5 py-2 border-b border-ast-border`}>
+                  <span />
+                  <SortHeader label="Name" field="name" currentField={sortField} currentDir={sortDir} onSort={handleSort} />
+                  <SortHeader label="Type" field="type" currentField={sortField} currentDir={sortDir} onSort={handleSort} />
+                  <SortHeader label="Articles" field="articles" currentField={sortField} currentDir={sortDir} onSort={handleSort} className="justify-end" />
+                  <SortHeader label="Last fetch" field="last_fetch" currentField={sortField} currentDir={sortDir} onSort={handleSort} className="justify-end" />
+                  <SortHeader label="Latest article" field="latest_article" currentField={sortField} currentDir={sortDir} onSort={handleSort} className="justify-end" />
+                  <SortHeader label="Status" field="status" currentField={sortField} currentDir={sortDir} onSort={handleSort} className="justify-center" />
+                  <span />
+                </div>
+
+                <ul className="divide-y divide-ast-border">
+                  {sortedSources.map((source) => (
+                    <SourceTableRow
+                      key={source.id}
+                      source={source}
+                      onToggle={() => toggleSource(source.id, source.active)}
+                      onDelete={() => deleteSource(source.id)}
+                      onRefresh={() => { fetchSources(); fetchLogs(); }}
+                    />
+                  ))}
+                </ul>
               </div>
-            </div>
+            </AdminCard>
           </div>
           )
         ) : tab === "health" ? (
           !sourcesLoaded || !logsLoaded ? (
             <AdminSkeleton />
           ) : (
-            <HealthDashboard sources={sources} logs={logs} onRefresh={() => { fetchSources(); fetchLogs(); }} />
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-sm font-mono font-semibold uppercase tracking-wider text-ast-text">Ingestion health</h2>
+                <FetchAllButton onDone={() => { fetchSources(); fetchLogs(); }} />
+              </div>
+              <HealthDashboard sources={sources} logs={logs} onRefresh={() => { fetchSources(); fetchLogs(); }} />
+            </div>
           )
         ) : tab === "entities" ? (
           <EntitiesDashboard />
@@ -2195,19 +2313,19 @@ function FetchButton({ sourceId, onDone }: { sourceId: string; onDone: () => voi
   }
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-1.5">
       <button
+        type="button"
         onClick={handleFetch}
         disabled={fetching}
-        className="px-2 py-1 text-[10px] rounded border border-ast-accent/30 text-ast-accent hover:bg-ast-accent/10 disabled:opacity-50 transition-colors"
+        aria-busy={fetching}
+        className={BTN_SECONDARY}
       >
-        {fetching ? "⟳" : "Fetch"}
+        {fetching ? "Fetching…" : "Fetch"}
       </button>
-      {result && (
-        <span className={`text-[10px] ${result.ok ? "text-ast-mint" : "text-ast-pink"}`}>
-          {result.msg}
-        </span>
-      )}
+      <span role="status" className={`text-[11px] ${result?.ok ? "text-ast-mint" : "text-ast-pink"}`}>
+        {result?.msg}
+      </span>
     </div>
   );
 }
@@ -2228,78 +2346,80 @@ function SourceTableRow({
   const [confirming, setConfirming] = useState(false);
 
   return (
-    <div
-      className={`px-3 py-2.5 flex items-center gap-3 hover:bg-ast-surface/30 transition-colors ${
-        !source.active ? "opacity-50" : ""
-      }`}
-    >
+    <li className={`px-5 py-3 grid grid-cols-[0.5rem_minmax(0,1fr)] ${SOURCE_GRID} gap-x-3 gap-y-2 items-center hover:bg-ast-bg/40 transition-colors`}>
       <span
-        className={`w-2 h-2 rounded-full flex-shrink-0 ${healthDot(source.last_fetched_at)}`}
+        className={`w-2 h-2 rounded-full ${healthDot(source.last_fetched_at)}`}
         title={healthTooltip(source.last_fetched_at)}
       />
 
-      <div className="flex-1 min-w-0">
-        <div className="text-sm text-ast-text truncate">{source.name}</div>
-        <div className="text-[10px] text-ast-muted truncate">{source.feed_url}</div>
+      <div className="min-w-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className={`truncate text-sm ${source.active ? "text-ast-text" : "text-ast-muted"}`}>{source.name}</span>
+          <span className="sm:hidden">
+            <OnOffBadge active={source.active} />
+          </span>
+        </div>
+        <div className="truncate text-[11px] text-ast-muted">{source.feed_url}</div>
+        <p className="sm:hidden mt-1 text-[11px] text-ast-muted tabular-nums">
+          {source.source_type} · {source.article_count.toLocaleString()} articles · fetched{" "}
+          <span className={healthColor(source.last_fetched_at)}>{timeAgo(source.last_fetched_at)}</span>
+        </p>
       </div>
 
-      <span className="text-[10px] text-ast-muted w-20">{source.source_type}</span>
-
-      <span className="text-xs text-ast-text w-20 text-right tabular-nums">{source.article_count}</span>
-
-      <span className={`text-xs w-24 text-right ${healthColor(source.last_fetched_at)}`}>
+      <span className="hidden sm:block truncate text-[11px] text-ast-muted">{source.source_type}</span>
+      <span className="hidden sm:block text-right text-xs text-ast-text tabular-nums">{source.article_count.toLocaleString()}</span>
+      <span className={`hidden sm:block text-right text-xs ${healthColor(source.last_fetched_at)}`}>
         {timeAgo(source.last_fetched_at)}
       </span>
-
-      <span className="text-xs text-ast-muted w-28 text-right">
+      <span className="hidden sm:block text-right text-[11px] text-ast-muted">
         {source.latest_article_at ? timeAgo(source.latest_article_at) : "—"}
       </span>
-
-      <span className="w-16 text-center">
-        {source.active ? (
-          <span className="text-[10px] px-1.5 py-0.5 rounded bg-ast-mint/10 border border-ast-mint/30 text-ast-mint">on</span>
-        ) : (
-          <span className="text-[10px] px-1.5 py-0.5 rounded bg-ast-pink/10 border border-ast-pink/30 text-ast-pink">off</span>
-        )}
+      <span className="hidden sm:flex justify-center">
+        <OnOffBadge active={source.active} />
       </span>
 
-      <div className="w-[160px] flex items-center justify-end gap-1">
+      <div className="col-start-2 sm:col-start-auto flex flex-wrap items-center gap-1.5 sm:justify-end">
         <FetchButton sourceId={source.id} onDone={onRefresh} />
-        <button
-          onClick={onToggle}
-          className={`px-2 py-1 text-[10px] rounded border transition-colors ${
-            source.active
-              ? "border-ast-gold/30 text-ast-gold hover:bg-ast-gold/10"
-              : "border-ast-mint/30 text-ast-mint hover:bg-ast-mint/10"
-          }`}
-        >
+        <button type="button" onClick={onToggle} className={BTN_SECONDARY}>
           {source.active ? "Disable" : "Enable"}
         </button>
-
         {confirming ? (
-          <div className="flex gap-1">
+          <span className="flex items-center gap-1.5">
+            <span className="text-[11px] text-ast-muted">Delete?</span>
             <button
+              type="button"
               onClick={() => { onDelete(); setConfirming(false); }}
-              className="px-2 py-1 text-[10px] rounded border border-ast-pink text-ast-pink hover:bg-ast-pink/10 transition-colors"
+              className={BTN_DANGER}
             >
               Yes
             </button>
-            <button
-              onClick={() => setConfirming(false)}
-              className="px-2 py-1 text-[10px] rounded border border-ast-border text-ast-muted transition-colors"
-            >
+            <button type="button" onClick={() => setConfirming(false)} className={BTN_SECONDARY}>
               No
             </button>
-          </div>
+          </span>
         ) : (
           <button
+            type="button"
             onClick={() => setConfirming(true)}
-            className="px-2 py-1 text-[10px] rounded border border-ast-border text-ast-muted hover:border-ast-pink hover:text-ast-pink transition-colors"
+            aria-label={`Delete ${source.name}`}
+            className={BTN_DANGER}
           >
-            ✕
+            Delete
           </button>
         )}
       </div>
-    </div>
+    </li>
   );
 }
+
+function OnOffBadge({ active }: { active: boolean }) {
+  return active ? (
+    <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full border border-ast-mint/40 text-ast-mint">On</span>
+  ) : (
+    <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full border border-ast-border text-ast-muted">Off</span>
+  );
+}
+
+/** Column template for the Sources table at sm and up. */
+const SOURCE_GRID =
+  "sm:grid-cols-[0.5rem_minmax(0,1fr)_5rem_4.5rem_5.5rem_6.5rem_3rem_15.5rem]";
