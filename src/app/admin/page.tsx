@@ -8,6 +8,7 @@ import EntityResolutionPanel from "@/components/admin/EntityResolutionPanel";
 import EntityEditForm from "@/components/admin/EntityEditForm";
 import EntityAliasList from "@/components/admin/EntityAliasList";
 import EntityMergeForm from "@/components/admin/EntityMergeForm";
+import EntityOwnershipEditor from "@/components/admin/EntityOwnershipEditor";
 import { BTN_DANGER, BTN_PRIMARY, BTN_SECONDARY, BTN_SECONDARY_LG, FIELD_LABEL, TEXT_INPUT } from "@/components/ui/styles";
 
 interface SourceRow {
@@ -1411,6 +1412,7 @@ function EntitiesDashboard() {
                             setEntities((prev) => prev.map((e) => (e.id === updated.id ? { ...e, ...updated } : e)));
                           }}
                         />
+                        <EntityOwnershipEditor entity={entity} options={entities} />
                         <EntityMergeForm
                           entity={entity}
                           options={entities}

@@ -104,8 +104,8 @@ export default function EntityMergeForm({ entity, options, onMerged }: EntityMer
       {confirming && target && (
         <div role="group" aria-label="Confirm merge" className="mt-3 text-xs text-ast-text space-y-2">
           <p>
-            &ldquo;{entity.canonical_name}&rdquo; will be deleted as an entity. Its name and aliases, its tags, follows and
-            alerts all move to <strong>{target.canonical_name}</strong>. This can&apos;t be undone from the admin page.
+            &ldquo;{entity.canonical_name}&rdquo; will be deleted as an entity. Its name and aliases, its tags, follows,
+            alerts and ownership records all move to <strong>{target.canonical_name}</strong>. This can&apos;t be undone from the admin page.
           </p>
           <button type="button" disabled={busy} onClick={() => void merge()} className={BTN_DANGER}>
             {busy ? "Merging…" : `Merge into ${target.canonical_name}`}

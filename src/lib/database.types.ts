@@ -288,6 +288,42 @@ export type Database = {
         }
         Relationships: []
       }
+      entity_ownership: {
+        Row: {
+          id: string
+          owner_id: string
+          owned_id: string
+          role: string
+          stake_pct: number | null
+          since: string | null
+          until: string | null
+          source_url: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          owner_id: string
+          owned_id: string
+          role: string
+          stake_pct?: number | null
+          since?: string | null
+          until?: string | null
+          source_url?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          owner_id?: string
+          owned_id?: string
+          role?: string
+          stake_pct?: number | null
+          since?: string | null
+          until?: string | null
+          source_url?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
       entity_mentions: {
         Row: {
           id: string

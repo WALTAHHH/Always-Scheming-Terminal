@@ -9,6 +9,8 @@ import { createAuthBrowserClient } from "@/lib/supabase";
 import type { StockResponse, StockQuote, StockHistory } from "@/app/api/stock/[ticker]/route";
 import { resolveUsdDisplay, type FxRate } from "@/lib/fx";
 import type { FeedItem } from "@/lib/database.types";
+import { controllingOwner } from "@/lib/ownership";
+import CompanyOwnership from "@/components/CompanyOwnership";
 
 /** localStorage key for the persisted "Show in USD" preference. */
 const SHOW_USD_STORAGE_KEY = "ast-drawer-show-usd";
@@ -614,6 +616,8 @@ interface DrawerContentProps {
 }
 
 export function DrawerContent({ companyName, companyData, onClose }: DrawerContentProps) {
+  // The current parent (controlling owner), from entity_ownership (033).
+  const parent = controllingOwner(companyData);
   const [stockData, setStockData] = useState<StockResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [chartRange, setChartRange] = useState<ChartRange>(DEFAULT_CHART_RANGE);
@@ -863,17 +867,20 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
         <div className="px-5 py-4 border-b border-ast-border flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 id="drawer-title" className="text-lg font-semibold text-ast-text">{companyData?.canonical_name || companyName}</h2>
-            {companyData?.ticker && !companyData?.parent_id && companyData.is_public && (
+            {companyData?.ticker && !parent && companyData.is_public && (
               <span className="text-ast-accent text-sm">{companyData.ticker} · {companyData.exchange}</span>
             )}
-            {companyData?.parent_id && (
-              <span className="text-ast-muted text-sm">via parent · {companyData.ticker}</span>
+            {parent && companyData?.ticker && (
+              <span className="text-ast-muted text-sm">via {parent.entity.canonical_name} · {companyData.ticker}</span>
             )}
             {companyData?.description && (
               <p className="text-xs text-ast-muted mt-1 line-clamp-2 max-w-prose" data-testid="drawer-description">
                 {companyData.description}
                 {companyData.segment && <span className="text-ast-muted/70"> · {companyData.segment}</span>}
               </p>
+            )}
+            {companyData && (
+              <CompanyOwnership owners={companyData.owners} holdings={companyData.holdings} onOpen={openCompanyDrawer} />
             )}
             {watchError && (
               <p role="alert" className="text-xs text-red-400 mt-1">{watchError}</p>
@@ -911,9 +918,13 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
               {companyData?.segment && !companyData.description && (
                 <div className="text-ast-muted text-xs uppercase tracking-wide">{companyData.segment}</div>
               )}
-              {companyData?.parent_id && (
+              {parent && (
                 <div className="text-sm text-ast-text">
-                  Subsidiary — stock data shown under parent ticker
+                  Subsidiary of{" "}
+                  <button type="button" onClick={() => openCompanyDrawer(parent.entity.canonical_name)} className="text-ast-accent hover:underline">
+                    {parent.entity.canonical_name}
+                  </button>
+                  . Stock data, if any, is on the parent&apos;s page.
                 </div>
               )}
               {!companyData?.is_public && (
