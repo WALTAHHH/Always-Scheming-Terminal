@@ -22,6 +22,17 @@ import {
 } from "@/lib/companies-list";
 import { unwatchEntity, watchEntity, WATCHLIST_CHANGED_EVENT, type WatchlistEntry } from "@/lib/watchlist";
 import { openCompanyDrawer } from "./CompanyDrawer";
+import { BenchmarkStrip, type BenchmarkEntry } from "./BenchmarkStrip";
+import {
+  BENCHMARKS,
+  equalWeightChange,
+  equalWeightSeries,
+  MY_LIST_COLOR,
+  MY_LIST_SERIES,
+  normalizedSeries,
+  previousClose,
+  seriesChange,
+} from "@/lib/benchmarks";
 
 export const RANGE_OPTIONS: { value: ChartRange; label: string; range: string; interval: string }[] = [
   { value: "1d", label: "1D", range: "1d", interval: "5m" },
@@ -85,7 +96,7 @@ function ChangeText({ value, className = "" }: { value: number | null; className
 }
 
 function MiniSpark({ history, up }: { history: HistoryPoint[]; up: boolean }) {
-  if (history.length < 2) return <div className="w-[72px] h-6" aria-hidden="true" />;
+  if (history.length < 2) return <div className="w-12 sm:w-[72px] h-6 shrink-0" aria-hidden="true" />;
   const closes = history.map((h) => h.close);
   const min = Math.min(...closes);
   const span = Math.max(...closes) - min || 1;
@@ -93,7 +104,7 @@ function MiniSpark({ history, up }: { history: HistoryPoint[]; up: boolean }) {
     .map((c, i) => `${((i / (closes.length - 1)) * 100).toFixed(1)},${(95 - ((c - min) / span) * 90).toFixed(1)}`)
     .join(" ");
   return (
-    <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="w-[72px] h-6 shrink-0" aria-hidden="true">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="w-12 sm:w-[72px] h-6 shrink-0" aria-hidden="true">
       <polyline
         points={pts}
         fill="none"
@@ -231,15 +242,56 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
     };
     retryTimer.current = setTimeout(tick, RETRY_DELAY_MS);
   }, []);
+  // My list feeds the benchmark card even while another list is on screen.
+  const myList = useMemo(
+    () => (watchedIds ? companiesInList("mine", known, watchedIds) : []),
+    [known, watchedIds]
+  );
+  // Once the list on screen has its quotes, the rest of All loads in the
+  // background, so switching lists shows a filled list instead of rows
+  // trickling in.
+  const onScreenSettled =
+    list !== null &&
+    members.every((e) => {
+      if (!e.ticker) return true;
+      const s = stock[`${e.ticker}:${range}`];
+      return !!s && !s.loading;
+    });
+  const wanted = useMemo(() => {
+    const out = new Set<string>();
+    for (const e of [...members, ...myList]) if (e.ticker) out.add(e.ticker);
+    for (const b of BENCHMARKS) out.add(b.symbol);
+    return [...out];
+  }, [members, myList]);
+  const background = useMemo(
+    () => (onScreenSettled ? publicCompanies(known).map((e) => e.ticker!) : []),
+    [known, onScreenSettled]
+  );
+  // The /api/stock budget (120 a minute per IP) is shared with the ticker bar,
+  // so background loading runs two at a time, only for the range on screen,
+  // and stops for good after the first rate-limit answer.
+  const rangeNow = useRef(range);
+  rangeNow.current = range;
+  const backgroundOk = useRef(true);
+  // Background items wait here, outside `requested`, until a worker picks
+  // them up, so a list the reader opens meanwhile loads them in the fast lane.
+  const queued = useRef(new Set<string>());
   useEffect(() => {
     if (list === null) return;
     const config = RANGE_OPTIONS.find((r) => r.value === range)!;
-    const tickers = members
-      .map((e) => e.ticker)
-      .filter((t): t is string => !!t)
-      .filter((t) => !requested.current.has(`${t}:${range}`));
-    if (tickers.length === 0) return;
-    for (const t of tickers) requested.current.add(`${t}:${range}`);
+    const tickers = wanted.filter((t) => !requested.current.has(`${t}:${range}`));
+    const extra = backgroundOk.current
+      ? background.filter((t) => {
+          const key = `${t}:${range}`;
+          return !requested.current.has(key) && !queued.current.has(key) && !tickers.includes(t);
+        })
+      : [];
+    if (tickers.length === 0 && extra.length === 0) return;
+    for (const t of tickers) {
+      requested.current.add(`${t}:${range}`);
+      queued.current.delete(`${t}:${range}`); // the fast lane takes it from the background queue
+    }
+    for (const t of extra) queued.current.add(`${t}:${range}`);
     const retryLater = (key: string) => {
       const n = (attempts.current.get(key) ?? 0) + 1;
       attempts.current.set(key, n);
@@ -247,37 +299,99 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
       requested.current.delete(key);
       scheduleRetry();
     };
-    setStock((prev) => {
-      const next = { ...prev };
-      // A retry keeps the settled no-quote row in place until a quote arrives,
-      // so rows do not jump between groups every 30 seconds.
-      for (const t of tickers) {
-        const key = `${t}:${range}`;
-        if (!next[key]) next[key] = { quote: null, history: [], loading: true };
-      }
-      return next;
-    });
-    void mapLimited(tickers, 6, async (ticker) => {
+    const markLoading = (keys: string[]) =>
+      setStock((prev) => {
+        const next = { ...prev };
+        // A retry keeps the settled no-quote row in place until a quote arrives,
+        // so rows do not jump between groups every 30 seconds.
+        for (const key of keys) if (!next[key]) next[key] = { quote: null, history: [], loading: true };
+        return next;
+      });
+    markLoading(tickers.map((t) => `${t}:${range}`));
+    const load = async (ticker: string) => {
+      const key = `${ticker}:${range}`;
       let entry: StockEntry = { quote: null, history: [], loading: false };
       try {
         const res = await fetch(
           `/api/stock/${encodeURIComponent(ticker)}?range=${config.range}&interval=${config.interval}`
         );
+        if (res.status === 429) backgroundOk.current = false;
         const data = res.ok ? await res.json() : null;
         if (data?.quote) {
           entry = { quote: data.quote, history: data.history ?? [], loading: false };
         } else if (!data?.unavailable) {
           // Rate limit or a passing Yahoo fault: try again later. A symbol
           // Yahoo does not know ("unavailable") is not retried.
-          retryLater(`${ticker}:${range}`);
+          retryLater(key);
         }
       } catch {
-        retryLater(`${ticker}:${range}`);
+        retryLater(key);
       }
       if (unmounted.current) return;
-      setStock((prev) => ({ ...prev, [`${ticker}:${range}`]: entry }));
-    });
-  }, [list, members, range, retryTick, scheduleRetry]);
+      setStock((prev) => ({ ...prev, [key]: entry }));
+    };
+    const loadInBackground = async (ticker: string) => {
+      const key = `${ticker}:${range}`;
+      queued.current.delete(key);
+      // Already taken by the fast lane, the reader moved to another range, or
+      // a rate-limit answer stopped background loading: drop it unfetched.
+      if (requested.current.has(key) || rangeNow.current !== range || !backgroundOk.current) return;
+      if (unmounted.current) return;
+      requested.current.add(key);
+      markLoading([key]);
+      await load(ticker);
+    };
+    if (tickers.length) void mapLimited(tickers, 6, load);
+    if (extra.length) void mapLimited(extra, 2, loadInBackground);
+  }, [list, wanted, background, range, retryTick, scheduleRetry]);
+
+  const benchmarks = useMemo((): BenchmarkEntry[] => {
+    const entry = (symbol: string) => stock[`${symbol}:${range}`];
+    // On 1D every line starts from the previous close, so it ends at the day change.
+    const baselineFor = (s: StockEntry | undefined) => (range === "1d" ? previousClose(s?.quote) : null);
+    const out: BenchmarkEntry[] = [];
+    const mineTickers = myList.map((e) => e.ticker).filter((t): t is string => !!t);
+    if (mineTickers.length > 0) {
+      const entries = mineTickers.map(entry);
+      const loading = entries.some((s) => !s || s.loading);
+      // No partial average while members are still loading.
+      const series = loading
+        ? null
+        : equalWeightSeries(
+            entries.map((s) => s?.history),
+            undefined,
+            entries.map((s) => baselineFor(s))
+          );
+      out.push({
+        id: MY_LIST_SERIES,
+        label: "★ My list",
+        detail: "equal weight",
+        color: MY_LIST_COLOR,
+        // 1D: the average of the rows' day changes, like the rows below.
+        change: loading
+          ? null
+          : range === "1d"
+            ? equalWeightChange(entries.map((s) => rangeChangePercent(range, s?.quote, s?.history)))
+            : seriesChange(series),
+        series,
+        loading,
+      });
+    }
+    for (const b of BENCHMARKS) {
+      const s = entry(b.symbol);
+      const series = normalizedSeries(s?.history, undefined, baselineFor(s));
+      out.push({
+        id: b.symbol,
+        label: b.label,
+        detail: b.detail,
+        color: b.color,
+        change: range === "1d" ? rangeChangePercent(range, s?.quote, s?.history) : seriesChange(series),
+        series,
+        loading: !s || s.loading,
+      });
+    }
+    return out;
+  }, [stock, range, myList]);
 
   const mentions = useMemo(() => mentionCounts(items, known), [items, known]);
 
@@ -323,6 +437,25 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
 
   return (
     <div className="flex flex-col" data-testid="company-list">
+      <BenchmarkStrip
+        rangeLabel={RANGE_OPTIONS.find((r) => r.value === range)?.label ?? ""}
+        entries={benchmarks}
+        rangeControls={
+          <div className="flex items-center gap-1" role="group" aria-label="Range">
+            {RANGE_OPTIONS.map((r) => (
+              <button
+                key={r.value}
+                type="button"
+                onClick={() => onRangeChange(r.value)}
+                aria-pressed={range === r.value}
+                className={`px-1 py-1 ${range === r.value ? "text-ast-accent" : "hover:text-ast-text"}`}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
+        }
+      />
       {asIndex && (
         <button
           type="button"
@@ -381,19 +514,6 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
             ))}
           </select>
         </label>
-        <div className="flex items-center gap-1" role="group" aria-label="Range">
-          {RANGE_OPTIONS.map((r) => (
-            <button
-              key={r.value}
-              type="button"
-              onClick={() => onRangeChange(r.value)}
-              aria-pressed={range === r.value}
-              className={`px-1 ${range === r.value ? "text-ast-accent" : "hover:text-ast-text"}`}
-            >
-              {r.label}
-            </button>
-          ))}
-        </div>
         {watchedIds && (
           <button
             type="button"
@@ -428,8 +548,8 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
                       className="w-full flex items-center justify-between px-2 py-1.5 text-xs hover:bg-ast-surface"
                     >
                       <span>
-                        <span className="text-ast-accent font-semibold">{e.ticker}</span>{" "}
-                        <span className="text-ast-muted">{e.canonical_name}</span>
+                        <span className="text-ast-text font-semibold">{e.canonical_name}</span>{" "}
+                        <span className="text-ast-muted">{e.ticker}</span>
                       </span>
                       <span className={on ? "text-ast-gold" : "text-ast-muted"}>{on ? "★ In my list" : "☆ Add"}</span>
                     </button>
@@ -466,14 +586,16 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
                     onClick={() => openCompanyDrawer(entity.canonical_name)}
                     className="flex-1 min-w-0 flex items-center gap-2.5 px-3 py-2 text-left hover:bg-ast-surface/60 transition-colors"
                   >
-                    <span className="w-[6.5rem] min-w-0">
-                      <span className="block text-sm font-semibold text-ast-accent truncate">
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-sm font-semibold text-ast-text truncate">
+                        {entity.canonical_name}
+                      </span>
+                      <span className="block text-[11px] text-ast-muted truncate" data-testid="row-ticker">
                         {entity.ticker ?? "Private"}
                       </span>
-                      <span className="block text-[11px] text-ast-muted truncate">{entity.canonical_name}</span>
                     </span>
                     <MiniSpark history={s?.history ?? []} up={(change ?? 0) >= 0} />
-                    <span className="flex-1 text-right min-w-0">
+                    <span className="w-[4.75rem] shrink-0 text-right">
                       {s?.loading ? (
                         <span className="text-[11px] text-ast-muted animate-pulse">…</span>
                       ) : s?.quote ? (

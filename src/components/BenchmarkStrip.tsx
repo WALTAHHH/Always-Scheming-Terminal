@@ -1,0 +1,149 @@
+"use client";
+
+import { useState } from "react";
+import { chartPaths, DEFAULT_SERIES } from "@/lib/benchmarks";
+
+export interface BenchmarkEntry {
+  id: string;
+  label: string;
+  detail?: string;
+  color: string;
+  /** Change over the chosen range, in percent; null while loading or unknown. */
+  change: number | null;
+  /** Normalized to 100 at the start of the range; null while loading or unknown. */
+  series: number[] | null;
+  loading: boolean;
+}
+
+interface BenchmarkStripProps {
+  rangeLabel: string;
+  entries: BenchmarkEntry[];
+  /** Range buttons, rendered at the right of the header. */
+  rangeControls?: React.ReactNode;
+}
+
+function Change({ value, loading }: { value: number | null; loading: boolean }) {
+  if (value === null) {
+    return <span className={`text-ast-muted ${loading ? "animate-pulse" : ""}`}>{loading ? "…" : "–"}</span>;
+  }
+  const up = value >= 0;
+  return (
+    <span className={up ? "text-ast-mint" : "text-ast-pink"}>
+      {up ? "▲" : "▼"}
+      {Math.abs(value).toFixed(1)}%
+    </span>
+  );
+}
+
+function describeChange(e: BenchmarkEntry): string {
+  if (e.change === null) return e.loading ? "loading" : "no data";
+  return `${e.change >= 0 ? "up" : "down"} ${Math.abs(e.change).toFixed(1)}%`;
+}
+
+/**
+ * Benchmark cards (My list, S&P 500, Nasdaq 100, ESPO, HERO) and one chart that
+ * compares the picked ones, each rebased to 100 at the start of the range.
+ * Tapping a card adds or removes its line.
+ */
+export function BenchmarkStrip({ rangeLabel, entries, rangeControls }: BenchmarkStripProps) {
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(DEFAULT_SERIES));
+  const toggle = (id: string) =>
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const shown = entries.filter((e) => picked.has(e.id) && e.series);
+  const { points, baselineY } = chartPaths(shown.map((e) => e.series!));
+  const anyLoading = entries.some((e) => picked.has(e.id) && e.loading);
+
+  return (
+    <section className="border-b border-ast-border" aria-label="Benchmarks" data-testid="benchmarks">
+      <div className="px-3 pt-2.5 flex items-center justify-between gap-2 text-[11px] text-ast-muted">
+        <h3 className="uppercase tracking-wider">Benchmarks · {rangeLabel}</h3>
+        {rangeControls}
+      </div>
+
+      <div
+        className="px-3 pt-2 flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&>*]:shrink-0"
+        role="group"
+        aria-label="Lines on the chart"
+      >
+        {entries.map((e) => {
+          const on = picked.has(e.id);
+          return (
+            <button
+              key={e.id}
+              type="button"
+              onClick={() => toggle(e.id)}
+              aria-pressed={on}
+              aria-label={`${e.label.replace("★ ", "")}${e.detail ? `, ${e.detail}` : ""}, ${describeChange(e)}`}
+              className={`min-w-[84px] px-2 py-1.5 rounded border text-left transition-colors ${
+                on ? "border-ast-border bg-ast-surface" : "border-ast-border/50 opacity-60 hover:opacity-100"
+              }`}
+              data-testid={`benchmark-${e.id}`}
+            >
+              <span className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-ast-muted whitespace-nowrap">
+                <span
+                  className="inline-block w-2 h-0.5 rounded"
+                  style={{ backgroundColor: on ? e.color : "currentColor" }}
+                  aria-hidden="true"
+                />
+                {e.label}
+              </span>
+              <span className="block text-sm font-mono">
+                <Change value={e.change} loading={e.loading} />
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="relative px-3 pt-2 pb-2.5">
+        <svg
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          className="w-full h-24"
+          role="img"
+          aria-label={
+            shown.length
+              ? `Compare chart, rebased to 100: ${shown.map((e) => e.label).join(", ")}`
+              : "Compare chart, no lines picked"
+          }
+          data-testid="compare-chart"
+        >
+          {baselineY !== null && (
+            <line
+              x1="0"
+              x2="100"
+              y1={baselineY}
+              y2={baselineY}
+              stroke="currentColor"
+              className="text-ast-muted/40"
+              strokeDasharray="2 2"
+              vectorEffect="non-scaling-stroke"
+            />
+          )}
+          {shown.map((e, i) => (
+            <polyline
+              key={e.id}
+              points={points[i]}
+              fill="none"
+              stroke={e.color}
+              strokeWidth={e.id === "mine" ? 2 : 1.5}
+              vectorEffect="non-scaling-stroke"
+              data-series={e.id}
+            />
+          ))}
+        </svg>
+        {shown.length === 0 && (
+          <p className="absolute inset-0 flex items-center justify-center text-[11px] text-ast-muted">
+            {anyLoading ? "Loading…" : "Tap a card to draw its line."}
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
