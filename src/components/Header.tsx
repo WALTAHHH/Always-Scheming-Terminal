@@ -231,7 +231,11 @@ export function Header() {
       <div className="flex flex-col">
         {/* Top row */}
         <div className="h-12 sm:h-14 px-3 sm:px-4 flex items-center justify-between">
-          <div className="flex items-center gap-2">
+          <Link
+            href="/"
+            className="flex items-center gap-2 shrink-0 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-ast-accent/50"
+            aria-label="Always Scheming Terminal, go to the feed"
+          >
             <Image
               src="/logo.png"
               alt="Always Scheming"
@@ -246,15 +250,15 @@ export function Header() {
               </span>
               <span className="text-ast-text">Terminal</span>
             </h1>
-            <span className="text-ast-muted text-[10px] sm:text-xs">v0.1</span>
-          </div>
+            <span className="text-ast-muted text-xs hidden sm:inline">v0.1</span>
+          </Link>
           <div className="flex items-center gap-2 sm:gap-3">
             
             <a
               href="/api/feed.xml"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-ast-muted hover:text-orange-400 text-xs transition-colors flex items-center gap-1"
+              className="text-ast-muted hover:text-orange-400 text-xs transition-colors hidden sm:flex items-center gap-1"
               title="RSS Feed"
             >
               <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
@@ -389,7 +393,7 @@ export function Header() {
             )}
             <button
               onClick={handleSignOut}
-              className="text-ast-muted hover:text-red-400 text-xs transition-colors"
+              className="text-ast-muted hover:text-red-400 text-xs transition-colors whitespace-nowrap"
               title="Sign out"
             >
               Sign out
