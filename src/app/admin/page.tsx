@@ -684,7 +684,7 @@ function ExtractSignalsButton({ onDone }: { onDone: () => void }) {
 // ── Backfill Embeddings Button ─────────────────────────────────────
 // Calls /api/admin/backfill-embeddings repeatedly until no rows are left. A
 // round with no progress (usually the embedding API's per-minute limit) waits
-// 60s and retries, giving up after 3 such rounds in a row.
+// 60s and retries, up to 3 waits in a row; the next stall stops it.
 
 function BackfillEmbeddingsButton() {
   const [running, setRunning] = useState(false);
