@@ -558,7 +558,7 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
     },
     {
       id: "companies",
-      label: "Companies",
+      label: "Markets",
       color: "ast-mint",
       content: (
         <CompanyTray

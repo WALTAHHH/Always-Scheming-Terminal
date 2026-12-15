@@ -299,8 +299,8 @@ export function Header() {
             <a
               href="/companies"
               className="text-ast-muted hover:text-ast-mint text-xs transition-colors flex items-center gap-1"
-              title="Companies & Markets"
-              aria-label="Companies and markets"
+              title="Markets"
+              aria-label="Markets"
             >
               <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
                 <path d="M3 6v14h18V6H3zm16 12H5V8h14v10zM7 10h2v6H7v-6zm4 0h2v6h-2v-6zm4 0h2v6h-2v-6z"/>
