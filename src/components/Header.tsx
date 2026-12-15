@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -115,6 +115,29 @@ export function Header() {
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [alerts, setAlerts] = useState<AlertRow[]>([]);
   const [alertsLoading, setAlertsLoading] = useState(false);
+  // False until the first session check, so a signed-in reader never sees a
+  // flash of the signed-out controls ("Sign in").
+  const [sessionChecked, setSessionChecked] = useState(false);
+  const alertsRef = useRef<HTMLDivElement>(null);
+
+  // Close the alerts list on Escape or a tap outside it. The header is a
+  // containing block for fixed children (backdrop blur), so a full-screen
+  // overlay would only cover the header.
+  useEffect(() => {
+    if (!alertsOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setAlertsOpen(false);
+    };
+    const onPointer = (e: PointerEvent) => {
+      if (!alertsRef.current?.contains(e.target as Node)) setAlertsOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointer);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPointer);
+    };
+  }, [alertsOpen]);
 
   useEffect(() => {
     const getUser = async () => {
@@ -132,7 +155,9 @@ export function Header() {
         } catch {}
       }
     };
-    getUser();
+    getUser()
+      .catch(() => {})
+      .finally(() => setSessionChecked(true));
   }, [supabase]);
 
   // Unread badge count — GET /api/v1/alerts?unread=1 returns { unread: n }.
@@ -255,7 +280,7 @@ export function Header() {
           </Link>
           <div className="flex items-center gap-3 sm:gap-4">
             
-            {!userEmail && (
+            {sessionChecked && !userEmail && (
               <>
                 <a
                   href="/api-explorer"
@@ -283,7 +308,7 @@ export function Header() {
               <span className="hidden sm:inline">Markets</span>
             </button>
             {userEmail && (
-              <div className="relative">
+              <div className="relative" ref={alertsRef}>
                 <button
                   type="button"
                   onClick={toggleAlerts}
@@ -304,11 +329,6 @@ export function Header() {
                 </button>
                 {alertsOpen && (
                   <>
-                    <div
-                      className="fixed inset-0 z-40"
-                      onClick={() => setAlertsOpen(false)}
-                      aria-hidden="true"
-                    />
                     <div className="absolute right-0 top-full mt-2 w-80 max-w-[90vw] rounded border border-ast-border bg-ast-surface shadow-lg z-50 overflow-hidden">
                       <div className="flex items-center justify-between px-3 py-2 border-b border-ast-border">
                         <span className="text-xs font-semibold text-ast-text">Alerts</span>
@@ -376,13 +396,15 @@ export function Header() {
                 onOpen={() => setAlertsOpen(false)}
                 forceClosed={alertsOpen}
               />
-            ) : (
+            ) : sessionChecked ? (
               <Link
                 href="/auth/login"
                 className="text-ast-muted hover:text-ast-accent text-xs transition-colors whitespace-nowrap"
               >
                 Sign in
               </Link>
+            ) : (
+              <span className="w-7 h-7" aria-hidden="true" />
             )}
           </div>
         </div>

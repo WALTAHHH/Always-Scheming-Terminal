@@ -54,6 +54,26 @@ describe("AccountMenu", () => {
   });
 });
 
+describe("AccountMenu outside taps", () => {
+  it("closes when the reader taps anywhere outside it", () => {
+    open();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByTestId("account-menu")).toBeNull();
+  });
+
+  it("stays open for taps inside the menu", () => {
+    open();
+    fireEvent.pointerDown(screen.getByTestId("account-menu"));
+    expect(screen.getByTestId("account-menu")).toBeTruthy();
+  });
+
+  it("tells the header when it opens, so the alerts list can close", () => {
+    const onOpen = vi.fn();
+    open({ onOpen });
+    expect(onOpen).toHaveBeenCalledOnce();
+  });
+});
+
 describe("Header top bar", () => {
   const header = readFileSync(path.resolve(__dirname, "Header.tsx"), "utf-8");
   it("no longer puts Sign out, Admin or RSS in the bar for signed-in users", () => {
