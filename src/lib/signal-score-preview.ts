@@ -6,7 +6,7 @@ import { clusterItems } from "./cluster";
 import {
   buildSignalPrompt,
   parseScoredSignal,
-  withRoundupBackstop,
+  withFormatBackstop,
   type CompanyContext,
   type RelevanceFactors,
 } from "./signal-prompt";
@@ -169,7 +169,7 @@ export async function runScorePreview(
         categories: tags.category ?? [],
       });
       const r = await scoreOne(prompt, apiKey, fetchImpl);
-      const parsed = "parsed" in r && r.parsed ? withRoundupBackstop(r.parsed, s.content?.title ?? "") : null;
+      const parsed = "parsed" in r && r.parsed ? withFormatBackstop(r.parsed, s.content?.title ?? "") : null;
       rows[i] = {
         signal_id: s.id,
         title: s.content?.title ?? "(no title)",

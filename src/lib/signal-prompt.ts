@@ -48,8 +48,12 @@ export interface RelevanceFactors {
   scale: number;
   /** 0 rumour or opinion, 1 reported but unconfirmed, 2 confirmed by the company or a filing. */
   certainty: number;
-  /** The article bundles several unrelated stories (newsletter, weekly recap, "five things"). */
-  roundup: boolean;
+  /**
+   * news: reports a new fact. roundup: bundles several stories (newsletter,
+   * weekly recap). commentary: talks about news rather than reporting it
+   * (podcast, interview, opinion, analysis, review, preview, feature).
+   */
+  format: ArticleFormat;
 }
 
 export interface ScoredSignal {
@@ -61,23 +65,34 @@ export interface ScoredSignal {
   reasoning: string;
 }
 
-/** Highest score a roundup can get: it repeats stories that are scored on their own. */
-export const ROUNDUP_CAP = 0.35;
+export const ARTICLE_FORMATS = ["news", "roundup", "commentary"] as const;
+export type ArticleFormat = (typeof ARTICLE_FORMATS)[number];
 
-const ROUNDUP_ANYWHERE = /\b(hot (five|ten|\d+)|round-?up)\b/i;
+/**
+ * Highest score a roundup or commentary piece can get. These repeat or
+ * discuss stories that are scored on their own, so they shouldn't outrank them.
+ */
+export const SECONDHAND_CAP = 0.35;
+
+const ROUNDUP_ANYWHERE = /\b(hot (five|ten|\d+)|round-?up)\b|\|\s*(the )?(week in|weekly)\b/i;
 const ROUNDUP_START = /^(the )?(this week in|week in|week in review|weekly|daily|morning|evening|news ?letter|recap)\b/i;
+const COMMENTARY_ANYWHERE = /\b(podcast|episode)\b|\b(the big|exclusive|in-depth) [^|:]*\binterview\b/i;
+const COMMENTARY_START = /^(opinion|op-ed|editorial|column|analysis|review|preview|interview|feature|explainer)\s*[:|–-]/i;
 const ROUNDUP_LIST = /^(top )?(five|ten|\d+) (biggest |top )?(stories|things|headlines)\b.*\b(week|today)\b/i;
 
-/** Title-based roundup check, a backstop for when the model misses one. */
-export function looksLikeRoundup(title: string): boolean {
+/** Title-based check for roundups and commentary, a backstop for when the model misses one. */
+export function titleFormat(title: string): ArticleFormat {
   const t = title.trim();
-  return ROUNDUP_ANYWHERE.test(t) || ROUNDUP_START.test(t) || ROUNDUP_LIST.test(t);
+  if (ROUNDUP_ANYWHERE.test(t) || ROUNDUP_START.test(t) || ROUNDUP_LIST.test(t)) return "roundup";
+  if (COMMENTARY_ANYWHERE.test(t) || COMMENTARY_START.test(t)) return "commentary";
+  return "news";
 }
 
-/** Marks a scored signal as a roundup when its title says so, even if the model missed it. */
-export function withRoundupBackstop(scored: ScoredSignal, title: string): ScoredSignal {
-  if (scored.factors.roundup || !looksLikeRoundup(title)) return scored;
-  const factors = { ...scored.factors, roundup: true };
+/** Marks a scored signal as a roundup or commentary when its title says so, even if the model missed it. */
+export function withFormatBackstop(scored: ScoredSignal, title: string): ScoredSignal {
+  const fromTitle = titleFormat(title);
+  if (scored.factors.format !== "news" || fromTitle === "news") return scored;
+  const factors = { ...scored.factors, format: fromTitle };
   return { ...scored, factors, investment_relevance_score: computeRelevance(factors) };
 }
 
@@ -85,14 +100,14 @@ export function withRoundupBackstop(scored: ScoredSignal, title: string): Scored
 export function computeRelevance(f: RelevanceFactors): number {
   const raw = 0.05 + 0.55 * (f.listed_impact / 3) + 0.25 * (f.scale / 3) + 0.15 * (f.certainty / 2);
   const score = Math.round(Math.min(raw, 1) * 100) / 100;
-  return f.roundup ? Math.min(score, ROUNDUP_CAP) : score;
+  return f.format === "news" ? score : Math.min(score, SECONDHAND_CAP);
 }
 
 export const RELEVANCE_RUBRIC = `Rate how much this news matters to an investor who holds listed gaming companies and gaming ETFs, using these factors. Be strict: most news is 0 or 1 on listed_impact.
 - listed_impact (0-3): how much could it move the share price of the most affected LISTED company? 0 = no listed company is materially affected (only private companies, or commentary). 1 = slight: relevant to a listed company but small next to its market cap. 2 = noticeable for that company, but probably not a share-price move on its own. 3 = likely to move the share price: guidance raised or cut, results far from expectations, an acquisition that is large next to the buyer's market cap or takes over a listed company, layoffs of 10% or more at a listed company, regulation or a platform change that hits the sector.
 - scale (0-3): who is involved? 0 = one small company. 1 = one mid-size company or a notable private studio. 2 = a major company (a top publisher, platform holder or one of the largest private studios). 3 = a whole segment or the sector.
 - certainty (0-2): 0 = rumour, speculation or opinion. 1 = reported by press, not confirmed. 2 = confirmed by the company, a filing or a regulator.
-- roundup (true/false): true if the article bundles several unrelated stories (a newsletter, weekly recap, "five things" list). Rate the factors for its biggest story anyway.
+- format: "news" if the article reports a new fact. "roundup" if it bundles several stories (a newsletter, weekly recap, "five things" list). "commentary" if it talks about news rather than reporting it: a podcast episode, interview, opinion, analysis, review, preview or feature. Rate the other factors for the underlying story anyway.
 Use the market cap given below to judge size against the company.`;
 
 function describeCompany(c: CompanyContext): string {
@@ -124,7 +139,7 @@ Return only a JSON object, no markdown, with:
 - summary: one declarative sentence, at most 120 characters, stating the fact (company, action, number if known). Good: "Microsoft cuts 3,200 Xbox roles, closing Bethesda studios." Bad: "Xbox is undergoing restructuring."
 - companies: the specific companies involved, by name; empty array if none
 - listed_impact, scale, certainty: whole numbers as defined above
-- roundup: true or false
+- format: "news", "roundup" or "commentary"
 - reasoning: one plain sentence a reader would understand, saying what makes this matter or not (name the listed company if there is one)`;
 }
 
@@ -150,7 +165,12 @@ export function parseScoredSignal(text: string | null | undefined): ScoredSignal
   const scale = rating(p.scale, 3);
   const certainty = rating(p.certainty, 2);
   if (listed_impact === null || scale === null || certainty === null) return null;
-  const factors: RelevanceFactors = { listed_impact, scale, certainty, roundup: p.roundup === true || p.roundup === "true" };
+  const format: ArticleFormat = (ARTICLE_FORMATS as readonly string[]).includes(p.format as string)
+    ? (p.format as ArticleFormat)
+    : p.roundup === true || p.roundup === "true"
+      ? "roundup"
+      : "news";
+  const factors: RelevanceFactors = { listed_impact, scale, certainty, format };
   return {
     signal_type: p.signal_type,
     summary: p.summary,
