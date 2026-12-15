@@ -76,3 +76,62 @@ describe("feed row tags", () => {
     expect(chips.map((c) => c.value)).toEqual(["Roblox", "earnings", "mobile", "live-services"]);
   });
 });
+
+describe("signals briefing", () => {
+  it("puts the most relevant signal first and shows the top three as cards", async () => {
+    render(<SignalPanel items={[]} />);
+    await screen.findByText("Krafton buys studio");
+    const headings = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+    expect(headings).toEqual(["Krafton buys studio", "Take-Two lifts guidance", "Studio cuts staff"]);
+  });
+
+  it("shows the extractor's reasoning and the report count on a card", async () => {
+    const withWhy = [
+      { ...signals[2], reasoning: "Largest deal of the quarter.", report_count: 3 },
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        String(url).startsWith("/api/v1/signals")
+          ? new Response(JSON.stringify({ signals: withWhy }))
+          : new Response("{}", { status: 404 })
+      )
+    );
+    render(<SignalPanel items={[]} />);
+    expect(await screen.findByText("Largest deal of the quarter.")).toBeTruthy();
+    expect(screen.getByText("3 reports")).toBeTruthy();
+  });
+
+  it("offers This week when Today has nothing (undated signals sit in the week view)", async () => {
+    render(<SignalPanel items={[]} />);
+    await screen.findByText("Krafton buys studio");
+    fireEvent.click(screen.getByRole("button", { name: "Today" }));
+    expect(screen.getByText(/Nothing in the last 24 hours/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show this week" }));
+    expect(screen.getByText("Krafton buys studio")).toBeTruthy();
+  });
+
+  it("opens a top card from a real link the keyboard can reach", async () => {
+    render(<SignalPanel items={[]} />);
+    const link = await screen.findByRole("link", { name: "Krafton buys studio" });
+    expect(link.getAttribute("href")).toBe("https://example.com/3");
+    expect(link.getAttribute("target")).toBe("_blank");
+  });
+
+  it("lists signals older than the window under Older, and says so when the week is empty", async () => {
+    const old = signals.map((x) => ({ ...x, published_at: "2020-01-01T00:00:00Z" }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        String(url).startsWith("/api/v1/signals")
+          ? new Response(JSON.stringify({ signals: old }))
+          : new Response("{}", { status: 404 })
+      )
+    );
+    render(<SignalPanel items={[]} />);
+    expect(await screen.findByText("Nothing this week.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Older than this week \(3\)/ }));
+    expect(screen.getByText("Krafton buys studio")).toBeTruthy();
+  });
+});
+

@@ -690,6 +690,15 @@
             "type": "number",
             "format": "float"
           },
+          "reasoning": {
+            "type": "string",
+            "nullable": true,
+            "description": "A short explanation (one or two sentences) of why the signal scored as it did, when available."
+          },
+          "report_count": {
+            "type": "integer",
+            "description": "How many stored items with signals were on the same story before duplicates were merged."
+          },
           "companies": {
             "type": "array",
             "items": {
