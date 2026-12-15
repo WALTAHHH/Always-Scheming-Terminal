@@ -11,16 +11,18 @@ describe('CompanyDrawer UX fixes', () => {
     // in a `max-h-48` (192px) container. Because max-height does not shrink a
     // fixed-height child, the 320px chart overflowed 128px down and overlaid the
     // 1D/1W/1M/3M/YTD/1Y/ALL buttons, swallowing their clicks. The wrapper must
-    // now be the same height as the chart (h-80) — no clipping constraint.
+    // now set the chart's height itself (no clipping constraint), and the chart
+    // root fills it. Since the phone redesign the box is h-44 on phones and
+    // h-80 from sm up.
     expect(content).not.toMatch(
       /<div[^>]*className=["'][^"']*max-h-48[^"']*["'][^>]*>\s*<InteractiveChart/
     );
     expect(content).toMatch(
-      /<div[^>]*className=["'][^"']*\bh-80\b[^"']*["'][^>]*>\s*<InteractiveChart/
+      /<div[^>]*className=["'][^"']*\bh-44 sm:h-80\b[^"']*["'][^>]*>\s*<InteractiveChart/
     );
-    // The chart root is still h-80 — the two heights must agree.
+    // The chart root fills that box, so the two heights always agree.
     expect(content).toContain(
-      'className="h-80 w-full relative select-none cursor-crosshair"'
+      'className="h-full w-full relative select-none cursor-crosshair"'
     );
   });
 
