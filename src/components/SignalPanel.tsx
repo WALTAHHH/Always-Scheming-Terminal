@@ -320,6 +320,7 @@ export function SignalPanel({ items, initialFilter = "all", onHide }: SignalPane
                   type="button"
                   onClick={onHide}
                   title="Hide signals (feed only)"
+                  aria-label="Hide signals"
                   className="ml-auto hidden sm:inline-flex items-center gap-1 text-[10px] text-ast-muted hover:text-ast-text px-2 py-0.5 rounded border border-transparent hover:border-ast-border transition-colors"
                 >
                   Hide ⇥
