@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 const RECENT_LIMIT = 1000;
 
-export const metadata = { title: "Companies · Always Scheming Terminal" };
+export const metadata = { title: "Markets · Always Scheming Terminal" };
 
 /**
  * Stories from active sources in the last 7 days: they feed the mention counts
@@ -45,7 +45,7 @@ export default async function CompaniesPage() {
     <main className="min-h-[100dvh] flex flex-col bg-ast-bg">
       <Header />
       <div className="flex-1 w-full max-w-[1400px] mx-auto px-0 lg:px-6 py-0 lg:py-5">
-        <h1 className="sr-only">Companies</h1>
+        <h1 className="sr-only">Markets</h1>
         <CompaniesView items={items} />
       </div>
       <CompanyDrawerPortal />
