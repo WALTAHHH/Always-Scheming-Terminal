@@ -15,7 +15,7 @@ As of 2026-12-15. Last commit on `main`: 2026-12-15 (company drawer focus trap, 
 - Live on Vercel; `main` deploys to production.
 
 ## Checks
-- `npm test`: 82 Vitest files, 1,110 tests, all pass (2026-12-15).
+- `npm test`: 85 Vitest files, 1,120 tests, all pass (2026-12-15).
 - `npm run typecheck` passes.
 - `npm run build` passes with placeholder Supabase variables (45 routes); it fails with none set.
 - `npm run lint`: not set up (no ESLint config).
