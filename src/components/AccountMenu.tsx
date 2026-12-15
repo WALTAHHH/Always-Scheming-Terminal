@@ -1,0 +1,159 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import Link from "next/link";
+
+import { useTheme } from "./ThemeProvider";
+
+/**
+ * The avatar button in the header and the menu it opens. Everything that is
+ * not part of daily reading (profile, theme, API explorer, RSS, admin, sign
+ * out) lives here, so the top bar keeps only Markets, Alerts and the avatar.
+ *
+ * Disclosure pattern: a button with aria-expanded that shows a list of plain
+ * links and buttons. Escape or a click outside closes it and returns focus to
+ * the avatar.
+ */
+export interface AccountMenuProps {
+  initials: string;
+  displayName: string | null;
+  email: string | null;
+  isAdmin: boolean;
+  onSignOut: () => void;
+  /** Called when the menu opens, so the header can close the alerts list. */
+  onOpen?: () => void;
+  /** Set to true by the header to close the menu from outside. */
+  forceClosed?: boolean;
+}
+
+const ITEM =
+  "w-full flex items-center gap-2 px-3 py-2 text-left text-xs font-mono text-ast-text hover:bg-ast-accent/10 hover:text-ast-accent focus-visible:outline-none focus-visible:bg-ast-accent/10 focus-visible:text-ast-accent transition-colors";
+
+export function AccountMenu({
+  initials,
+  displayName,
+  email,
+  isAdmin,
+  onSignOut,
+  onOpen,
+  forceClosed,
+}: AccountMenuProps) {
+  const [open, setOpen] = useState(false);
+  const { theme, toggleTheme } = useTheme();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+
+  useEffect(() => {
+    if (forceClosed) setOpen(false);
+  }, [forceClosed]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        buttonRef.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  const toggle = () => {
+    setOpen((was) => {
+      if (!was) onOpen?.();
+      return !was;
+    });
+  };
+
+  const close = () => setOpen(false);
+  const isDark = theme === "dark";
+
+  return (
+    <div className="relative">
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={toggle}
+        className="w-7 h-7 rounded-full bg-ast-accent/20 border border-ast-accent/40 flex items-center justify-center text-ast-accent text-xs font-semibold hover:bg-ast-accent/30 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ast-accent/50"
+        aria-label="Account menu"
+        aria-haspopup="true"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        title={displayName || email || "Account"}
+        data-testid="account-menu-button"
+      >
+        {initials}
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={close} aria-hidden="true" />
+          <div
+            id={menuId}
+            className="absolute right-0 top-full mt-2 w-60 max-w-[90vw] rounded border border-ast-border bg-ast-surface shadow-lg z-50 overflow-hidden"
+            data-testid="account-menu"
+          >
+            <div className="px-3 py-2.5 border-b border-ast-border">
+              {displayName && (
+                <p className="text-xs font-semibold text-ast-text truncate">{displayName}</p>
+              )}
+              {email && <p className="text-[11px] font-mono text-ast-muted truncate">{email}</p>}
+            </div>
+            <ul className="py-1">
+              <li>
+                <Link href="/profile" className={ITEM} onClick={close}>
+                  Profile &amp; API keys
+                </Link>
+              </li>
+              <li>
+                <Link href="/?watch=1" className={ITEM} onClick={close}>
+                  My watchlist
+                </Link>
+              </li>
+              <li>
+                <button type="button" className={ITEM} onClick={toggleTheme} aria-pressed={!isDark}>
+                  {isDark ? "Light mode" : "Dark mode"}
+                </button>
+              </li>
+              <li>
+                <Link href="/api-explorer" className={ITEM} onClick={close}>
+                  API explorer
+                </Link>
+              </li>
+              <li>
+                <a
+                  href="/api/feed.xml"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={ITEM}
+                  onClick={close}
+                >
+                  RSS feed ↗
+                </a>
+              </li>
+              {isAdmin && (
+                <li>
+                  <Link href="/admin" className={ITEM} onClick={close}>
+                    Admin
+                  </Link>
+                </li>
+              )}
+            </ul>
+            <div className="border-t border-ast-border py-1">
+              <button
+                type="button"
+                className={`${ITEM} hover:!text-red-400`}
+                onClick={() => {
+                  close();
+                  onSignOut();
+                }}
+              >
+                Sign out
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
