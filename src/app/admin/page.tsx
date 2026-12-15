@@ -39,11 +39,10 @@ type SortField = "name" | "type" | "articles" | "last_fetch" | "latest_article" 
 type SortDir = "asc" | "desc";
 
 // ── /api/admin/entities cache ──────────────────────────────────────
-// The Pipeline tab needs entity names (to offer "link this tag to an entity")
-// and the Entities tab needs the full payload. Both used to fire their own
-// request on mount. One module-level cache with a 60 s stale-while-revalidate
-// window means the second consumer reuses the first response instead of paying
-// for another heavy aggregation.
+// The Entities tab needs the full payload, and is often opened more than once
+// in a visit. One module-level cache with a 60 s window means a return visit
+// reuses the last response instead of paying for another heavy aggregation.
+// Saving an alias clears it (clearEntitiesCache) so counts stay current.
 const ENTITIES_CACHE_TTL_MS = 60_000;
 let entitiesCache: { data: any; at: number } | null = null;
 

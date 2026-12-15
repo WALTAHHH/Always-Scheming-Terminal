@@ -67,6 +67,7 @@ export default function EntityResolutionPanel({ entityNames, onAliasSaved }: Ent
   const focusSaveNext = useRef(false);
   const rowButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const focusRowAfterClose = useRef<string | null>(null);
+  const statusRef = useRef<HTMLParagraphElement | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -138,6 +139,8 @@ export default function EntityResolutionPanel({ entityNames, onAliasSaved }: Ent
       setSuggestions([]);
       setStats((s) => (s ? { ...s, topUnresolved: s.topUnresolved.filter((t) => t.value !== tag) } : s));
       setToast(`"${tag}" → "${name}" saved`);
+      // The saved row disappears; keep keyboard focus on the confirmation.
+      statusRef.current?.focus();
       onAliasSaved?.();
       void load();
     } catch (err) {
@@ -170,6 +173,7 @@ export default function EntityResolutionPanel({ entityNames, onAliasSaved }: Ent
 
   function pickSuggestion(value: string) {
     if (!form) return;
+    latestQuery.current = value;
     setForm({ ...form, input: value });
     setSuggestions([]);
     setHighlighted(-1);
@@ -242,7 +246,7 @@ export default function EntityResolutionPanel({ entityNames, onAliasSaved }: Ent
       >
         <div className="h-full rounded bg-ast-accent" style={{ width: `${pct}%` }} />
       </div>
-      <p role="status" aria-live="polite" className="min-h-[1rem] mt-2 text-xs text-ast-mint">
+      <p ref={statusRef} tabIndex={-1} role="status" aria-live="polite" className="min-h-[1rem] mt-2 text-xs text-ast-mint focus:outline-none">
         {toast}
       </p>
 
