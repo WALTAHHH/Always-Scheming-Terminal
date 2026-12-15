@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { requireAdmin } from "@/lib/admin-auth";
+import { linkCompanyTagsToEntity } from "@/lib/entity-tag-link";
 
 export const runtime = "nodejs";
 
@@ -113,39 +114,49 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Insert alias
+  // Insert alias. If it already exists for this same entity, that is fine:
+  // the tags still need linking, which is what the admin asked for.
+  let alreadyExisted = false;
   const { error: insertError } = await supabase
     .from("entity_aliases")
     .insert({ entity_id: entity.id, alias, alias_type: "common" });
 
   if (insertError) {
-    // Unique constraint violation
-    if (insertError.code === "23505") {
+    if (insertError.code !== "23505") {
+      return NextResponse.json({ error: insertError.message }, { status: 500 });
+    }
+    // Unique constraint: find which entity owns this alias
+    const { data: owner } = await supabase
+      .from("entity_aliases")
+      .select("entity_id, entities!inner(canonical_name)")
+      .eq("alias", alias)
+      .maybeSingle();
+    const ownerRow = owner as { entity_id: string; entities: { canonical_name: string } } | null;
+    if (!ownerRow || ownerRow.entity_id !== entity.id) {
+      const ownerName = ownerRow?.entities?.canonical_name;
       return NextResponse.json(
-        { error: `Alias "${alias}" already exists` },
+        {
+          error: ownerName
+            ? `Alias "${alias}" already belongs to ${ownerName}`
+            : `Alias "${alias}" already exists`,
+        },
         { status: 409 }
       );
     }
-    return NextResponse.json({ error: insertError.message }, { status: 500 });
+    alreadyExisted = true;
   }
 
-  // Backfill existing content_tags rows that match ANY alias for this entity
-  const { data: allAliases } = await supabase
-    .from("entity_aliases")
-    .select("alias")
-    .eq("entity_id", entity.id);
-
-  const allAliasStrings = (allAliases || []).map((a) => a.alias);
-
-  if (allAliasStrings.length > 0) {
-    await supabase
-      .from("content_tags")
-      .update({ entity_id: entity.id })
-      .eq("dimension", "company")
-      .in("value", allAliasStrings)
-      .is("entity_id", null);
+  // Link existing company tags that match any of this entity's names,
+  // ignoring case, so the queue clears straight away.
+  const { linked, error: linkError } = await linkCompanyTagsToEntity(
+    supabase,
+    entity.id,
+    entity.canonical_name
+  );
+  if (linkError) {
+    return NextResponse.json({ error: `Alias saved, but linking tags failed: ${linkError}` }, { status: 500 });
   }
 
-  return NextResponse.json({ ok: true, alias, entity: entity.canonical_name });
+  return NextResponse.json({ ok: true, alias, entity: entity.canonical_name, alreadyExisted, linked });
 }
 

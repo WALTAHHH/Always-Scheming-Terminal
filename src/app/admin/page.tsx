@@ -1372,7 +1372,7 @@ function EntitiesDashboard() {
                       <span className="sm:hidden text-[11px] text-ast-muted tabular-nums">
                         {entity.segment || "—"} · {entity.entity_type || "—"} · {entity.tag_count} tags · {entity.signal_count} signals · {entity.alias_count} aliases
                       </span>
-                      <span className="hidden sm:block truncate text-xs text-ast-text">{entity.segment || "—"}</span>
+                      <span className="hidden sm:block text-xs leading-snug text-ast-text break-words">{entity.segment || "—"}</span>
                       <span className="hidden sm:block truncate text-xs text-ast-text">{entity.entity_type || "—"}</span>
                       <span className="hidden sm:block text-right text-xs text-ast-text tabular-nums">{entity.alias_count}</span>
                       <span className="hidden sm:block text-right text-xs text-ast-text tabular-nums">{entity.tag_count}</span>
@@ -1411,7 +1411,9 @@ function EntitiesDashboard() {
 }
 
 /** Column template for the entities table at sm and up. */
-const ENTITY_GRID = "sm:grid-cols-[minmax(0,1fr)_6rem_6rem_4rem_4rem_4rem_1rem]";
+// Segment names run long ("Major Asian Publishers"), so that column takes a
+// share of the spare width and wraps instead of cutting the name off.
+const ENTITY_GRID = "sm:grid-cols-[minmax(0,1.4fr)_minmax(9rem,1fr)_5.5rem_3.5rem_3.5rem_3.5rem_1rem]";
 
 /** Public entities show their ticker (or PUBLIC); private ones say PRIVATE. */
 function VisibilityBadge({ isPublic, ticker }: { isPublic: boolean; ticker?: string | null }) {
