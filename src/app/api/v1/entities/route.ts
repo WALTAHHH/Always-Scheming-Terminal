@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { requireApiKey } from "@/lib/api-auth";
+import { loadOwnership } from "@/lib/ownership-server";
 
 export const runtime = "nodejs";
 
@@ -37,7 +38,7 @@ export async function GET(request: Request) {
       .single();
 
     if (byName) {
-      return NextResponse.json({ data: byName });
+      return NextResponse.json({ data: await withOwnership(supabase, byName) });
     }
 
     // Fall back to alias table
@@ -51,7 +52,7 @@ export async function GET(request: Request) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const aliasEntity = (byAlias as any)?.entities;
     if (aliasEntity) {
-      return NextResponse.json({ data: aliasEntity });
+      return NextResponse.json({ data: await withOwnership(supabase, aliasEntity) });
     }
 
     return NextResponse.json({ data: null });
@@ -84,4 +85,18 @@ export async function GET(request: Request) {
     count: data?.length || 0,
     next_cursor: nextCursor,
   });
+}
+
+/**
+ * Single-entity lookups carry who owns it and what it owns (migration 033),
+ * so the company drawer can show both. `available` is dropped: callers only
+ * need the lists.
+ */
+async function withOwnership<T extends { id: string; parent_id: string | null }>(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
+  entity: T
+) {
+  const { owners, holdings } = await loadOwnership(supabase, entity.id, entity.parent_id);
+  return { ...entity, owners, holdings };
 }

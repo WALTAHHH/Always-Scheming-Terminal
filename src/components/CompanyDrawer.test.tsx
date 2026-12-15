@@ -217,7 +217,7 @@ describe("CompanyDrawer private-entity handling (AST t_64cba19d — EA went priv
 
   it("hides the ticker header for a private entity", () => {
     expect(source).toContain(
-      "{companyData?.ticker && !companyData?.parent_id && companyData.is_public && ("
+      "{companyData?.ticker && !parent && companyData.is_public && ("
     );
     const html = render(privateWithStaleTicker);
     expect(html).not.toContain("EA · NASDAQ");
