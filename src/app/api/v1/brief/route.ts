@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/database.types';
 import { requireApiKey } from '@/lib/api-auth';
 import { generateEmbedding } from '@/lib/embeddings';
+import { isDemoKeyOwner } from '@/lib/api-keys-shared';
 
 export const runtime = 'nodejs';
 
@@ -40,6 +41,12 @@ ${ctx}`;
 export async function POST(request: Request) {
   const auth = await requireApiKey(request);
   if (auth instanceof NextResponse) return auth;
+  if (isDemoKeyOwner(auth.owner)) {
+    return NextResponse.json(
+      { error: 'The demo key cannot run briefs. Sign in and create your own key under Profile, Plan & API.' },
+      { status: 403 }
+    );
+  }
 
   let body: { query?: string; limit?: number; date_from?: string; entity?: string };
   try {
