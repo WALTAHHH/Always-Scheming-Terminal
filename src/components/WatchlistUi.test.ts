@@ -17,7 +17,7 @@ const header = readFileSync(path.resolve(__dirname, 'Header.tsx'), 'utf-8');
 describe('SignalPanel Watchlist filter (spec §5.2, §5.4)', () => {
   it('adds "watchlist" to the source filter union and renders a chip', () => {
     expect(signalPanel).toMatch(
-      /type SourceFilter = "all" \| "analysis" \| "news" \| "watchlist"/
+      /type SourceFilter = "all" \| "deals" \| "watchlist"/
     );
     expect(signalPanel).toContain('★ Watchlist');
   });
@@ -44,11 +44,6 @@ describe('SignalPanel Watchlist filter (spec §5.2, §5.4)', () => {
 
   });
 
-  it('keeps the watchlist chip from collapsing the feed to news-only', () => {
-    expect(signalPanel).toMatch(
-      /sourceFilter === "all" \|\| sourceFilter === "watchlist"/
-    );
-  });
 });
 
 describe('Header unread badge (spec §5.3, §5.4)', () => {

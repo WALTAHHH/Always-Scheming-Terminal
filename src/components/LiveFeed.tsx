@@ -67,14 +67,12 @@ export function parseViewParam(value: string | null): LayoutMode | null {
   return null;
 }
 
-const FILTER_VALUES: readonly SourceFilter[] = [
-  "all",
-  "analysis",
-  "news",
-  "watchlist",
-];
+const FILTER_VALUES: readonly SourceFilter[] = ["all", "deals", "watchlist"];
 
 export function parseFilterParam(value: string | null): SourceFilter | null {
+  // The panel's old Analysis and News chips are gone; links that still carry
+  // them open on All.
+  if (value === "analysis" || value === "news") return "all";
   return value && (FILTER_VALUES as readonly string[]).includes(value)
     ? (value as SourceFilter)
     : null;

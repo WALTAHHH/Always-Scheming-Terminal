@@ -78,6 +78,11 @@ function getSignalBadge(signalType: string): { label: string; className: string 
   return getSignalChip(signalType);
 }
 
+/** 0.73 → 73, the way the panel shows relevance. */
+export function relevancePercent(score: number): number {
+  return Math.round(Math.min(Math.max(score, 0), 1) * 100);
+}
+
 function getSignalBorderColor(signalType: string): string {
   return getSignalStripeClass(signalType);
 }
@@ -147,12 +152,14 @@ function ScoreBreakdownPanel({
   );
 }
 
-export type SourceFilter = "all" | "analysis" | "news" | "watchlist";
+export type SourceFilter = "all" | "deals" | "watchlist";
+
+/** Signal types the Deals chip keeps. */
+export const DEAL_SIGNAL_TYPES = new Set(["fundraising", "acquisition", "earnings"]);
 
 const FILTER_CHIPS: { value: SourceFilter; label: string }[] = [
   { value: "all", label: "All" },
-  { value: "analysis", label: "Analysis" },
-  { value: "news", label: "News" },
+  { value: "deals", label: "Deals" },
   { value: "watchlist", label: "★ Watchlist" },
 ];
 
@@ -256,6 +263,9 @@ export function SignalPanel({ items, initialFilter = "all" }: SignalPanelProps) 
   // Signals after the active chip filter. "Watchlist" keeps only signals whose
   // companies array intersects the watched canonical names/tickers.
   const visibleSignals = useMemo(() => {
+    if (sourceFilter === "deals") {
+      return signals.filter((signal) => DEAL_SIGNAL_TYPES.has(signal.signal_type));
+    }
     if (sourceFilter !== "watchlist") return signals;
     return signals.filter((signal) =>
       (signal.companies || []).some((company) =>
@@ -264,104 +274,6 @@ export function SignalPanel({ items, initialFilter = "all" }: SignalPanelProps) 
     );
   }, [signals, sourceFilter, watchedNames]);
   
-  // Filter items by source type
-  const filteredItems = useMemo(() => {
-    if (sourceFilter === "all" || sourceFilter === "watchlist") return items;
-    const analysisTypes = new Set(["newsletter", "analysis", "blog"]);
-    return items.filter((item) => {
-      const sourceType = item.sources?.source_type || "news";
-      if (sourceFilter === "analysis") {
-        return analysisTypes.has(sourceType);
-      } else {
-        return !analysisTypes.has(sourceType);
-      }
-    });
-  }, [items, sourceFilter]);
-
-  // Compute top stories from multi-source clusters
-  const topStories = useMemo<TopStory[]>(() => {
-    const clusters = clusterItems(filteredItems);
-    const scored = clusters.map((c) => ({
-      ...c,
-      importanceScore: scoreCluster(c),
-    }));
-    
-    const significant = scored.filter(
-      (c) => c.isMultiSource || c.importanceScore > 0.6
-    );
-    
-    significant.sort((a, b) => b.importanceScore - a.importanceScore);
-    
-    return significant.slice(0, 5).map((c) => {
-      const tags = (c.lead.tags as Record<string, string[]>) || {};
-      const companies = tags.company || [];
-      const hoursAgo = getHoursAgo(c.lead.published_at);
-      const breakdown = getClusterScoreBreakdown(c);
-      
-      const relatedArticles = c.related.map((item) => ({
-        title: item.title,
-        source: item.sources?.name || "Unknown",
-        url: item.url,
-      }));
-      
-      return {
-        id: c.id,
-        title: c.lead.title,
-        sourceCount: c.sourceCount,
-        articleCount: 1 + c.related.length,
-        companies: companies.slice(0, 3),
-        publishedAt: c.lead.published_at,
-        trending: hoursAgo < 3 ? "new" : hoursAgo < 12 ? "up" : "stable",
-        importanceScore: c.importanceScore,
-        breakdown,
-        sourceNames: c.sourceNames,
-        leadUrl: c.lead.url,
-        relatedArticles,
-      };
-    });
-  }, [filteredItems]);
-
-  // Compute "worth reading" from newsletters/analysis
-  const worthReading = useMemo<WorthReading[]>(() => {
-    const analysisTypes = new Set(["newsletter", "analysis", "blog"]);
-    
-    const analysisItems = filteredItems.filter((item) => {
-      const sourceType = item.sources?.source_type || "news";
-      return analysisTypes.has(sourceType);
-    });
-    
-    const scored = analysisItems.map((item) => ({
-      item,
-      score: scoreCluster({ 
-        id: item.id, 
-        lead: item, 
-        related: [], 
-        isMultiSource: false, 
-        sourceCount: 1,
-        sourceNames: [item.sources?.name || ""],
-      }),
-    }));
-    
-    scored.sort((a, b) => b.score - a.score);
-    
-    return scored.slice(0, 5).map(({ item, score }) => ({
-      id: item.id,
-      title: item.title,
-      source: item.sources?.name || "Unknown",
-      sourceUrl: item.sources?.url || "",
-      sourceType: item.sources?.source_type || "analysis",
-      importanceScore: score,
-      url: item.url,
-    }));
-  }, [filteredItems]);
-
-  // Compute deals from signals table (fundraising, acquisition, earnings)
-  const dealSignals = useMemo(() => {
-    return visibleSignals.filter((s) =>
-      ["fundraising", "acquisition", "earnings"].includes(s.signal_type)
-    );
-  }, [visibleSignals]);
-
   // Capped views: each section renders the top N (collapsed) or every item
   // (expanded). The signals fetch already returns up to the API's default
   // limit, so expanding never triggers another request.
@@ -369,23 +281,7 @@ export function SignalPanel({ items, initialFilter = "all" }: SignalPanelProps) 
     () => sliceVisible(visibleSignals, expansion.signals),
     [visibleSignals, expansion.signals]
   );
-  const shownDeals = useMemo(
-    () => sliceVisible(dealSignals, expansion.deals),
-    [dealSignals, expansion.deals]
-  );
   const hiddenSignals = getHiddenCount(visibleSignals.length, expansion.signals);
-  const hiddenDeals = getHiddenCount(dealSignals.length, expansion.deals);
-
-  // Stats
-  const stats = useMemo(() => {
-    const sources = new Set(filteredItems.map((i) => i.sources?.name).filter(Boolean));
-    const clusters = clusterItems(filteredItems);
-    return {
-      articles: filteredItems.length,
-      sources: sources.size,
-      clusters: clusters.length,
-    };
-  }, [filteredItems]);
 
   return (
     <div className="h-full flex flex-col bg-ast-bg">
@@ -423,7 +319,9 @@ export function SignalPanel({ items, initialFilter = "all" }: SignalPanelProps) 
                 <p className="text-ast-muted text-xs">
                   {sourceFilter === "watchlist"
                     ? "No signals for the companies you watch yet. Watch more companies to widen the net."
-                    : "No signals extracted yet"}
+                    : sourceFilter === "deals"
+                      ? "No deals or earnings yet"
+                      : "No signals extracted yet"}
                 </p>
               ) : (
                 shownSignals.map((signal) => {
@@ -443,16 +341,17 @@ export function SignalPanel({ items, initialFilter = "all" }: SignalPanelProps) 
                           {badge.label}
                         </span>
                         <div className="flex-1 min-w-0">
-                          <p className="text-ast-text text-sm font-medium leading-snug line-clamp-2 group-hover:text-ast-accent transition-colors">
+                          <p className="text-ast-text text-sm font-medium leading-snug line-clamp-3 sm:line-clamp-2 group-hover:text-ast-accent transition-colors">
                             {signal.summary}
                           </p>
                           <div className="flex items-center gap-2 mt-1 flex-wrap">
                             <div className="relative inline-flex group/tip">
                               <span
                                 className={`${scoreColor} text-[10px] cursor-help`}
-                                title="Signal confidence: 0–1 scale. Higher = stronger evidence of a market-moving event."
+                                title="Relevance, 0 to 100: how strongly this looks like a market-moving event."
+                                data-testid="signal-relevance"
                               >
-                                ● {signal.investment_relevance_score.toFixed(2)}
+                                Relevance {relevancePercent(signal.investment_relevance_score)}
                               </span>
                               <div className="absolute left-0 top-full mt-1 hidden group-hover/tip:block z-50">
                                 <div className="px-3 py-2 rounded text-[10px] min-w-[210px] border border-ast-border bg-ast-surface shadow-lg text-ast-text">
@@ -460,7 +359,7 @@ export function SignalPanel({ items, initialFilter = "all" }: SignalPanelProps) 
                                     <div className="flex items-baseline justify-between">
                                       <span className="text-ast-muted">Relevance</span>
                                       <span className={`text-sm font-bold ${scoreColor}`}>
-                                        {signal.investment_relevance_score.toFixed(2)}
+                                        {relevancePercent(signal.investment_relevance_score)}
                                       </span>
                                     </div>
                                     <div className="flex items-baseline justify-between">
@@ -471,7 +370,7 @@ export function SignalPanel({ items, initialFilter = "all" }: SignalPanelProps) 
                                     </div>
                                   </div>
                                   <div className="mt-1.5 pt-1.5 border-t border-ast-border/50 text-ast-muted leading-snug">
-                                    Signal confidence: 0–1 scale. Higher = stronger evidence of a market-moving event.
+                                    Relevance, 0 to 100. Higher means stronger evidence of a market-moving event.
                                   </div>
                                 </div>
                               </div>
@@ -508,59 +407,6 @@ export function SignalPanel({ items, initialFilter = "all" }: SignalPanelProps) 
             </div>
           </div>
   
-          {/* Deals */}
-          <div className="border-b border-ast-border">
-            <div className="sticky top-0 px-4 py-2 bg-ast-bg/95 backdrop-blur-sm border-b border-ast-border/50">
-              <span className="text-ast-gold text-xs font-semibold tracking-wide">
-                💰 DEALS · {dealSignals.length}
-              </span>
-            </div>
-            <div className="px-4 py-3 space-y-3">
-              {dealSignals.length === 0 ? (
-                <p className="text-ast-muted text-xs">No deals or earnings yet</p>
-              ) : (
-                shownDeals.map((deal) => {
-                  const chip = getSignalChip(deal.signal_type);
-                  return (
-                  <div
-                    key={deal.id}
-                    onClick={() => window.open(deal.url, '_blank', 'noopener,noreferrer')}
-                    className={`block group border-l-2 cursor-pointer ${getSignalBorderColor(deal.signal_type)}`}
-                  >
-                    <div className="flex items-start gap-2">
-                      <span className={chip.className}>
-                        {chip.label}
-                      </span>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-ast-text text-sm font-medium leading-snug line-clamp-2 group-hover:text-ast-accent transition-colors">
-                          {deal.summary}
-                        </p>
-                        <div className="flex items-center gap-1.5 mt-0.5">
-                          {deal.companies.length > 0 && (
-                            <span className="text-ast-muted text-[10px]">{deal.companies.slice(0, 2).join(", ")}</span>
-                          )}
-                          {(deal.published_at || deal.created_at) && (
-                            <TimeAgo
-                              date={deal.published_at || deal.created_at}
-                              relativeOnly
-                              className="text-ast-muted text-[10px]"
-                            />
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  );
-                })
-              )}
-              <SectionToggle
-                hidden={hiddenDeals}
-                expanded={expansion.deals}
-                onToggle={() => handleToggleSection("deals")}
-                accentClass="text-ast-gold"
-              />
-            </div>
-          </div>
         </div>
 
       </div>
