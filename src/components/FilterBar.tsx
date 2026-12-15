@@ -113,6 +113,7 @@ function FilterSection({
 export function FilterBar({ sources, tagCounts, onFilterChange }: FilterBarProps) {
   const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -127,6 +128,13 @@ export function FilterBar({ sources, tagCounts, onFilterChange }: FilterBarProps
         case "source":
         case "company":
           setDrawerOpen(true);
+          break;
+        case "search":
+          // "/" opens the drawer and puts the cursor in its search box. The
+          // drawer is portalled and may not be mounted yet, so focus on the
+          // next frame.
+          setDrawerOpen(true);
+          requestAnimationFrame(() => searchInputRef.current?.focus());
           break;
         case "close":
           setDrawerOpen(false);
@@ -250,7 +258,9 @@ export function FilterBar({ sources, tagCounts, onFilterChange }: FilterBarProps
               <div className="px-4 py-3 border-b border-ast-border/50">
                 <div className="relative">
                   <input
+                    ref={searchInputRef}
                     type="text"
+                    aria-label="Search the feed"
                     placeholder="Search..."
                     value={filters.search}
                     onChange={(e) => updateFilters({ search: e.target.value })}
