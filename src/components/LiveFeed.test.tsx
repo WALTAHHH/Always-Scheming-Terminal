@@ -109,8 +109,9 @@ describe('LiveFeed layout state model', () => {
     expect(parseViewParam(null)).toBeNull();
 
     expect(parseFilterParam('watchlist')).toBe('watchlist');
-    expect(parseFilterParam('analysis')).toBe('analysis');
-    expect(parseFilterParam('news')).toBe('news');
+    expect(parseFilterParam('deals')).toBe('deals');
+    expect(parseFilterParam('analysis')).toBe('all');
+    expect(parseFilterParam('news')).toBe('all');
     expect(parseFilterParam('all')).toBe('all');
     expect(parseFilterParam('javascript:alert(1)')).toBeNull();
     expect(parseFilterParam(null)).toBeNull();

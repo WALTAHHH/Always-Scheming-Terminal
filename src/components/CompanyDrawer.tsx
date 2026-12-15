@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from "react"
 import { createPortal } from "react-dom";
 import { fetchEntityByAlias, type EntityData } from "@/lib/entity-client";
 import { fetchWatchedEntityIds } from "@/lib/watchlist";
+import { notifyWatchlistChanged } from "@/lib/watchlist";
 import { createAuthBrowserClient } from "@/lib/supabase";
 import type { StockResponse, StockQuote, StockHistory } from "@/app/api/stock/[ticker]/route";
 import { resolveUsdDisplay, type FxRate } from "@/lib/fx";
@@ -36,6 +37,7 @@ async function toggleWatchlistEntry(
       : await fetch(`/api/v1/watchlist?entity_id=${encodeURIComponent(entityId)}`, {
           method: "DELETE",
         });
+    if (res.ok) notifyWatchlistChanged();
     return { ok: res.ok, status: res.status };
   } catch {
     // status 0 == the request never reached the server (offline/DNS).
@@ -148,7 +150,7 @@ interface NewsMarker {
 // ── Chart skeleton for loading state ──
 function ChartSkeleton() {
   return (
-    <div className="h-80 w-full relative animate-pulse">
+    <div className="h-full w-full relative animate-pulse">
       <svg viewBox="0 0 100 100" className="w-full h-full" preserveAspectRatio="none">
         <path
           d="M 8,70 Q 25,65 35,50 T 55,55 T 75,40 T 92,45"
@@ -330,7 +332,7 @@ function InteractiveChart({
 
   return (
     <div 
-      className="h-80 w-full relative select-none cursor-crosshair"
+      className="h-full w-full relative select-none cursor-crosshair"
       onMouseLeave={handleMouseLeave}
     >
       {/* Loading overlay - subtle, doesn't hide chart */}
@@ -858,14 +860,20 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="drawer-title" className="absolute inset-y-0 right-0 w-full sm:w-[92vw] sm:max-w-6xl bg-ast-bg border-l border-ast-border flex flex-col shadow-2xl">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-ast-border flex items-center justify-between">
-          <div>
+        <div className="px-5 py-4 border-b border-ast-border flex items-start justify-between gap-3">
+          <div className="min-w-0">
             <h2 id="drawer-title" className="text-lg font-semibold text-ast-text">{companyData?.canonical_name || companyName}</h2>
             {companyData?.ticker && !companyData?.parent_id && companyData.is_public && (
               <span className="text-ast-accent text-sm">{companyData.ticker} · {companyData.exchange}</span>
             )}
             {companyData?.parent_id && (
               <span className="text-ast-muted text-sm">via parent · {companyData.ticker}</span>
+            )}
+            {companyData?.description && (
+              <p className="text-xs text-ast-muted mt-1 line-clamp-2 max-w-prose" data-testid="drawer-description">
+                {companyData.description}
+                {companyData.segment && <span className="text-ast-muted/70"> · {companyData.segment}</span>}
+              </p>
             )}
             {watchError && (
               <p role="alert" className="text-xs text-red-400 mt-1">{watchError}</p>
@@ -895,10 +903,12 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto relative">
+        {/* Phones read top-down: price, then coverage, then the chart. Wider
+            screens keep the chart above the coverage list. */}
+        <div className="flex-1 overflow-y-auto relative flex flex-col">
           {!companyData || !companyData.ticker || companyData.is_public === false ? (
-            <div className="p-5 space-y-3">
-              {companyData?.segment && (
+            <div className="p-5 space-y-3 order-1">
+              {companyData?.segment && !companyData.description && (
                 <div className="text-ast-muted text-xs uppercase tracking-wide">{companyData.segment}</div>
               )}
               {companyData?.parent_id && (
@@ -926,7 +936,7 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
           ) : (
             <>
               {/* Price display - show during load too */}
-              <div className="px-5 py-4 border-b border-ast-border">
+              <div className="px-5 py-4 border-b border-ast-border order-1">
                 {loading && !stockData ? (
                   <div className="animate-pulse">
                     <div className="h-8 w-32 bg-ast-surface rounded mb-2" />
@@ -983,7 +993,7 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
 
               {/* Stats row */}
               {quote && quote.price != null && (
-                <div className="grid grid-cols-3 gap-4 px-5 py-3 border-b border-ast-border bg-ast-surface/30">
+                <div className="grid grid-cols-3 gap-4 px-5 py-3 border-b border-ast-border bg-ast-surface/30 order-2">
                   <div className="text-center">
                     <div className="text-sm font-medium text-ast-text">{formatMarketCap(displayMarketCap, display.currency)}</div>
                     <div className="text-[10px] text-ast-muted">Market Cap</div>
@@ -1000,10 +1010,11 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
               )}
 
               {/* Chart section */}
-              <div className="px-5 py-4 border-b border-ast-border">
-                {/* Height matches the chart (h-80) so it can't overflow and
-                    overlay the range buttons below (that swallowed clicks). */}
-                <div className="h-80">
+              <div className="px-5 py-4 border-b border-ast-border order-4 sm:order-3" data-testid="drawer-chart-section">
+                {/* The chart fills this box, so it can't overflow and overlay
+                    the range buttons below (that swallowed clicks). Shorter on
+                    phones so the coverage list isn't pushed off the screen. */}
+                <div className="h-44 sm:h-80" data-testid="drawer-chart-box">
                   <InteractiveChart 
                     history={chartHistory} 
                     isPositive={isPositive}
@@ -1038,7 +1049,7 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
                 
                 {/* Scroll hint */}
                 {relatedItems.length > 0 && (
-                  <div className="text-[10px] text-ast-muted text-center mt-2">
+                  <div className="hidden sm:block text-[10px] text-ast-muted text-center mt-2">
                     ↓ Recent Coverage
                   </div>
                 )}
@@ -1046,7 +1057,7 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
 
               {/* Links */}
               {companyData.ir_url && (
-                <div className="px-5 py-3 border-b border-ast-border flex gap-2">
+                <div className="px-5 py-3 border-b border-ast-border flex gap-2 order-5 sm:order-4">
                   <a href={companyData.ir_url} target="_blank" rel="noopener noreferrer" className="flex-1 px-3 py-2 bg-ast-surface border border-ast-border rounded text-xs text-ast-muted hover:text-ast-accent text-center transition-colors">
                     📊 Investor Relations
                   </a>
@@ -1061,7 +1072,7 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
           )}
 
           {/* Coverage — always shown, outside both branches */}
-          <div className="px-5 py-4">
+          <div className="px-5 py-4 order-3 sm:order-5 border-b border-ast-border sm:border-b-0" data-testid="drawer-coverage">
             <div className="text-xs text-ast-accent uppercase font-semibold mb-3">
               Recent Coverage ({relatedItems.length})
               {relatedItems.length > 0 && companyData?.ticker && (

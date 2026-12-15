@@ -60,6 +60,7 @@ export async function watchEntity(entityId: string): Promise<boolean> {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ entity_id: entityId }),
     });
+    if (res.ok) notifyWatchlistChanged();
     return res.ok;
   } catch {
     return false;
@@ -73,8 +74,21 @@ export async function unwatchEntity(entityId: string): Promise<boolean> {
       `/api/v1/watchlist?entity_id=${encodeURIComponent(entityId)}`,
       { method: "DELETE" }
     );
+    if (res.ok) notifyWatchlistChanged();
     return res.ok;
   } catch {
     return false;
+  }
+}
+
+/**
+ * Window event fired after a follow or unfollow succeeds, so other parts of
+ * the page (the feed's Watchlist view) can refresh without a reload.
+ */
+export const WATCHLIST_CHANGED_EVENT = "ast-watchlist-changed";
+
+export function notifyWatchlistChanged(): void {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(WATCHLIST_CHANGED_EVENT));
   }
 }
