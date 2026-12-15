@@ -621,10 +621,6 @@ export function CompanyTray({ items }: CompanyTrayProps) {
 
   return (
     <div className="h-full flex flex-col bg-ast-bg">
-      <div className="px-3 py-2 border-b border-ast-border bg-ast-bg/95 backdrop-blur-sm flex-shrink-0">
-        <span className="text-ast-mint text-xs font-semibold tracking-wide">📈 PUBLIC MARKETS</span>
-      </div>
-
       <div className="flex-1 overflow-y-auto">
         <CompanyList
           items={items}

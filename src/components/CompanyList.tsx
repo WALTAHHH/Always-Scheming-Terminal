@@ -22,6 +22,15 @@ import {
 } from "@/lib/companies-list";
 import { unwatchEntity, watchEntity, WATCHLIST_CHANGED_EVENT, type WatchlistEntry } from "@/lib/watchlist";
 import { openCompanyDrawer } from "./CompanyDrawer";
+import { BenchmarkStrip, type BenchmarkEntry } from "./BenchmarkStrip";
+import {
+  BENCHMARKS,
+  equalWeightChange,
+  equalWeightSeries,
+  MY_LIST_COLOR,
+  MY_LIST_SERIES,
+  normalizedSeries,
+} from "@/lib/benchmarks";
 
 export const RANGE_OPTIONS: { value: ChartRange; label: string; range: string; interval: string }[] = [
   { value: "1d", label: "1D", range: "1d", interval: "5m" },
@@ -231,11 +240,21 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
     };
     retryTimer.current = setTimeout(tick, RETRY_DELAY_MS);
   }, []);
+  // My list feeds the benchmark card even while another list is on screen.
+  const myList = useMemo(
+    () => (watchedIds ? companiesInList("mine", known, watchedIds) : []),
+    [known, watchedIds]
+  );
+  const wanted = useMemo(() => {
+    const out = new Set<string>();
+    for (const e of [...members, ...myList]) if (e.ticker) out.add(e.ticker);
+    for (const b of BENCHMARKS) out.add(b.symbol);
+    return [...out];
+  }, [members, myList]);
   useEffect(() => {
     if (list === null) return;
     const config = RANGE_OPTIONS.find((r) => r.value === range)!;
-    const tickers = members
-      .map((e) => e.ticker)
+    const tickers = wanted
       .filter((t): t is string => !!t)
       .filter((t) => !requested.current.has(`${t}:${range}`));
     if (tickers.length === 0) return;
@@ -277,7 +296,38 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
       if (unmounted.current) return;
       setStock((prev) => ({ ...prev, [`${ticker}:${range}`]: entry }));
     });
-  }, [list, members, range, retryTick, scheduleRetry]);
+  }, [list, wanted, range, retryTick, scheduleRetry]);
+
+  const benchmarks = useMemo((): BenchmarkEntry[] => {
+    const entry = (symbol: string) => stock[`${symbol}:${range}`];
+    const out: BenchmarkEntry[] = [];
+    const mineTickers = myList.map((e) => e.ticker).filter((t): t is string => !!t);
+    if (mineTickers.length > 0) {
+      const entries = mineTickers.map(entry);
+      out.push({
+        id: MY_LIST_SERIES,
+        label: "★ My list",
+        detail: "equal weight",
+        color: MY_LIST_COLOR,
+        change: equalWeightChange(entries.map((s) => rangeChangePercent(range, s?.quote, s?.history))),
+        series: equalWeightSeries(entries.map((s) => s?.history)),
+        loading: entries.some((s) => !s || s.loading),
+      });
+    }
+    for (const b of BENCHMARKS) {
+      const s = entry(b.symbol);
+      out.push({
+        id: b.symbol,
+        label: b.label,
+        detail: b.detail,
+        color: b.color,
+        change: rangeChangePercent(range, s?.quote, s?.history),
+        series: normalizedSeries(s?.history),
+        loading: !s || s.loading,
+      });
+    }
+    return out;
+  }, [stock, range, myList]);
 
   const mentions = useMemo(() => mentionCounts(items, known), [items, known]);
 
@@ -323,6 +373,25 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
 
   return (
     <div className="flex flex-col" data-testid="company-list">
+      <BenchmarkStrip
+        rangeLabel={RANGE_OPTIONS.find((r) => r.value === range)?.label ?? ""}
+        entries={benchmarks}
+        rangeControls={
+          <div className="flex items-center gap-1" role="group" aria-label="Range">
+            {RANGE_OPTIONS.map((r) => (
+              <button
+                key={r.value}
+                type="button"
+                onClick={() => onRangeChange(r.value)}
+                aria-pressed={range === r.value}
+                className={`px-1 py-1 ${range === r.value ? "text-ast-accent" : "hover:text-ast-text"}`}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
+        }
+      />
       {asIndex && (
         <button
           type="button"
@@ -381,19 +450,6 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
             ))}
           </select>
         </label>
-        <div className="flex items-center gap-1" role="group" aria-label="Range">
-          {RANGE_OPTIONS.map((r) => (
-            <button
-              key={r.value}
-              type="button"
-              onClick={() => onRangeChange(r.value)}
-              aria-pressed={range === r.value}
-              className={`px-1 ${range === r.value ? "text-ast-accent" : "hover:text-ast-text"}`}
-            >
-              {r.label}
-            </button>
-          ))}
-        </div>
         {watchedIds && (
           <button
             type="button"

@@ -21,7 +21,17 @@ const entities = [
   ent("nx", "Nexon", "3659.T", "Major Asian Publishers"),
   ent("kr", "Krafton", "259960.KS", "Major Asian Publishers"),
 ];
-const quotes: Record<string, number> = { TTWO: 4, EA: -1, "3659.T": 9 }; // Krafton has no quote
+const quotes: Record<string, number> = {
+  TTWO: 4,
+  EA: -1,
+  "3659.T": 9, // Krafton has no quote
+  "^GSPC": 2,
+  "^NDX": 3,
+  ESPO: 5,
+  HERO: -2,
+};
+const BENCH = ["^GSPC", "^NDX", "ESPO", "HERO"];
+const isBench = (url: string) => BENCH.some((b) => url.startsWith(`/api/stock/${encodeURIComponent(b)}?`));
 let stockStatus: Record<string, number> = {};
 let stockHang = false; // stock requests never answer, to look at a retry in flight
 
@@ -152,7 +162,8 @@ describe("CompanyList", () => {
   it("loads only My list's quotes before the reader picks another list", async () => {
     render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
     await waitFor(() => expect(rowTickers()).toEqual(["TTWO"]));
-    expect(calls.filter((c) => c.url.startsWith("/api/stock/")).map((c) => c.url)).toEqual([
+    await waitFor(() => expect(calls.filter((c) => isBench(c.url))).toHaveLength(4));
+    expect(calls.filter((c) => c.url.startsWith("/api/stock/") && !isBench(c.url)).map((c) => c.url)).toEqual([
       "/api/stock/TTWO?range=1mo&interval=1d",
     ]);
   });
@@ -205,6 +216,50 @@ describe("CompanyList", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("CompanyList benchmarks", () => {
+  const card = (id: string) => screen.getByTestId(`benchmark-${id}`);
+
+  it("shows My list and the four benchmarks with their range change", async () => {
+    watched = ["tt", "ea"];
+    render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
+    // My list is TTWO +4% and EA -1%, equal weight: +1.5%.
+    await waitFor(() => expect(card("mine").textContent).toContain("▲1.5%"));
+    expect(card("^GSPC").textContent).toContain("▲2.0%");
+    expect(card("^NDX").textContent).toContain("▲3.0%");
+    expect(card("ESPO").textContent).toContain("▲5.0%");
+    expect(card("HERO").textContent).toContain("▼2.0%");
+  });
+
+  it("draws My list, ESPO and the S&P 500 first, and a card toggles its line", async () => {
+    render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
+    const lines = () =>
+      Array.from(screen.getByTestId("compare-chart").querySelectorAll("polyline")).map((l) =>
+        l.getAttribute("data-series")
+      );
+    await waitFor(() => expect(lines()).toEqual(["mine", "^GSPC", "ESPO"]));
+    fireEvent.click(card("^GSPC"));
+    expect(lines()).toEqual(["mine", "ESPO"]);
+    expect(card("^GSPC").getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(card("HERO"));
+    expect(lines()).toEqual(["mine", "ESPO", "HERO"]);
+  });
+
+  it("keeps My list's card while another list is on screen", async () => {
+    render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
+    await waitFor(() => expect(card("mine").textContent).toContain("▲4.0%"));
+    fireEvent.click(screen.getByRole("button", { name: /^Asian/ }));
+    await waitFor(() => expect(screen.getAllByTestId("company-row")).toHaveLength(1));
+    expect(card("mine").textContent).toContain("▲4.0%");
+  });
+
+  it("has no My list card when signed out", async () => {
+    signedIn = false;
+    render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
+    await waitFor(() => expect(card("ESPO").textContent).toContain("▲5.0%"));
+    expect(screen.queryByTestId("benchmark-mine")).toBeNull();
   });
 });
 
