@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createAuthBrowserClient } from "@/lib/supabase";
 import { safeRedirectTarget } from "@/lib/safe-redirect";
 import { useRouter } from "next/navigation";
@@ -22,6 +22,9 @@ import { LOGIN_TABPANEL_ID, nextTab, tabDomId, type LoginTab } from "./tabs";
  * Read from `window.location` at submit time (client-only) so the page needs no
  * `useSearchParams` boundary.
  */
+/** How long a submit may be pending before the page says it is still working. */
+const SLOW_SUBMIT_MS = 5000;
+
 function postLoginRedirect(): string {
   if (typeof window === "undefined") return "/";
   const next = new URLSearchParams(window.location.search).get("next");
@@ -36,10 +39,25 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
+  // True once sign-in succeeded and the router is loading the feed. The button
+  // stays in its pending state until this page unmounts, so there is no gap
+  // where the form looks idle while the next page renders.
+  const [redirecting, setRedirecting] = useState(false);
+  // True when a submit has been pending for a while, to reassure the user.
+  const [slow, setSlow] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [resetPasswordMessage, setResetPasswordMessage] = useState<{type: 'error' | 'success', text: string} | null>(null);
   const router = useRouter();
   const supabase = createAuthBrowserClient();
+
+  useEffect(() => {
+    if (!loading) {
+      setSlow(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlow(true), SLOW_SUBMIT_MS);
+    return () => clearTimeout(timer);
+  }, [loading]);
 
   // Refs to the two tab buttons so arrow-key navigation can move focus to the
   // newly-selected tab (roving tabindex, WAI-ARIA Tabs pattern).
@@ -66,6 +84,7 @@ export default function LoginPage() {
     setError("");
     setSuccess("");
     setLoading(true);
+    let navigating = false;
 
     try {
       if (isSignUp) {
@@ -104,13 +123,15 @@ export default function LoginPage() {
       } else {
         const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
         if (signInError) throw signInError;
+        navigating = true;
+        setRedirecting(true);
         router.push(postLoginRedirect());
         router.refresh();
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "An error occurred");
     } finally {
-      setLoading(false);
+      if (!navigating) setLoading(false);
     }
   };
 
@@ -204,6 +225,7 @@ export default function LoginPage() {
           {/* Form */}
           <form
             onSubmit={handleSubmit}
+            aria-busy={loading}
             role="tabpanel"
             id={LOGIN_TABPANEL_ID}
             aria-labelledby={isSignUp ? tabDomId("request-access") : tabDomId("sign-in")}
@@ -290,7 +312,7 @@ export default function LoginPage() {
                   className="w-full px-3 py-2 bg-ast-bg border border-ast-border rounded text-sm text-ast-text font-mono placeholder:text-ast-muted/40 focus:outline-none focus:border-ast-accent focus:ring-1 focus:ring-ast-accent/30 transition-colors tracking-widest"
                 />
                 <p className="text-[10px] text-ast-muted font-mono mt-1.5">
-                  Private beta — need a code? Request one on the Request access tab or email matt@always-scheming.com
+                  No code yet? Email matt@always-scheming.com to ask for one. Use the same email address you enter above.
                 </p>
               </div>
             )}
@@ -328,29 +350,33 @@ export default function LoginPage() {
               </div>
             )}
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full mt-2 py-2.5 bg-ast-accent text-ast-bg text-sm font-mono font-semibold rounded hover:bg-ast-accent/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors tracking-wide"
-            >
-              {loading ? (
-                <span className="inline-flex items-center gap-2">
-                  <span className="w-3 h-3 border border-ast-bg/40 border-t-ast-bg rounded-full animate-spin" />
-                  {isSignUp ? "Creating account..." : "Signing in..."}
-                </span>
-              ) : (
-                isSignUp ? "Request access →" : "Sign In →"
-              )}
-            </button>
-          {isSignUp && (
-            <p className="text-xs text-ast-muted mt-2 text-center">AST is in private beta. If you have an invite, sign up above.</p>
-          )}
+            <div>
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full mt-2 py-2.5 bg-ast-accent text-ast-bg text-sm font-mono font-semibold rounded hover:bg-ast-accent/90 disabled:opacity-80 disabled:cursor-wait transition-colors tracking-wide"
+              >
+                {loading ? (
+                  <span className="inline-flex items-center gap-2">
+                    <span aria-hidden="true" className="w-3.5 h-3.5 border-2 border-ast-bg/30 border-t-ast-bg rounded-full animate-spin" />
+                    {isSignUp ? "Creating account…" : redirecting ? "Opening terminal…" : "Signing in…"}
+                  </span>
+                ) : (
+                  isSignUp ? "Request access →" : "Sign In →"
+                )}
+              </button>
+              <p role="status" aria-live="polite" className="mt-2 min-h-[1rem] text-[10px] text-ast-muted font-mono text-center">
+                {loading && slow ? "Still working. This can take a few seconds." : ""}
+              </p>
+            </div>
           </form>
         </div>
 
         {/* Footer */}
         <p className="text-center text-[10px] text-ast-muted font-mono mt-6 tracking-wide">
-          Private beta · Invite only — no code? Request access above.
+          {isSignUp
+            ? "Private beta · Invite only. Already have an account? Use the Sign In tab."
+            : "Private beta · Invite only — no account? Use the Request access tab above."}
         </p>
       </div>
     </main>
