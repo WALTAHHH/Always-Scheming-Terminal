@@ -724,7 +724,7 @@ function BackfillEmbeddingsButton() {
       <button
         onClick={run}
         disabled={running}
-        className="px-3 py-1.5 text-xs font-medium rounded border border-ast-accent/60 text-ast-accent hover:bg-ast-accent/15 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5"
+        className={`${BTN_SECONDARY} gap-1.5`}
       >
         {running ? (
           <>
@@ -735,7 +735,7 @@ function BackfillEmbeddingsButton() {
           "Backfill embeddings"
         )}
       </button>
-      {msg && <div className={`text-[10px] mt-1 ${msg.ok ? "text-ast-mint" : "text-ast-pink"}`}>{msg.text}</div>}
+      <div role="status" className={`text-[11px] mt-1 ${msg?.ok ? "text-ast-mint" : "text-ast-pink"}`}>{msg?.text}</div>
     </div>
   );
 }
