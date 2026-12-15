@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chartPaths, equalWeightChange, equalWeightSeries, normalizedSeries } from "./benchmarks";
+import { chartPaths, equalWeightChange, equalWeightSeries, normalizedSeries, seriesChange } from "./benchmarks";
 
 const h = (...closes: number[]) => closes.map((close, i) => ({ date: `d${i}`, close }));
 
@@ -21,6 +21,13 @@ describe("equalWeightSeries", () => {
   });
 });
 
+describe("seriesChange", () => {
+  it("reads the change off the end of a rebased series", () => {
+    expect(seriesChange([100, 97.5])).toBeCloseTo(-2.5);
+    expect(seriesChange(null)).toBeNull();
+  });
+});
+
 describe("equalWeightChange", () => {
   it("averages known changes", () => {
     expect(equalWeightChange([4, -1, null])).toBe(1.5);
@@ -31,11 +38,12 @@ describe("equalWeightChange", () => {
 describe("chartPaths", () => {
   it("puts every series on one scale that includes the 100 baseline", () => {
     const { points, baselineY } = chartPaths([
-      [100, 110],
-      [100, 90],
+      [110, 120],
+      [115, 120],
     ]);
-    expect(points).toEqual(["0.00,50.00 100.00,5.00", "0.00,50.00 100.00,95.00"]);
-    expect(baselineY).toBe(50);
+    // Range 100..120: 100 sits at the bottom, 120 at the top.
+    expect(points).toEqual(["0.00,50.00 100.00,5.00", "0.00,27.50 100.00,5.00"]);
+    expect(baselineY).toBe(95);
   });
   it("has no baseline without series", () => {
     expect(chartPaths([])).toEqual({ points: [], baselineY: null });

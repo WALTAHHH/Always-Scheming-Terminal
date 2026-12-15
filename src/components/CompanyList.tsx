@@ -30,6 +30,7 @@ import {
   MY_LIST_COLOR,
   MY_LIST_SERIES,
   normalizedSeries,
+  seriesChange,
 } from "@/lib/benchmarks";
 
 export const RANGE_OPTIONS: { value: ChartRange; label: string; range: string; interval: string }[] = [
@@ -304,25 +305,32 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
     const mineTickers = myList.map((e) => e.ticker).filter((t): t is string => !!t);
     if (mineTickers.length > 0) {
       const entries = mineTickers.map(entry);
+      const loading = entries.some((s) => !s || s.loading);
+      // No partial average while members are still loading.
+      const series = loading ? null : equalWeightSeries(entries.map((s) => s?.history));
       out.push({
         id: MY_LIST_SERIES,
         label: "★ My list",
         detail: "equal weight",
         color: MY_LIST_COLOR,
-        change: equalWeightChange(entries.map((s) => rangeChangePercent(range, s?.quote, s?.history))),
-        series: equalWeightSeries(entries.map((s) => s?.history)),
-        loading: entries.some((s) => !s || s.loading),
+        change: loading
+          ? null
+          : seriesChange(series) ??
+            equalWeightChange(entries.map((s) => rangeChangePercent(range, s?.quote, s?.history))),
+        series,
+        loading,
       });
     }
     for (const b of BENCHMARKS) {
       const s = entry(b.symbol);
+      const series = normalizedSeries(s?.history);
       out.push({
         id: b.symbol,
         label: b.label,
         detail: b.detail,
         color: b.color,
-        change: rangeChangePercent(range, s?.quote, s?.history),
-        series: normalizedSeries(s?.history),
+        change: seriesChange(series) ?? rangeChangePercent(range, s?.quote, s?.history),
+        series,
         loading: !s || s.loading,
       });
     }

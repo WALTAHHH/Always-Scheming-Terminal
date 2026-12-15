@@ -52,6 +52,14 @@ export function normalizedSeries(
   return out;
 }
 
+/**
+ * The change a rebased series shows, so a card always matches its line. On 1D
+ * this is from the first bar of the window, not from the previous close.
+ */
+export function seriesChange(series: number[] | null): number | null {
+  return series && series.length > 0 ? series[series.length - 1] - 100 : null;
+}
+
 /** Equal-weight basket: the average of the members' normalized series. Null when none has data. */
 export function equalWeightSeries(
   histories: (HistoryPoint[] | null | undefined)[],

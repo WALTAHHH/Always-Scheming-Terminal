@@ -35,6 +35,11 @@ function Change({ value, loading }: { value: number | null; loading: boolean }) 
   );
 }
 
+function describeChange(e: BenchmarkEntry): string {
+  if (e.change === null) return e.loading ? "loading" : "no data";
+  return `${e.change >= 0 ? "up" : "down"} ${Math.abs(e.change).toFixed(1)}%`;
+}
+
 /**
  * Benchmark cards (My list, S&P 500, Nasdaq 100, ESPO, HERO) and one chart that
  * compares the picked ones, each rebased to 100 at the start of the range.
@@ -74,7 +79,7 @@ export function BenchmarkStrip({ rangeLabel, entries, rangeControls }: Benchmark
               type="button"
               onClick={() => toggle(e.id)}
               aria-pressed={on}
-              aria-label={`${e.label}${e.detail ? `, ${e.detail}` : ""}: ${on ? "hide" : "show"} on chart`}
+              aria-label={`${e.label.replace("★ ", "")}${e.detail ? `, ${e.detail}` : ""}, ${describeChange(e)}`}
               className={`min-w-[84px] px-2 py-1.5 rounded border text-left transition-colors ${
                 on ? "border-ast-border bg-ast-surface" : "border-ast-border/50 opacity-60 hover:opacity-100"
               }`}

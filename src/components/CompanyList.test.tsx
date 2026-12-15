@@ -34,6 +34,7 @@ const BENCH = ["^GSPC", "^NDX", "ESPO", "HERO"];
 const isBench = (url: string) => BENCH.some((b) => url.startsWith(`/api/stock/${encodeURIComponent(b)}?`));
 let stockStatus: Record<string, number> = {};
 let stockHang = false; // stock requests never answer, to look at a retry in flight
+let hangTickers = new Set<string>(); // these tickers' requests never answer
 
 let watched: string[] = ["tt"];
 let signedIn = true;
@@ -44,6 +45,7 @@ beforeEach(() => {
   signedIn = true;
   stockStatus = {};
   stockHang = false;
+  hangTickers = new Set();
   calls.length = 0;
   vi.stubGlobal(
     "fetch",
@@ -66,7 +68,7 @@ beforeEach(() => {
       const m = url.match(/^\/api\/stock\/([^?]+)/);
       if (m) {
         const t = decodeURIComponent(m[1]);
-        if (stockHang) return new Promise<Response>(() => {});
+        if (stockHang || hangTickers.has(t)) return new Promise<Response>(() => {});
         if (stockStatus[t]) return new Response(JSON.stringify({ error: "Rate limit exceeded" }), { status: stockStatus[t] });
         if (!(t in quotes)) return new Response(JSON.stringify({ quote: null, history: [] }));
         return new Response(
@@ -253,6 +255,39 @@ describe("CompanyList benchmarks", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Asian/ }));
     await waitFor(() => expect(screen.getAllByTestId("company-row")).toHaveLength(1));
     expect(card("mine").textContent).toContain("▲4.0%");
+  });
+
+  it("loads a company starred from search into My list's card while another list is shown", async () => {
+    render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
+    await waitFor(() => expect(card("mine").textContent).toContain("▲4.0%"));
+    fireEvent.click(screen.getByRole("button", { name: /^Asian/ }));
+    await waitFor(() => expect(screen.getAllByTestId("company-row")).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: "＋ Add" }));
+    fireEvent.change(screen.getByLabelText("Search companies to add"), { target: { value: "Electronic" } });
+    fireEvent.click(screen.getByRole("button", { name: /Electronic Arts/ }));
+    // TTWO +4% and EA -1%, equal weight: +1.5%. EA is not on the Asian list.
+    await waitFor(() => expect(card("mine").textContent).toContain("▲1.5%"));
+    expect(calls.some((c) => c.url.startsWith("/api/stock/EA?"))).toBe(true);
+  });
+
+  it("shows My list as loading, not a partial average, until every member has answered", async () => {
+    watched = ["tt", "ea"];
+    hangTickers = new Set(["EA"]);
+    render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
+    await waitFor(() => expect(card("ESPO").textContent).toContain("▲5.0%"));
+    await waitFor(() => expect(screen.getAllByTestId("company-row").length).toBeGreaterThan(0));
+    expect(card("mine").textContent).toContain("…");
+    expect(card("mine").getAttribute("aria-label")).toBe("My list, equal weight, loading");
+    const lines = Array.from(screen.getByTestId("compare-chart").querySelectorAll("polyline")).map((l) =>
+      l.getAttribute("data-series")
+    );
+    expect(lines).toEqual(["^GSPC", "ESPO"]);
+  });
+
+  it("names each card with its change for screen readers", async () => {
+    render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
+    await waitFor(() => expect(card("HERO").getAttribute("aria-label")).toBe("HERO, video games ETF, down 2.0%"));
+    expect(card("HERO").getAttribute("aria-pressed")).toBe("false");
   });
 
   it("has no My list card when signed out", async () => {
