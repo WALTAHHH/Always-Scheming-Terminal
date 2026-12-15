@@ -125,6 +125,8 @@ export default function ApiExplorerPage() {
   const [copied, setCopied] = useState(false);
   const [requestEmail, setRequestEmail] = useState("");
   const [requestSubmitted, setRequestSubmitted] = useState(false);
+  // Signed-in users make their own key on /profile; only signed-out visitors see the request form.
+  const [signedIn, setSignedIn] = useState(false);
   const [requestLoading, setRequestLoading] = useState(false);
   const DEMO_API_KEY = "ast_demo_7f3a2b1c4d5e6f7a8b9c0d1e2f3a4b5c";
   // Memoised so the session-read effect below has a stable dependency and runs
@@ -158,6 +160,7 @@ export default function ApiExplorerPage() {
     let cancelled = false;
     readSessionEmail(supabase).then((email) => {
       if (cancelled || !email) return;
+      setSignedIn(true);
       setRequestEmail((prev) => prefillRequestEmail(prev, email));
     });
     return () => {
@@ -334,9 +337,16 @@ export default function ApiExplorerPage() {
               briefs need your own key.
             </p>
             <div className="space-y-2">
+              {signedIn ? (
+                <a
+                  href="/profile#plan"
+                  className="inline-block px-3 py-2 text-xs border border-ast-accent/40 text-ast-accent rounded hover:bg-ast-accent/10 transition-colors"
+                >
+                  Create your own API key in Profile →
+                </a>
+              ) : (
+              <>
               <p className="text-xs text-ast-muted">
-                Signed in? Create your own key under{' '}
-                <a href="/profile#plan" className="text-ast-accent underline">Profile, Plan &amp; API</a>.
                 Not invited yet? Request access:
               </p>
               {!requestSubmitted ? (
@@ -361,6 +371,8 @@ export default function ApiExplorerPage() {
                 <p className="text-xs text-ast-mint flex items-center gap-1">
                   <span>✓</span> Request received — we'll be in touch
                 </p>
+              )}
+              </>
               )}
             </div>
           </div>
