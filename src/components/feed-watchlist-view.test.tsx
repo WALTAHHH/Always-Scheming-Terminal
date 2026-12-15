@@ -6,13 +6,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
+const nav = vi.hoisted(() => ({ query: "", replace: vi.fn() }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {}, prefetch: () => {} }),
-  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: () => {}, replace: nav.replace, refresh: () => {}, prefetch: () => {} }),
+  useSearchParams: () => new URLSearchParams(nav.query),
   usePathname: () => "/",
 }));
 
-import { Feed } from "./Feed";
+import { Feed, activeFilterChips } from "./Feed";
 import { EMPTY_FILTERS } from "./FilterBar";
 import { countNewSince, itemMatchesWatchlist, watchedNameSet } from "@/lib/feed-watchlist";
 import { notifyWatchlistChanged } from "@/lib/watchlist";
@@ -36,8 +37,14 @@ const watchEntry = (name: string, ticker: string | null) => ({
 
 let watchlist = [watchEntry("Roblox", "RBLX")];
 
+let watchlistStatus = 200;
+
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
+  nav.query = "";
+  nav.replace.mockClear();
+  watchlistStatus = 200;
   watchlist = [watchEntry("Roblox", "RBLX")];
   (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver ??= class {
     observe() {} disconnect() {} unobserve() {}
@@ -46,6 +53,7 @@ beforeEach(() => {
     "fetch",
     vi.fn(async (url: string) => {
       if (String(url).startsWith("/api/v1/watchlist")) {
+        if (watchlistStatus !== 200) return new Response("{}", { status: watchlistStatus });
         return new Response(JSON.stringify({ data: watchlist, entity_ids: [], count: watchlist.length }));
       }
       if (String(url).startsWith("/api/v1/entity-aliases")) {
@@ -76,6 +84,9 @@ describe("feed-watchlist helpers", () => {
     const items = [item("1", "a", [], 1), item("2", "b", [], 2), item("3", "c", [], 10)];
     expect(countNewSince(items, since)).toBe(2);
     expect(countNewSince(items, null)).toBe(0);
+    // Published before the last look but ingested after it: still new.
+    const late = { ...item("4", "d", [], 10), ingested_at: new Date().toISOString() } as FeedItem;
+    expect(countNewSince([late], since)).toBe(1);
   });
 });
 
@@ -110,6 +121,33 @@ describe("Feed watchlist view", () => {
     expect(status.textContent).toMatch(/1 new since you last looked/);
   });
 
+  it("keeps the same 'new since' count when the feed mounts again (phone layout remount)", async () => {
+    localStorage.setItem("ast.feed-watchlist-view", "1");
+    localStorage.setItem("ast.watchlist-last-seen", new Date(Date.now() - 5 * 3600_000).toISOString());
+    const first = render(<Feed items={items} sources={[]} filters={EMPTY_FILTERS} />);
+    expect((await screen.findByTestId("watchlist-status")).textContent).toMatch(/1 new/);
+    first.unmount();
+    render(<Feed items={items} sources={[]} filters={EMPTY_FILTERS} />);
+    expect((await screen.findByTestId("watchlist-status")).textContent).toMatch(/1 new/);
+  });
+
+  it("turns on from ?watch=1 and drops the parameter from the URL", async () => {
+    nav.query = "watch=1&company=Roblox";
+    render(<Feed items={items} sources={[]} filters={EMPTY_FILTERS} />);
+    await waitFor(() =>
+      expect(screen.getByTestId("feed-watchlist-button").getAttribute("aria-pressed")).toBe("true")
+    );
+    expect(nav.replace).toHaveBeenCalledWith("/?company=Roblox", { scroll: false });
+  });
+
+  it("shows the whole feed with a sign-in note when signed out", async () => {
+    watchlistStatus = 401;
+    localStorage.setItem("ast.feed-watchlist-view", "1");
+    render(<Feed items={items} sources={[]} filters={EMPTY_FILTERS} />);
+    expect((await screen.findByTestId("watchlist-status")).textContent).toMatch(/Sign in/);
+    expect(screen.getAllByText(/Nintendo ships units/).length).toBeGreaterThan(0);
+  });
+
   it("explains an empty watchlist, and refreshes when the drawer follows a company", async () => {
     watchlist = [];
     localStorage.setItem("ast.feed-watchlist-view", "1");
@@ -120,5 +158,20 @@ describe("Feed watchlist view", () => {
     act(() => notifyWatchlistChanged());
     await waitFor(() => expect(screen.getAllByText(/Nintendo ships units/).length).toBeGreaterThan(0));
     expect(screen.queryAllByText(/Roblox bookings jump/)).toHaveLength(0);
+  });
+});
+
+describe("filter chips from the previous review", () => {
+  it("gives one chip per value even when a value repeats", () => {
+    const chips = activeFilterChips({ ...EMPTY_FILTERS, themes: ["ai", "ai"] });
+    expect(chips.map((c) => c.label)).toEqual(["ai"]);
+  });
+
+  it("shows default values as plain chips when no Clear handler is given", () => {
+    render(
+      <Feed items={[]} sources={[]} filters={{ ...EMPTY_FILTERS, themes: ["ai"] }} interestsDefaultApplied />
+    );
+    expect(screen.queryByTestId("interests-default-chip")).toBeNull();
+    expect(screen.getByRole("button", { name: "Remove filter ai" })).toBeTruthy();
   });
 });

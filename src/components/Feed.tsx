@@ -9,13 +9,14 @@ import { ClusterRow } from "./ClusterRow";
 import { clusterItems } from "@/lib/cluster";
 import { scoreCluster } from "@/lib/importance";
 import { groupByDate } from "@/lib/feed-grouping";
-import { fetchWatchlist, WATCHLIST_CHANGED_EVENT } from "@/lib/watchlist";
+import { WATCHLIST_CHANGED_EVENT } from "@/lib/watchlist";
 import {
-  WATCHLIST_LAST_SEEN_KEY,
   WATCHLIST_VIEW_KEY,
   countNewSince,
   itemMatchesWatchlist,
-  watchedNameSet,
+  loadWatchedNames,
+  previousWatchlistLook,
+  type WatchlistLoad,
 } from "@/lib/feed-watchlist";
 
 // Parse filters from URL search params
@@ -359,68 +360,84 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
 
   // ── Watchlist view ──────────────────────────────────────────────────────
   // Narrows the feed to companies the user follows. Remembered on this device
-  // (the phone PWA reopens in it) and always shown as a chip, never silent.
+  // (the phone PWA reopens in it); shown by the pressed WATCHLIST button and a
+  // status line under the toolbar.
   const [watchOnly, setWatchOnlyState] = useState(false);
-  const [watchedNames, setWatchedNames] = useState<Set<string>>(new Set());
-  const [watchlistLoaded, setWatchlistLoaded] = useState(false);
-  // When the view was last opened before this one; drives "N new since".
+  const [watchlist, setWatchlist] = useState<WatchlistLoad | null>(null);
+  // The previous visit's time; drives "N new since you last looked".
   const [lastSeen, setLastSeen] = useState<string | null>(null);
+  // Narrow only once the list has loaded; signed out or a failed load shows
+  // the whole feed with a note instead of an empty page.
+  const watchApplied = watchOnly && watchlist?.status === "ok";
+  const watchedNames = useMemo(
+    () => (watchlist?.status === "ok" ? watchlist.names : new Set<string>()),
+    [watchlist]
+  );
 
   const setWatchOnly = useCallback((on: boolean) => {
     setWatchOnlyState(on);
+    if (on) setLastSeen(previousWatchlistLook());
     try {
-      if (on) {
-        setLastSeen(localStorage.getItem(WATCHLIST_LAST_SEEN_KEY));
-        localStorage.setItem(WATCHLIST_LAST_SEEN_KEY, new Date().toISOString());
-        localStorage.setItem(WATCHLIST_VIEW_KEY, "1");
-      } else {
-        localStorage.removeItem(WATCHLIST_VIEW_KEY);
-      }
+      if (on) localStorage.setItem(WATCHLIST_VIEW_KEY, "1");
+      else localStorage.removeItem(WATCHLIST_VIEW_KEY);
     } catch {
       // localStorage unavailable — the view still works for this page load.
     }
   }, []);
 
   useEffect(() => {
-    let on = searchParams.get("watch") === "1";
+    let on = false;
     try {
-      on = on || localStorage.getItem(WATCHLIST_VIEW_KEY) === "1";
+      on = localStorage.getItem(WATCHLIST_VIEW_KEY) === "1";
     } catch {
       // ignore
+    }
+    // `?watch=1` turns the view on once and is then dropped from the URL, so
+    // switching the view off is not undone by a reload.
+    if (searchParams.get("watch") === "1") {
+      on = true;
+      const rest = new URLSearchParams(searchParams.toString());
+      rest.delete("watch");
+      const qs = rest.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     }
     if (on) setWatchOnly(true);
     // Read once on mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Load the watchlist only while the view is on, and again when a follow or
+  // unfollow happens. A request counter drops answers that arrive out of order.
   useEffect(() => {
+    if (!watchOnly) return;
+    let latest = 0;
     let cancelled = false;
-    const load = () =>
-      fetchWatchlist().then((res) => {
-        if (cancelled) return;
-        setWatchedNames(watchedNameSet(res.data));
-        setWatchlistLoaded(true);
+    const load = () => {
+      const id = ++latest;
+      loadWatchedNames().then((res) => {
+        if (!cancelled && id === latest) setWatchlist(res);
       });
+    };
     load();
     window.addEventListener(WATCHLIST_CHANGED_EVENT, load);
     return () => {
       cancelled = true;
       window.removeEventListener(WATCHLIST_CHANGED_EVENT, load);
     };
-  }, []);
+  }, [watchOnly]);
 
   const filtered = useMemo(
     () =>
       items.filter(
         (item) =>
           matchesFilter(item, filters, companySegmentMap) &&
-          (!watchOnly || itemMatchesWatchlist(item, watchedNames, entityAliasMap))
+          (!watchApplied || itemMatchesWatchlist(item, watchedNames, entityAliasMap))
       ),
-    [items, filters, companySegmentMap, watchOnly, watchedNames, entityAliasMap]
+    [items, filters, companySegmentMap, watchApplied, watchedNames, entityAliasMap]
   );
   const newSinceLastLook = useMemo(
-    () => (watchOnly ? countNewSince(filtered, lastSeen) : 0),
-    [watchOnly, filtered, lastSeen]
+    () => (watchApplied ? countNewSince(filtered, lastSeen) : 0),
+    [watchApplied, filtered, lastSeen]
   );
 
   // Cluster filtered items and compute importance scores
@@ -578,13 +595,27 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
             from the profile show as one chip each, so it is clear why the feed
             is narrowed and one tap undoes it. */}
         {showChipRow && (
-          <div className="mb-2 px-1 sm:px-3 flex flex-wrap items-center gap-1.5" data-testid="active-filter-chips">
+          // Phones: one line that scrolls sideways, so any number of filters
+          // costs one row of height. Wider screens wrap.
+          <div
+            className="mb-2 px-1 sm:px-3 flex flex-nowrap sm:flex-wrap items-center gap-1.5 overflow-x-auto sm:overflow-visible [scrollbar-width:none] [&>*]:shrink-0"
+            data-testid="active-filter-chips"
+          >
+            {activeCount > 1 && (
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="px-1 text-[10px] text-ast-pink hover:text-ast-pink/80 transition-colors whitespace-nowrap"
+              >
+                Clear all
+              </button>
+            )}
             {showInterestsChip && (
               <button
                 type="button"
                 onClick={onClearInterestsDefault}
                 data-testid="interests-default-chip"
-                className="flex items-center gap-1 rounded-full border border-ast-accent/40 bg-ast-accent/10 px-2 py-0.5 text-[10px] text-ast-accent hover:bg-ast-accent/20 transition-colors"
+                className="whitespace-nowrap flex items-center gap-1 rounded-full border border-ast-accent/40 bg-ast-accent/10 px-2 py-0.5 text-[10px] text-ast-accent hover:bg-ast-accent/20 transition-colors"
               >
                 Filtered to your interests · Clear
               </button>
@@ -594,7 +625,7 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
                 type="button"
                 onClick={onClearSegmentsDefault}
                 data-testid="segments-default-chip"
-                className="flex items-center gap-1 rounded-full border border-ast-accent/40 bg-ast-accent/10 px-2 py-0.5 text-[10px] text-ast-accent hover:bg-ast-accent/20 transition-colors"
+                className="whitespace-nowrap flex items-center gap-1 rounded-full border border-ast-accent/40 bg-ast-accent/10 px-2 py-0.5 text-[10px] text-ast-accent hover:bg-ast-accent/20 transition-colors"
               >
                 Filtered to your segments · Clear
               </button>
@@ -605,33 +636,28 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
                 type="button"
                 onClick={() => setFilters(removeFilterValue(filters, chip.key, chip.value))}
                 aria-label={`Remove filter ${chip.label}`}
-                className="flex items-center gap-1 rounded-full border border-ast-border bg-ast-surface px-2 py-0.5 text-[10px] text-ast-text hover:border-ast-pink/50 hover:text-ast-pink transition-colors max-w-[14rem]"
+                className="flex items-center gap-1 rounded-full border border-ast-border bg-ast-surface px-2 py-0.5 text-[10px] text-ast-text hover:border-ast-pink/50 hover:text-ast-pink transition-colors max-w-[14rem] whitespace-nowrap"
               >
                 <span className="truncate">{chip.label}</span>
                 <span aria-hidden="true">×</span>
               </button>
             ))}
-            {activeCount > 1 && (
-              <button
-                type="button"
-                onClick={clearAllFilters}
-                className="px-1 text-[10px] text-ast-pink hover:text-ast-pink/80 transition-colors"
-              >
-                Clear all
-              </button>
-            )}
           </div>
         )}
 
-        {watchOnly && watchlistLoaded && (
+        {watchOnly && watchlist && (
           <p className="mb-2 px-1 sm:px-3 text-[11px] text-ast-muted" data-testid="watchlist-status">
-            {watchedNames.size === 0
-              ? "Your watchlist is empty. Open a company and tap ★ to follow it."
-              : lastSeen
-                ? newSinceLastLook > 0
-                  ? <><span className="text-ast-gold font-semibold">{newSinceLastLook} new</span> since you last looked, {formatLastSeen(lastSeen)}.</>
-                  : <>Nothing new since you last looked, {formatLastSeen(lastSeen)}.</>
-                : `Stories about the ${watchedNames.size > 1 ? "companies" : "company"} you follow.`}
+            {watchlist.status === "signed-out"
+              ? "Sign in to use your watchlist."
+              : watchlist.status === "error"
+                ? "Couldn't load your watchlist, so the whole feed is showing."
+                : watchedNames.size === 0
+                  ? "Your watchlist is empty. Open a company and tap ★ to follow it."
+                  : lastSeen
+                    ? newSinceLastLook > 0
+                      ? <><span className="text-ast-gold font-semibold">{newSinceLastLook} new</span> since you last looked, {formatLastSeen(lastSeen)}.</>
+                      : <>Nothing new since you last looked, {formatLastSeen(lastSeen)}.</>
+                    : `Stories about the ${watchedNames.size > 1 ? "companies" : "company"} you follow.`}
           </p>
         )}
 
@@ -663,7 +689,7 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
         {filtered.length === 0 && !loadingMore && (
           <div className="text-center py-16 text-ast-muted">
             <p>
-              {watchOnly && activeCount === 0
+              {watchApplied && activeCount === 0
                 ? "No loaded stories mention a company you follow."
                 : "No items match your filters."}
             </p>
