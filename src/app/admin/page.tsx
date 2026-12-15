@@ -3,6 +3,9 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import AdminCard, { Stat } from "@/components/admin/AdminCard";
+import EntityResolutionPanel from "@/components/admin/EntityResolutionPanel";
+import { BTN_PRIMARY, BTN_SECONDARY } from "@/components/ui/styles";
 
 interface SourceRow {
   id: string;
@@ -36,11 +39,10 @@ type SortField = "name" | "type" | "articles" | "last_fetch" | "latest_article" 
 type SortDir = "asc" | "desc";
 
 // ── /api/admin/entities cache ──────────────────────────────────────
-// The Pipeline tab needs entity names (to offer "link this tag to an entity")
-// and the Entities tab needs the full payload. Both used to fire their own
-// request on mount. One module-level cache with a 60 s stale-while-revalidate
-// window means the second consumer reuses the first response instead of paying
-// for another heavy aggregation.
+// The Entities tab needs the full payload, and is often opened more than once
+// in a visit. One module-level cache with a 60 s window means a return visit
+// reuses the last response instead of paying for another heavy aggregation.
+// Saving an alias clears it (clearEntitiesCache) so counts stay current.
 const ENTITIES_CACHE_TTL_MS = 60_000;
 let entitiesCache: { data: any; at: number } | null = null;
 
@@ -53,6 +55,11 @@ async function fetchEntitiesCached(): Promise<any> {
   const data = await res.json();
   entitiesCache = { data, at: Date.now() };
   return data;
+}
+
+/** Drop the cached entities payload, e.g. after an alias changes the counts. */
+function clearEntitiesCache() {
+  entitiesCache = null;
 }
 
 // Skeleton loading component
@@ -661,22 +668,20 @@ function ExtractSignalsButton({ onDone }: { onDone: () => void }) {
       <button
         onClick={handleExtract}
         disabled={running}
-        className="px-3 py-1.5 text-xs font-medium rounded border border-ast-gold/60 text-ast-gold hover:bg-ast-gold/15 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5"
+        className={`${BTN_PRIMARY} gap-1.5`}
       >
         {running ? (
           <>
-            <span className="inline-block w-3 h-3 border-2 border-ast-gold/30 border-t-ast-gold rounded-full animate-spin" />
+            <span aria-hidden="true" className="inline-block w-3 h-3 border-2 border-ast-bg/30 border-t-ast-bg rounded-full animate-spin" />
             Extracting…
           </>
         ) : (
-          "⚡ Run Extraction"
+          "Run extraction"
         )}
       </button>
-      {result && (
-        <div className={`text-[10px] mt-1 ${result.ok ? "text-ast-mint" : "text-ast-pink"}`}>
-          {result.msg}
-        </div>
-      )}
+      <div role="status" className={`text-[11px] mt-1 ${result?.ok ? "text-ast-mint" : "text-ast-pink"}`}>
+        {result?.msg}
+      </div>
     </div>
   );
 }
@@ -718,7 +723,7 @@ function BackfillEmbeddingsButton() {
       <button
         onClick={run}
         disabled={running}
-        className="px-3 py-1.5 text-xs font-medium rounded border border-ast-accent/60 text-ast-accent hover:bg-ast-accent/15 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5"
+        className={`${BTN_SECONDARY} gap-1.5`}
       >
         {running ? (
           <>
@@ -729,7 +734,7 @@ function BackfillEmbeddingsButton() {
           "Backfill embeddings"
         )}
       </button>
-      {msg && <div className={`text-[10px] mt-1 ${msg.ok ? "text-ast-mint" : "text-ast-pink"}`}>{msg.text}</div>}
+      <div role="status" className={`text-[11px] mt-1 ${msg?.ok ? "text-ast-mint" : "text-ast-pink"}`}>{msg?.text}</div>
     </div>
   );
 }
@@ -770,17 +775,12 @@ function DigestTestButton() {
   }
 
   return (
-    <div className="bg-ast-surface border border-ast-border rounded-lg p-4">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h3 className="text-xs uppercase tracking-wider text-ast-muted font-semibold">
-            Email Digest
-          </h3>
-          <p className="text-[10px] text-ast-muted mt-0.5">
-            Sends one test digest to your own address, or previews it in a browser. No alert or cadence state is changed.
-          </p>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
+    <AdminCard title="Email digest">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <p className="text-xs text-ast-muted">
+          Sends one test digest to your own address, or previews it in a browser. No alert or cadence state is changed.
+        </p>
+        <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
           <label
             htmlFor="digest-test-stories"
             className="text-[10px] uppercase tracking-wider text-ast-muted"
@@ -792,7 +792,7 @@ function DigestTestButton() {
             value={stories}
             onChange={(e) => setStories(Number(e.target.value))}
             disabled={sending}
-            className="px-2 py-1.5 text-xs rounded border border-ast-border bg-ast-bg text-ast-text focus:outline-none focus:border-ast-accent/60 disabled:opacity-50"
+            className="px-2 py-1.5 text-xs font-mono rounded border border-ast-border bg-ast-bg text-ast-text focus:outline-none focus:border-ast-accent focus:ring-1 focus:ring-ast-accent disabled:opacity-50"
           >
             {STORY_OPTIONS.map((n) => (
               <option key={n} value={n}>
@@ -803,22 +803,22 @@ function DigestTestButton() {
           <button
             onClick={handlePreview}
             disabled={sending}
-            className="px-3 py-1.5 text-xs font-medium rounded border border-ast-border text-ast-text hover:bg-ast-border/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className={BTN_SECONDARY}
           >
-            ⧉ Preview in browser
+            Preview
           </button>
           <button
             onClick={handleSend}
             disabled={sending}
-            className="px-3 py-1.5 text-xs font-medium rounded border border-ast-accent/40 text-ast-accent hover:bg-ast-accent/10 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5"
+            className={`${BTN_PRIMARY} gap-1.5`}
           >
             {sending ? (
               <>
-                <span className="inline-block w-3 h-3 border-2 border-ast-accent/30 border-t-ast-accent rounded-full animate-spin" />
+                <span aria-hidden="true" className="inline-block w-3 h-3 border-2 border-ast-bg/30 border-t-ast-bg rounded-full animate-spin" />
                 Sending…
               </>
             ) : (
-              "✉ Send test digest"
+              "Send test digest"
             )}
           </button>
         </div>
@@ -828,7 +828,7 @@ function DigestTestButton() {
           {JSON.stringify(result, null, 2)}
         </pre>
       )}
-    </div>
+    </AdminCard>
   );
 }
 
@@ -838,9 +838,11 @@ interface BarChartProps {
   data: { date: string; count: number }[];
   color: string;
   label: string;
+  /** Noun for one count in the tooltip, e.g. "articles". */
+  unit?: string;
 }
 
-function BarChart({ data, color, label }: BarChartProps) {
+function BarChart({ data, color, label, unit = "items" }: BarChartProps) {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
   if (!data || data.length === 0) {
@@ -853,14 +855,18 @@ function BarChart({ data, color, label }: BarChartProps) {
 
   const maxCount = Math.max(...data.map((d) => d.count), 1);
   const barWidth = 100 / data.length;
+  const total = data.reduce((sum, d) => sum + d.count, 0);
 
   return (
     <div className="relative">
-      <div className="text-[10px] font-semibold text-ast-muted uppercase tracking-wider mb-2">
-        {label}
+      <div className="flex items-baseline justify-between gap-2 mb-2">
+        <span className="text-[10px] font-mono font-semibold text-ast-accent uppercase tracking-wider">{label}</span>
+        <span className="text-[11px] text-ast-muted tabular-nums">{total.toLocaleString()} total</span>
       </div>
       <div className="relative h-20">
         <svg
+          role="img"
+          aria-label={`${label}: ${total} total, peak ${maxCount}`}
           viewBox="0 0 100 100"
           className="w-full h-full"
           preserveAspectRatio="none"
@@ -899,7 +905,7 @@ function BarChart({ data, color, label }: BarChartProps) {
                 day: "numeric",
               })}
             </div>
-            <div className="text-ast-muted">{data[hoveredIndex].count} items</div>
+            <div className="text-ast-muted">{data[hoveredIndex].count} {unit}</div>
           </div>
         )}
       </div>
@@ -1137,20 +1143,33 @@ function EntitiesDashboard() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-ast-text">Entities</h2>
-        <button
-          onClick={fetchData}
-          className="px-3 py-1.5 rounded bg-ast-accent/10 border border-ast-accent/30 text-ast-accent text-xs hover:bg-ast-accent/20 transition-colors"
-        >
-          ↻ Refresh
+        <h2 className="text-sm font-mono font-semibold uppercase tracking-wider text-ast-text">Entities</h2>
+        <button onClick={fetchData} className={BTN_SECONDARY}>
+          Refresh
         </button>
       </div>
+
+      {/* Resolution triage: unresolved company tags and their fixes */}
+      <EntityResolutionPanel
+        entityNames={entities.map((e) => e.canonical_name)}
+        onAliasSaved={() => {
+          // Refresh the alias and tag counts quietly, without the loading
+          // state that would unmount this panel and its "saved" message.
+          clearEntitiesCache();
+          fetchEntitiesCached()
+            .then((data) => {
+              setEntities(data.entities || []);
+              setTagTimeSeries(data.tagTimeSeries || []);
+            })
+            .catch(() => {});
+        }}
+      />
 
       {/* Charts */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Bar chart: top 10 entities by tag count */}
         <div className="bg-ast-surface border border-ast-border rounded-lg p-4">
-          <div className="text-[10px] font-semibold text-ast-muted uppercase tracking-wider mb-3">
+          <div className="text-[10px] font-mono font-semibold text-ast-accent uppercase tracking-wider mb-3">
             Top Entities by Tag Count
           </div>
           <div className="space-y-2">
@@ -1556,20 +1575,13 @@ function InvitesDashboard() {
   );
 }
 
-function PipelineDashboard() {
+function PipelineDashboard({ onOpenEntities }: { onOpenEntities: () => void }) {
   const [stats, setStats] = useState<PipelineStats | null>(null);
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthResponseTime, setHealthResponseTime] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
-  const [aliasForm, setAliasForm] = useState<{ tag: string; input: string; saving: boolean; err: string | null } | null>(null);
-  const [aliasSuggestions, setAliasSuggestions] = useState<string[]>([]);
-  const [aliasToast, setAliasToast] = useState<string | null>(null);
-  const [highlightedIndex, setHighlightedIndex] = useState<number>(-1);
-  const [entityNames, setEntityNames] = useState<string[]>([]);
-
-  useEffect(() => { setHighlightedIndex(-1); }, [aliasSuggestions]);
 
   // Example requests read the key from the shell; make a key under Profile, Plan & API.
   const API_KEY_VAR = "$AST_API_KEY";
@@ -1607,21 +1619,10 @@ function PipelineDashboard() {
     }
   }, []);
 
-  const fetchEntityNames = useCallback(async () => {
-    try {
-      const data = await fetchEntitiesCached();
-      const names = (data.entities || []).map((e: any) => e.canonical_name);
-      setEntityNames(names);
-    } catch (err) {
-      console.error("Failed to fetch entity names", err);
-    }
-  }, []);
-
   useEffect(() => {
     fetchStats();
     fetchHealth();
-    fetchEntityNames();
-  }, [fetchStats, fetchHealth, fetchEntityNames]);
+  }, [fetchStats, fetchHealth]);
 
   const copyToClipboard = (text: string, label: string) => {
     navigator.clipboard.writeText(text);
@@ -1644,7 +1645,7 @@ function PipelineDashboard() {
         <div className="text-ast-muted text-xs mb-4">{error}</div>
         <button
           onClick={fetchStats}
-          className="px-4 py-2 rounded bg-ast-accent/10 border border-ast-accent/30 text-ast-accent text-xs hover:bg-ast-accent/20 transition-colors"
+          className={BTN_SECONDARY}
         >
           Retry
         </button>
@@ -1658,12 +1659,9 @@ function PipelineDashboard() {
     <div className="space-y-6">
       {/* Header with refresh */}
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-ast-text">Pipeline Health</h2>
-        <button
-          onClick={() => { fetchStats(); fetchHealth(); }}
-          className="px-3 py-1.5 rounded bg-ast-accent/10 border border-ast-accent/30 text-ast-accent text-xs hover:bg-ast-accent/20 transition-colors"
-        >
-          ↻ Refresh
+        <h2 className="text-sm font-mono font-semibold uppercase tracking-wider text-ast-text">Pipeline health</h2>
+        <button onClick={() => { fetchStats(); fetchHealth(); }} className={BTN_SECONDARY}>
+          Refresh
         </button>
       </div>
 
@@ -1671,382 +1669,146 @@ function PipelineDashboard() {
       <DigestTestButton />
 
       {/* Coverage Section */}
-      <div className="bg-ast-surface border border-ast-border rounded-lg p-4">
-        <h3 className="text-xs uppercase tracking-wider text-ast-muted font-semibold mb-3">
-          Coverage
-        </h3>
-        <div className="grid grid-cols-2 gap-3 mb-4">
-          <div>
-            <div className="text-[10px] text-ast-muted uppercase tracking-wider mb-1">
-              Total Articles
-            </div>
-            <div className="text-2xl font-bold text-ast-text">
-              {stats.articles.total}
-            </div>
-          </div>
-          <div>
-            <div className="text-[10px] text-ast-muted uppercase tracking-wider mb-1">
-              Tagged
-            </div>
-            <div className="text-2xl font-bold text-ast-accent">
-              {stats.articles.tagged}
-            </div>
-            <div className="text-[10px] text-ast-muted mt-0.5">
-              {stats.articles.taggedPct.toFixed(1)}% of total
-            </div>
-          </div>
+      <AdminCard title="Coverage">
+        <div className="grid grid-cols-2 gap-4 mb-4">
+          <Stat label="Total articles" value={stats.articles.total.toLocaleString()} />
+          <Stat
+            label="Tagged"
+            value={stats.articles.tagged.toLocaleString()}
+            tone="text-ast-accent"
+            sub={`${stats.articles.taggedPct.toFixed(1)}% of total`}
+          />
         </div>
 
         {/* Dimension breakdown */}
         {stats.tagsByDimension.length > 0 && (
           <div className="border-t border-ast-border pt-3">
-            <div className="text-[10px] text-ast-muted uppercase tracking-wider mb-2">
-              Tags by Dimension
+            <div className="text-[10px] font-mono text-ast-muted uppercase tracking-wider mb-2">
+              Tags by dimension
             </div>
-            <div className="space-y-1">
+            <div className="space-y-2">
               {stats.tagsByDimension.map((dim) => {
-                const pct = stats.articles.total > 0 
-                  ? ((dim.count / stats.articles.total) * 100).toFixed(1)
-                  : "0.0";
+                const pctNum = stats.articles.total > 0 ? (dim.count / stats.articles.total) * 100 : 0;
                 return (
-                  <div key={dim.dimension} className="flex items-center justify-between text-xs">
-                    <span className="text-ast-text capitalize">{dim.dimension}</span>
-                    <span className="text-ast-muted tabular-nums">
-                      {dim.count} <span className="text-ast-muted/60">({pct}%)</span>
-                    </span>
+                  <div key={dim.dimension}>
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-ast-text capitalize">{dim.dimension}</span>
+                      <span className="text-ast-muted tabular-nums">
+                        {dim.count.toLocaleString()} ({pctNum.toFixed(1)}%)
+                      </span>
+                    </div>
+                    <div className="mt-1 h-1 rounded bg-ast-border/60">
+                      <div className="h-full rounded bg-ast-accent/70" style={{ width: `${Math.min(pctNum, 100)}%` }} />
+                    </div>
                   </div>
                 );
               })}
             </div>
           </div>
         )}
-      </div>
+
+        {/* Entity resolution summary; the triage queue lives on the Entities tab */}
+        <div className="border-t border-ast-border pt-3 mt-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="text-ast-muted">
+            Company tags resolved{" "}
+            <span className="text-ast-text tabular-nums">{stats.entityResolution.resolvedPct.toFixed(1)}%</span>
+            <span className="tabular-nums">
+              {" "}· {stats.entityResolution.resolved.toLocaleString()} / {stats.entityResolution.total.toLocaleString()}
+            </span>
+            {stats.entityResolution.topUnresolved.length > 0 && (
+              <span className="text-ast-gold"> · {stats.entityResolution.topUnresolved.length} to review</span>
+            )}
+          </span>
+          <button
+            type="button"
+            onClick={onOpenEntities}
+            className="text-xs font-mono uppercase tracking-wider text-ast-accent underline underline-offset-2 hover:text-ast-accent/80"
+          >
+            Resolve in Entities →
+          </button>
+        </div>
+      </AdminCard>
 
       {/* Time-Series Charts */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Articles per day */}
         <div className="bg-ast-surface border border-ast-border rounded-lg p-4">
-          <BarChart 
-            data={stats.articleTimeSeries} 
-            color="#00d4aa" 
-            label="Articles / Day (Last 14 Days)" 
+          <BarChart
+            data={stats.articleTimeSeries}
+            color="rgb(var(--ast-accent-rgb))"
+            label="Articles / day, last 14 days"
+            unit="articles"
           />
         </div>
-
-        {/* Signals per day */}
         <div className="bg-ast-surface border border-ast-border rounded-lg p-4">
-          <BarChart 
-            data={stats.signalTimeSeries} 
-            color="#00d4aa" 
-            label="Signals / Day (Last 14 Days)" 
+          <BarChart
+            data={stats.signalTimeSeries}
+            color="rgb(var(--ast-mint-rgb))"
+            label="Signals / day, last 14 days"
+            unit="signals"
           />
         </div>
       </div>
 
       {/* Signals Section */}
-      <div className="bg-ast-surface border border-ast-border rounded-lg p-4">
-        <h3 className="text-xs uppercase tracking-wider text-ast-muted font-semibold mb-3">
-          Signals
-        </h3>
-        <div className="grid grid-cols-3 gap-3 mb-4">
+      <AdminCard title="Signals">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
           <div>
-            <div className="text-[10px] text-ast-muted uppercase tracking-wider mb-1">
-              Total Signals
+            <div className="text-[10px] font-mono text-ast-muted uppercase tracking-wider mb-1">
+              Total signals
             </div>
-            <div className={`text-2xl font-bold ${stats.signals.total === 0 ? "text-ast-pink" : "text-ast-mint"}`}>
+            <div className={`text-2xl font-semibold tabular-nums mb-2 ${stats.signals.total === 0 ? "text-ast-pink" : "text-ast-mint"}`}>
               {stats.signals.total}
             </div>
             <ExtractSignalsButton onDone={fetchStats} />
             <BackfillEmbeddingsButton />
           </div>
-          <div>
-            <div className="text-[10px] text-ast-muted uppercase tracking-wider mb-1">
-              Cleared Gate
-            </div>
-            <div className="text-2xl font-bold text-ast-text">
-              {stats.importanceGate.cleared}
-            </div>
-            <div className="text-[10px] text-ast-muted mt-0.5">
-              {stats.importanceGate.clearedNoSignal} no signal yet
-            </div>
-          </div>
-          <div>
-            <div className="text-[10px] text-ast-muted uppercase tracking-wider mb-1">
-              Last Signal
-            </div>
-            <div className={`text-sm font-semibold ${stats.signals.lastCreatedAt ? "text-ast-text" : "text-ast-pink"}`}>
-              {stats.signals.lastCreatedAt ? timeAgo(stats.signals.lastCreatedAt) : "Never"}
-            </div>
-          </div>
+          <Stat
+            label="Cleared gate"
+            value={stats.importanceGate.cleared.toLocaleString()}
+            sub={`${stats.importanceGate.clearedNoSignal} no signal yet`}
+          />
+          <Stat
+            label="Last signal"
+            value={stats.signals.lastCreatedAt ? timeAgo(stats.signals.lastCreatedAt) : "Never"}
+            tone={stats.signals.lastCreatedAt ? "text-ast-text" : "text-ast-pink"}
+          />
         </div>
 
         {/* Signals by type */}
         {stats.signals.byType.length > 0 && (
           <div className="border-t border-ast-border pt-3">
-            <div className="text-[10px] text-ast-muted uppercase tracking-wider mb-2">
-              By Type
+            <div className="text-[10px] font-mono text-ast-muted uppercase tracking-wider mb-2">
+              By type
             </div>
-            <div className="flex gap-2 flex-wrap">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-1 text-xs">
               {stats.signals.byType.map((st) => (
-                <span
-                  key={st.signal_type}
-                  className="px-2 py-1 rounded bg-ast-accent/10 border border-ast-accent/30 text-ast-accent text-xs"
-                >
-                  {st.signal_type}: {st.count}
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Entity Resolution Section */}
-      <div className="bg-ast-surface border border-ast-border rounded-lg p-4">
-        <h3 className="text-xs uppercase tracking-wider text-ast-muted font-semibold mb-3">
-          Entity Resolution
-        </h3>
-        <div className="mb-4">
-          <div className="text-[10px] text-ast-muted uppercase tracking-wider mb-1">
-            Company Tags Resolved
-          </div>
-          <div className="text-2xl font-bold text-ast-text">
-            {stats.entityResolution.resolved} / {stats.entityResolution.total}
-          </div>
-          <div className="text-[10px] text-ast-muted mt-0.5">
-            {stats.entityResolution.resolvedPct.toFixed(1)}% coverage
-          </div>
-        </div>
-
-        {/* Top unresolved */}
-        {aliasToast && (
-          <div className="mb-2 p-2 rounded bg-ast-mint/10 border border-ast-mint/30 text-ast-mint text-xs">
-            {aliasToast}
-          </div>
-        )}
-        {stats.entityResolution.topUnresolved.length > 0 && (
-          <div className="border-t border-ast-border pt-3">
-            <div className="text-[10px] text-ast-muted uppercase tracking-wider mb-2">
-              Top Unresolved Tags
-            </div>
-            <div className="space-y-1">
-              {stats.entityResolution.topUnresolved.map((tag) => (
-                <div key={tag.value} className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-2">
-                      <span className="text-ast-text">{tag.value}</span>
-                      {entityNames.some(name => name.toLowerCase() === tag.value.toLowerCase()) && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-ast-gold/10 border border-ast-gold/30 text-ast-gold">
-                          NEEDS ALIAS
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-ast-muted tabular-nums">{tag.count}</span>
-                      <button
-                        onClick={() =>
-                          setAliasForm(
-                            aliasForm?.tag === tag.value
-                              ? null
-                              : { tag: tag.value, input: tag.value, saving: false, err: null }
-                          )
-                        }
-                        className="text-[10px] text-ast-accent hover:text-ast-text transition-colors"
-                      >
-                        {aliasForm?.tag === tag.value ? "cancel" : "add alias"}
-                      </button>
-                    </div>
-                  </div>
-                  {tag.candidates && tag.candidates.length > 0 && (
-                    <div className="mt-1 ml-2">
-                      <div className="text-[10px] text-ast-muted mb-0.5">possible match</div>
-                      <div className="flex flex-wrap gap-1">
-                        {tag.candidates.map((candidate) => (
-                          <button
-                            key={candidate}
-                            onClick={() =>
-                              setAliasForm({
-                                tag: tag.value,
-                                input: candidate,
-                                saving: false,
-                                err: null,
-                              })
-                            }
-                            className="text-[10px] bg-ast-accent/10 text-ast-accent border border-ast-accent/20 rounded px-1.5 py-0.5 cursor-pointer hover:bg-ast-accent/20"
-                          >
-                            {candidate}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  {aliasForm?.tag === tag.value && (
-                    <form
-                      onSubmit={async (e) => {
-                        e.preventDefault();
-                        if (!aliasForm.input.trim()) return;
-                        setAliasForm({ ...aliasForm, saving: true, err: null });
-                        setAliasSuggestions([]);
-                        const res = await fetch("/api/v1/entity-aliases", {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ alias: aliasForm.tag, canonical_name: aliasForm.input.trim() }),
-                        });
-                        const data = await res.json();
-                        if (!res.ok) {
-                          setAliasForm({ ...aliasForm, saving: false, err: data.error || "Failed" });
-                        } else {
-                          setAliasForm(null);
-                          if (stats) {
-                            setStats({
-                              ...stats,
-                              entityResolution: {
-                                ...stats.entityResolution,
-                                topUnresolved: stats.entityResolution.topUnresolved.filter(t => t.value !== aliasForm.tag),
-                              },
-                            });
-                          }
-                          setAliasToast(`✓ "${aliasForm.tag}" → "${aliasForm.input.trim()}" saved`);
-                          setTimeout(() => setAliasToast(null), 2500);
-                        }
-                      }}
-                      className="flex flex-col gap-1 pl-2"
-                    >
-                      <div className="text-xs text-ast-muted">Mapping: {aliasForm.tag} →</div>
-                      <div className="relative flex items-center gap-1">
-                        <input
-                          autoFocus
-                          autoComplete="off"
-                          value={aliasForm.input}
-                          onChange={async (e) => {
-                            const val = e.target.value;
-                            setAliasForm({ ...aliasForm, input: val });
-                            if (val.length >= 2) {
-                              const r = await fetch(`/api/v1/entity-aliases?search=${encodeURIComponent(val)}`);
-                              const d = await r.json();
-                              setAliasSuggestions(d.results || []);
-                            } else {
-                              setAliasSuggestions([]);
-                            }
-                          }}
-                          onKeyDown={(e) => {
-                            if (!aliasSuggestions.length) return;
-                            if (e.key === 'ArrowDown') {
-                              e.preventDefault();
-                              setHighlightedIndex(i => (i + 1) % aliasSuggestions.length);
-                            } else if (e.key === 'ArrowUp') {
-                              e.preventDefault();
-                              setHighlightedIndex(i => i <= 0 ? aliasSuggestions.length - 1 : i - 1);
-                            } else if (e.key === 'Tab' || (e.key === 'Enter' && highlightedIndex >= 0)) {
-                              e.preventDefault();
-                              const selected = aliasSuggestions[highlightedIndex];
-                              if (selected) {
-                                setAliasForm({ ...aliasForm, input: selected });
-                                setAliasSuggestions([]);
-                                setHighlightedIndex(-1);
-                              }
-                            } else if (e.key === 'Escape') {
-                              setAliasSuggestions([]);
-                              setHighlightedIndex(-1);
-                            }
-                          }}
-                          placeholder="entity name…"
-                          className="flex-1 bg-ast-bg border border-ast-border rounded px-2 py-0.5 text-xs text-ast-text placeholder:text-ast-muted focus:border-ast-accent focus:outline-none"
-                        />
-                        <button
-                          type="submit"
-                          disabled={aliasForm.saving || !aliasForm.input.trim()}
-                          className="px-2 py-0.5 rounded text-[10px] bg-ast-accent/10 text-ast-accent border border-ast-accent/30 hover:bg-ast-accent/20 disabled:opacity-40 transition-colors"
-                        >
-                          {aliasForm.saving ? "…" : "save"}
-                        </button>
-                        {aliasSuggestions.length > 0 && (
-                          <div className="absolute top-full left-0 right-8 mt-0.5 bg-ast-surface border border-ast-border rounded shadow-lg z-10">
-                            {aliasSuggestions.map((s, index) => (
-                              <button
-                                key={s}
-                                type="button"
-                                onClick={() => {
-                                  setAliasForm({ ...aliasForm, input: s });
-                                  setAliasSuggestions([]);
-                                }}
-                                className={`w-full text-left px-2 py-1 text-xs transition-colors ${index === highlightedIndex ? 'bg-ast-bg text-ast-text' : 'text-ast-text hover:bg-ast-bg'}`}
-                              >
-                                {s}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </form>
-                  )}
-                  {aliasForm?.tag === tag.value && aliasForm.err && (
-                    <div className="text-[10px] text-ast-pink pl-2">{aliasForm.err}</div>
-                  )}
+                <div key={st.signal_type} className="flex items-center justify-between">
+                  <span className="text-ast-text">{st.signal_type}</span>
+                  <span className="text-ast-muted tabular-nums">{st.count.toLocaleString()}</span>
                 </div>
               ))}
             </div>
           </div>
         )}
-        {stats.entityResolution.topEntities.length > 0 && (
-          <div className="border-t border-ast-border pt-3">
-            <div className="text-[10px] text-ast-muted uppercase tracking-wider mb-2">
-              TOP ENTITIES
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <div className="text-[10px] text-ast-muted mb-1">By Tag Count</div>
-                <div className="space-y-1">
-                  {stats.entityResolution.topEntities
-                    .sort((a, b) => b.tagCount - a.tagCount)
-                    .slice(0, 5)
-                    .map((entity) => (
-                      <div key={entity.canonical_name} className="flex items-center justify-between text-xs">
-                        <span className="text-ast-text truncate">{entity.canonical_name}</span>
-                        <span className="tabular-nums text-[10px] text-ast-muted">{entity.tagCount}</span>
-                      </div>
-                    ))}
-                </div>
-              </div>
-              <div>
-                <div className="text-[10px] text-ast-muted mb-1">By Alias Count</div>
-                <div className="space-y-1">
-                  {stats.entityResolution.topEntities
-                    .sort((a, b) => b.aliasCount - a.aliasCount)
-                    .slice(0, 5)
-                    .map((entity) => (
-                      <div key={entity.canonical_name} className="flex items-center justify-between text-xs">
-                        <span className="text-ast-text truncate">{entity.canonical_name}</span>
-                        <span className="tabular-nums text-[10px] text-ast-muted">{entity.aliasCount}</span>
-                      </div>
-                    ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
+      </AdminCard>
 
-      {/* API Readiness Section */}
-      <div className="bg-ast-surface border border-ast-border rounded-lg p-4">
-        <h3 className="text-xs uppercase tracking-wider text-ast-muted font-semibold mb-3">
-          API Readiness
-        </h3>
-        
-        {/* Health check */}
-        {health && (
-          <div className="mb-4 pb-3 border-b border-ast-border">
-            <div className="flex items-center justify-between mb-2">
-              <div className="text-xs text-ast-muted">Health Check</div>
-              <div className="flex items-center gap-3">
-                <span className="text-xs text-ast-text">
-                  {healthResponseTime !== null ? `${healthResponseTime}ms` : "—"}
-                </span>
-                <span className="text-xs text-ast-mint">v{health.version}</span>
-              </div>
-            </div>
-          </div>
-        )}
-
+      {/* API Readiness Section (collapsed: reference material, not a daily check) */}
+      <details className="group bg-ast-surface border border-ast-border rounded-lg">
+        <summary className="cursor-pointer list-none px-5 py-3 flex items-center justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ast-accent rounded-lg">
+          <span className="text-xs font-mono font-semibold uppercase tracking-wider text-ast-accent">API readiness</span>
+          <span className="flex items-center gap-3 text-[11px] text-ast-muted tabular-nums">
+            {health ? (
+              <>
+                <span>{healthResponseTime !== null ? `${healthResponseTime}ms` : "—"}</span>
+                <span className="text-ast-mint">v{health.version}</span>
+              </>
+            ) : (
+              <span className="text-ast-pink">health check failed</span>
+            )}
+            <span aria-hidden="true" className="transition-transform group-open:rotate-90">▸</span>
+          </span>
+        </summary>
+        <div className="px-5 pb-5 pt-1 border-t border-ast-border">
         {/* API key */}
         <div className="mb-3 text-xs text-ast-muted">
           Examples use <code className="text-ast-text">$AST_API_KEY</code>. Make a key under{" "}
@@ -2071,9 +1833,10 @@ function PipelineDashboard() {
                 </span>
                 <button
                   onClick={() => copyToClipboard(item.cmd, item.label)}
-                  className="px-2 py-0.5 rounded bg-ast-accent/10 border border-ast-accent/30 text-ast-accent text-[10px] hover:bg-ast-accent/20 transition-colors"
+                  aria-label={`Copy ${item.label} request`}
+                  className={BTN_SECONDARY}
                 >
-                  {copied === item.label ? "✓ Copied" : "Copy"}
+                  {copied === item.label ? "Copied" : "Copy"}
                 </button>
               </div>
               <code className="block text-[10px] font-mono text-ast-muted break-all">
@@ -2082,7 +1845,8 @@ function PipelineDashboard() {
             </div>
           ))}
         </div>
-      </div>
+        </div>
+      </details>
     </div>
   );
 }
@@ -2237,7 +2001,7 @@ export default function AdminPage() {
             </Link>
             <span className="text-ast-border">|</span>
             <div className="flex items-center gap-2">
-              <span className="text-ast-accent text-lg">⚙</span>
+              <span aria-hidden="true" className="text-ast-accent text-lg">⚙</span>
               <h1 className="font-semibold text-lg tracking-tight">
                 <span className="text-ast-text">Admin</span>
               </h1>
@@ -2248,10 +2012,10 @@ export default function AdminPage() {
 
       {/* Tabs */}
       <div className="border-b border-ast-border bg-ast-bg/95 sticky top-[53px] z-40">
-        <div className="max-w-5xl mx-auto px-4 flex items-center gap-0">
+        <div className="max-w-5xl mx-auto px-4 flex items-center gap-0 overflow-x-auto">
           <button
             onClick={() => setTab("pipeline")}
-            className={`px-4 py-2.5 text-xs font-medium border-b-2 transition-colors ${
+            className={`shrink-0 whitespace-nowrap px-4 py-2.5 text-xs font-mono uppercase tracking-wider border-b-2 transition-colors ${
               tab === "pipeline"
                 ? "border-ast-accent text-ast-accent"
                 : "border-transparent text-ast-muted hover:text-ast-text"
@@ -2261,7 +2025,7 @@ export default function AdminPage() {
           </button>
           <button
             onClick={() => setTab("entities")}
-            className={`px-4 py-2.5 text-xs font-medium border-b-2 transition-colors ${
+            className={`shrink-0 whitespace-nowrap px-4 py-2.5 text-xs font-mono uppercase tracking-wider border-b-2 transition-colors ${
               tab === "entities"
                 ? "border-ast-accent text-ast-accent"
                 : "border-transparent text-ast-muted hover:text-ast-text"
@@ -2271,7 +2035,7 @@ export default function AdminPage() {
           </button>
           <button
             onClick={() => setTab("invites")}
-            className={`px-4 py-2.5 text-xs font-medium border-b-2 transition-colors ${
+            className={`shrink-0 whitespace-nowrap px-4 py-2.5 text-xs font-mono uppercase tracking-wider border-b-2 transition-colors ${
               tab === "invites"
                 ? "border-ast-accent text-ast-accent"
                 : "border-transparent text-ast-muted hover:text-ast-text"
@@ -2281,7 +2045,7 @@ export default function AdminPage() {
           </button>
           <button
             onClick={() => setTab("sources")}
-            className={`px-4 py-2.5 text-xs font-medium border-b-2 transition-colors ${
+            className={`shrink-0 whitespace-nowrap px-4 py-2.5 text-xs font-mono uppercase tracking-wider border-b-2 transition-colors ${
               tab === "sources"
                 ? "border-ast-accent text-ast-accent"
                 : "border-transparent text-ast-muted hover:text-ast-text"
@@ -2291,7 +2055,7 @@ export default function AdminPage() {
           </button>
           <button
             onClick={() => setTab("health")}
-            className={`px-4 py-2.5 text-xs font-medium border-b-2 transition-colors ${
+            className={`shrink-0 whitespace-nowrap px-4 py-2.5 text-xs font-mono uppercase tracking-wider border-b-2 transition-colors ${
               tab === "health"
                 ? "border-ast-accent text-ast-accent"
                 : "border-transparent text-ast-muted hover:text-ast-text"
@@ -2299,7 +2063,7 @@ export default function AdminPage() {
           >
             Ingestion Health
           </button>
-          <div className="ml-auto">
+          <div className="ml-auto shrink-0 pl-4">
             <FetchAllButton onDone={() => { fetchSources(); fetchLogs(); }} />
           </div>
         </div>
@@ -2376,7 +2140,7 @@ export default function AdminPage() {
         ) : tab === "invites" ? (
           <InvitesDashboard />
         ) : (
-          <PipelineDashboard />
+          <PipelineDashboard onOpenEntities={() => setTab("entities")} />
         )}
       </main>
     </div>
