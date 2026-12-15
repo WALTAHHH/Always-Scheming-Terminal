@@ -330,11 +330,19 @@ export default function ApiExplorerPage() {
       <main className="max-w-5xl mx-auto px-4 py-6 space-y-6">
         {/* API Key input */}
         <div className="border border-ast-border rounded-lg px-4 py-3 bg-ast-surface">
-          <h2 className="text-ast-accent text-xs font-semibold tracking-wide uppercase mb-2">API Key</h2>
+          <h2 className="text-ast-accent text-xs font-semibold tracking-wide uppercase mb-2">Key for trying requests on this page</h2>
           <div className="space-y-2 mb-3">
             <p className="text-xs text-ast-muted">
-              A <span className="text-ast-text">demo key</span> is pre-loaded. It works on the read endpoints;
-              briefs need your own key.
+              {apiKey === DEMO_API_KEY ? (
+                <>
+                  Using the shared <span className="text-ast-text">demo key</span>. It works for every request on this page.
+                  You only need your own key for briefs and MCP, outside this page.
+                </>
+              ) : apiKey.trim() ? (
+                <>Using the key below. It is kept in this browser only, for the requests on this page.</>
+              ) : (
+                <>No key set. Paste one below to try the endpoints that need a key.</>
+              )}
             </p>
             <div className="space-y-2">
               {signedIn ? (
@@ -381,7 +389,7 @@ export default function ApiExplorerPage() {
               type="password"
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
-              placeholder="Paste your API key here"
+              placeholder="Paste your own key to try it here"
               className="flex-1 bg-ast-bg border border-ast-border rounded px-3 py-2 text-ast-text placeholder:text-ast-muted focus:border-ast-accent focus:outline-none"
             />
             <div className="flex items-center gap-2">
