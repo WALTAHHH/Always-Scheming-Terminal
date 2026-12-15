@@ -9,7 +9,6 @@ import { NewItemsBanner } from "./NewItemsBanner";
 import { SignalPanel, type SourceFilter } from "./SignalPanel";
 import { CompanyTray } from "./CompanyTray";
 import { CompanyDrawerPortal, setGlobalItems } from "./CompanyDrawer";
-import { CompanyTrayBoundary } from "./ErrorBoundary";
 import { clusterItems } from "@/lib/cluster";
 import { MobileSwipeView } from "./MobileSwipeView";
 import {
@@ -191,14 +190,6 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
   const [layout, setLayout] = useState<LayoutMode>(requestedView ?? DEFAULT_LAYOUT);
   const { feed: showFeed, signal: showSignal } = layoutToPanels(layout);
   
-  // Company tray modal state
-  const [trayOpen, setTrayOpen] = useState(false);
-
-  useEffect(() => {
-    const handler = () => setTrayOpen(true);
-    window.addEventListener("ast-open-company-tray", handler);
-    return () => window.removeEventListener("ast-open-company-tray", handler);
-  }, []);
   const containerRef = useRef<HTMLDivElement>(null);
   const rightPaneRef = useRef<HTMLDivElement>(null);
   const pendingItems = useRef<FeedItem[]>([]);
@@ -714,32 +705,6 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
       
       <CompanyDrawerPortal />
 
-      {/* CompanyTray modal — triggered by header Markets icon */}
-      {trayOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center"
-          onClick={() => setTrayOpen(false)}
-        >
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-          <div
-            className="relative z-10 w-[90vw] max-w-5xl max-h-[85vh] overflow-y-auto rounded-lg border border-ast-border bg-ast-bg shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="sticky top-0 flex items-center justify-between px-4 py-2 border-b border-ast-border bg-ast-bg/95 backdrop-blur-sm">
-              <span className="text-xs font-semibold tracking-wider text-ast-muted uppercase">Markets</span>
-              <button
-                onClick={() => setTrayOpen(false)}
-                className="text-ast-muted hover:text-ast-text transition-colors text-lg leading-none"
-              >
-                ×
-              </button>
-            </div>
-            <CompanyTrayBoundary>
-              <CompanyTray items={items} />
-            </CompanyTrayBoundary>
-          </div>
-        </div>
-      )}
     </>
   );
 }

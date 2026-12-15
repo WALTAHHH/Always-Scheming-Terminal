@@ -30,10 +30,11 @@ export interface CompanyListOption {
   count: number;
 }
 
-export type SortKey = "change" | "mentions" | "mcap" | "name";
+export type SortKey = "change" | "day" | "mentions" | "mcap" | "name";
 
 export const SORT_LABELS: Record<SortKey, string> = {
   change: "Change",
+  day: "Day change",
   mentions: "Mentions",
   mcap: "Market cap",
   name: "Name",
@@ -169,6 +170,8 @@ export function mentionCounts(
 export interface SortableRow {
   entity: EntityData;
   change: number | null;
+  /** Today's change, from the quote; only the table sorts by it. */
+  day?: number | null;
   mentions: number;
   marketCapB: number | null;
 }
@@ -179,7 +182,15 @@ export interface SortableRow {
  */
 export function sortRows<T extends SortableRow>(rows: T[], key: SortKey): T[] {
   const value = (r: T): number | null =>
-    key === "change" ? r.change : key === "mentions" ? r.mentions : key === "mcap" ? r.marketCapB : null;
+    key === "change"
+      ? r.change
+      : key === "day"
+        ? (r.day ?? null)
+        : key === "mentions"
+          ? r.mentions
+          : key === "mcap"
+            ? r.marketCapB
+            : null;
   return [...rows].sort((a, b) => {
     if (key === "name") return a.entity.canonical_name.localeCompare(b.entity.canonical_name);
     const va = value(a);
@@ -207,4 +218,12 @@ export async function mapLimited<T, R>(
   });
   await Promise.all(workers);
   return results;
+}
+
+/** Market cap in billions as "31B", "1.5B" or "1.2T"; a dash when unknown. */
+export function formatMarketCap(billions: number | null | undefined): string {
+  if (billions === null || billions === undefined || !Number.isFinite(billions) || billions <= 0) return "–";
+  if (billions >= 1000) return `${(billions / 1000).toFixed(1)}T`;
+  if (billions >= 10) return `${Math.round(billions)}B`;
+  return `${billions.toFixed(1)}B`;
 }

@@ -9,6 +9,7 @@ import {
   mentionCounts,
   rangeChangePercent,
   sortRows,
+  formatMarketCap,
 } from "./companies-list";
 
 function ent(id: string, name: string, ticker: string | null, segment: string | null, extra: Partial<EntityData> = {}): EntityData {
@@ -104,6 +105,24 @@ describe("sortRows", () => {
     expect(sortRows(rows, "mentions").map((r) => r.entity.id)).toEqual(["ea", "nx", "tt"]);
     expect(sortRows(rows, "mcap").map((r) => r.entity.id)).toEqual(["ea", "tt", "nx"]);
     expect(sortRows(rows, "name").map((r) => r.entity.id)).toEqual(["ea", "nx", "tt"]);
+  });
+  it("sorts by the day change, with unknown days last", () => {
+    const rows = [
+      { ...row("tt", 9), day: -1 },
+      { ...row("ea", 1), day: 3 },
+      { ...row("nx", 5), day: null },
+    ];
+    expect(sortRows(rows, "day").map((r) => r.entity.id)).toEqual(["ea", "tt", "nx"]);
+  });
+});
+
+describe("formatMarketCap", () => {
+  it("shows billions, and trillions from 1,000B", () => {
+    expect(formatMarketCap(31.4)).toBe("31B");
+    expect(formatMarketCap(1.46)).toBe("1.5B");
+    expect(formatMarketCap(1520)).toBe("1.5T");
+    expect(formatMarketCap(null)).toBe("–");
+    expect(formatMarketCap(0)).toBe("–");
   });
 });
 
