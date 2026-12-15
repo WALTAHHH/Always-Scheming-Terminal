@@ -162,7 +162,7 @@ const CATEGORY_RULES_TITLE_ONLY: Record<string, string[]> = {
   ],
 };
 
-// ── Negative patterns for earnings (exclude analysis/opinion pieces) ──
+// ── Negative patterns for earnings headlines (exclude analysis/opinion pieces) ──
 const EARNINGS_NEGATIVE_PATTERNS: string[] = [
   // Analysis/opinion indicators
   "analysis", "opinion", "editorial", "commentary", "perspective",
@@ -219,8 +219,10 @@ export function tagItem(
       // Earnings requires 2+ keyword matches to reduce false positives
       const matchCount = countMatches(text, keywords);
       if (matchCount >= 2) {
-        // Also check negative patterns — exclude analysis/opinion pieces
-        if (!matchesAny(text, EARNINGS_NEGATIVE_PATTERNS)) {
+        // Exclude analysis/opinion pieces by their headline only. Real earnings
+        // reports routinely say "outlook", "forecast" or "analysis" in the body
+        // (guidance, analyst notes), so checking the body tagged almost nothing.
+        if (!matchesAny(title, EARNINGS_NEGATIVE_PATTERNS)) {
           categories.add(cat);
         }
       }

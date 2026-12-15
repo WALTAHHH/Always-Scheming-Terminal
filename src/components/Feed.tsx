@@ -148,6 +148,24 @@ function computeTagCounts(
   return counts;
 }
 
+/** Pages that add fewer matches than this count as "dry" for infinite scroll. */
+const MIN_MATCHES_PER_PAGE = 3;
+/** Dry pages in a row before infinite scroll stops and asks. */
+export const MAX_DRY_AUTO_LOADS = 2;
+
+/** Short date of the oldest loaded story ("Dec 2"), or null. */
+export function oldestLoadedDate(items: FeedItem[]): string | null {
+  let min: number | null = null;
+  for (const item of items) {
+    const raw = item.published_at || item.ingested_at;
+    if (!raw) continue;
+    const t = new Date(raw).getTime();
+    if (Number.isFinite(t) && (min === null || t < min)) min = t;
+  }
+  if (min === null) return null;
+  return new Date(min).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
 export function matchesFilter(
   item: FeedItem,
   filters: FilterState,
@@ -333,25 +351,6 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
     return () => { if (updateUrlRef.current) clearTimeout(updateUrlRef.current); };
   }, [filters, pathname, router, searchParams]);
 
-  // Intersection observer for infinite scroll
-  useEffect(() => {
-    if (!onLoadMore || !hasMore || loadMoreError) return;
-
-    const sentinel = sentinelRef.current;
-    if (!sentinel) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting && !loadingMore) {
-          onLoadMore();
-        }
-      },
-      { rootMargin: "100px" } // tighter margin — avoids rapid-fire on filtered short lists
-    );
-
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [onLoadMore, hasMore, loadingMore, loadMoreError]);
 
   const tagCounts = useMemo(
     () => computeTagCounts(items, entityAliasMap, companySegmentMap),
@@ -435,6 +434,47 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
       ),
     [items, filters, companySegmentMap, watchApplied, watchedNames, entityAliasMap]
   );
+  // Filters run over the stories already loaded. When they match few or none
+  // of them, the scroll sentinel stays on screen and infinite scroll would page
+  // through the whole archive, flashing the loading skeleton the whole time.
+  // So auto-loading stops after a few pages that bring in almost no matches,
+  // and the reader decides whether to search further back.
+  const [dryLoads, setDryLoads] = useState(0);
+  const lastCounts = useRef({ items: items.length, matches: filtered.length });
+  useEffect(() => {
+    const prev = lastCounts.current;
+    lastCounts.current = { items: items.length, matches: filtered.length };
+    if (items.length > prev.items) {
+      const gained = filtered.length - prev.matches;
+      setDryLoads((n) => (gained >= MIN_MATCHES_PER_PAGE ? 0 : n + 1));
+    }
+  }, [items.length, filtered.length]);
+  useEffect(() => {
+    setDryLoads(0);
+  }, [filters, watchApplied]);
+  const autoLoadPaused = dryLoads >= MAX_DRY_AUTO_LOADS;
+  const oldestLoaded = useMemo(() => oldestLoadedDate(items), [items]);
+
+  // Intersection observer for infinite scroll
+  useEffect(() => {
+    if (!onLoadMore || !hasMore || loadMoreError || autoLoadPaused) return;
+
+    const sentinel = sentinelRef.current;
+    if (!sentinel) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && !loadingMore) {
+          onLoadMore();
+        }
+      },
+      { rootMargin: "100px" } // tighter margin — avoids rapid-fire on filtered short lists
+    );
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [onLoadMore, hasMore, loadingMore, loadMoreError, autoLoadPaused]);
+
   const newSinceLastLook = useMemo(
     () => (watchApplied ? countNewSince(filtered, lastSeen) : 0),
     [watchApplied, filtered, lastSeen]
@@ -687,12 +727,15 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
           );
         })}
         {filtered.length === 0 && !loadingMore && (
-          <div className="text-center py-16 text-ast-muted">
+          <div className="text-center py-16 text-ast-muted" data-testid="feed-empty-state">
             <p>
               {watchApplied && activeCount === 0
                 ? "No loaded stories mention a company you follow."
                 : "No items match your filters."}
             </p>
+            {hasMore && oldestLoaded && (
+              <p className="mt-1 text-xs">Searched stories back to {oldestLoaded}.</p>
+            )}
             {(activeCount > 0 || watchOnly) && (
               <button
                 type="button"
@@ -737,6 +780,15 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
                   </button>
                 )}
               </div>
+            ) : autoLoadPaused && !loadingMore ? (
+              <button
+                type="button"
+                onClick={onLoadMore}
+                className="rounded border border-ast-accent/40 px-3 py-1 text-xs text-ast-accent hover:bg-ast-accent/10 transition-colors"
+                data-testid="feed-search-older"
+              >
+                Search older stories{oldestLoaded ? ` (before ${oldestLoaded})` : ""}
+              </button>
             ) : loadingMore ? (
               <div className="flex items-center justify-center gap-2">
                 <span className="inline-block w-3 h-3 border-2 border-ast-accent/30 border-t-ast-accent rounded-full animate-spin" />
