@@ -25,8 +25,6 @@ import { openCompanyDrawer } from "./CompanyDrawer";
 import { BenchmarkStrip, type BenchmarkEntry } from "./BenchmarkStrip";
 import { CompanyTable } from "./CompanyTable";
 import { ChangeText, formatPrice, MiniSpark, type StockEntry } from "./company-cells";
-
-export { formatPrice };
 import {
   BENCHMARKS,
   equalWeightChange,
@@ -403,7 +401,6 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
     </div>
   );
   const asIndexLine = asIndex ? (
-
         <button
           type="button"
           onClick={asIndex.onOpen}
@@ -455,7 +452,6 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
   );
   const addPanel =
     adding && watchedIds ? (
-
         <div className={variant === "table" ? "pt-2 max-w-md" : "px-3 pb-2"} data-testid="company-add">
           <input
             autoFocus
@@ -571,7 +567,9 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
             className="bg-transparent text-ast-text border border-ast-border rounded px-1 py-0.5"
             aria-label="Sort companies"
           >
-            {(Object.keys(SORT_LABELS) as SortKey[]).map((k) => (
+            {(Object.keys(SORT_LABELS) as SortKey[])
+              .filter((k) => k !== "day") // rows here show the range change only
+              .map((k) => (
               <option key={k} value={k} className="bg-ast-surface">
                 {SORT_LABELS[k]}
               </option>
@@ -662,3 +660,5 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
     </div>
   );
 }
+
+export { formatPrice };

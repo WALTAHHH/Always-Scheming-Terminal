@@ -407,6 +407,16 @@ describe("CompanyList table view", () => {
     expect(screen.getByRole("columnheader", { name: /Company/ }).getAttribute("aria-sort")).toBe("ascending");
   });
 
+  it("on 1D drops the range column and keeps vs S&P as a plain column", async () => {
+    render(<CompanyList items={[]} range="1d" onRangeChange={() => {}} variant="table" />);
+    await waitFor(() => expect(tableTickers()).toEqual(["TTWO"]));
+    const headers = screen.getAllByRole("columnheader").map((h) => h.textContent?.trim());
+    expect(headers.filter((h) => h === "1D")).toHaveLength(1);
+    const vs = screen.getByRole("columnheader", { name: /vs S&P 1D/ });
+    expect(vs.getAttribute("aria-sort")).toBeNull();
+    expect(screen.getAllByRole("columnheader").filter((h) => h.getAttribute("aria-sort") === "descending")).toHaveLength(0);
+  });
+
   it("opens the drawer from a company's name and stars from the first column", async () => {
     render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} variant="table" />);
     await waitFor(() => expect(tableTickers()).toEqual(["TTWO"]));
@@ -414,6 +424,14 @@ describe("CompanyList table view", () => {
     expect(openCompanyDrawer).toHaveBeenCalledWith("Take-Two Interactive");
     const star = screen.getByRole("button", { name: "Remove Take-Two Interactive from my list" });
     expect(star.getAttribute("aria-pressed")).toBe("true");
+  });
+});
+
+describe("CompanyList phone sort menu", () => {
+  it("offers no day-change sort, since rows show the range change", async () => {
+    render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
+    const select = await screen.findByLabelText("Sort companies");
+    expect(Array.from(select.querySelectorAll("option")).map((o) => o.textContent)).not.toContain("Day change");
   });
 });
 

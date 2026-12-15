@@ -75,7 +75,10 @@ export function CompanyTable({ rows, rangeLabel, sort, onSort, spChange, watched
           </th>
           <SortHeader label="1D" sortKey="day" {...head} />
           {rangeLabel !== "1D" && <SortHeader label={rangeLabel} sortKey="change" {...head} />}
-          <SortHeader label={`vs S&P ${rangeLabel}`} sortKey="change" {...head} />
+          {/* Sorts the same as the range change (a constant apart), so it is not a separate sort. */}
+          <th scope="col" className="px-3 py-2 font-normal text-right uppercase tracking-wider">
+            vs S&amp;P {rangeLabel}
+          </th>
           <SortHeader label="Mkt cap" sortKey="mcap" {...head} />
           <SortHeader label="Mentions 7d" sortKey="mentions" {...head} />
           <th scope="col" className="px-3 py-2 font-normal text-left uppercase tracking-wider">
