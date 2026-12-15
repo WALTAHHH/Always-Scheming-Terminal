@@ -79,10 +79,10 @@ Each has a recommended option first, a default taken if there is no answer, a de
 
 3. **Where it shows**
    - Ask: where do markets appear in Phase 1?
-   - Options: A company drawer only, admin-curated / B drawer plus a standalone Markets page / C drawer plus the API now
+   - Options: A company drawer only, admin-curated / B drawer plus a standalone Markets page
    - Default: A
    - By: 2026-12-22
-   - Undo: easy for A and B, hard for C (data sold through the API cannot be recalled)
+   - Undo: easy (API use is Phase 3 and waits for written permission)
    - Blocks: Phase 1 design.
 
 4. **Ask the venues for permission**
