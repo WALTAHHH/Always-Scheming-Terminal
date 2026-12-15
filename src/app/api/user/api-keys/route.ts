@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { currentUserId } from "@/lib/current-user";
+import { currentUser, currentUserId } from "@/lib/current-user";
 import { createServerClient } from "@/lib/supabase";
 import {
   MAX_ACTIVE_KEYS,
@@ -18,6 +18,22 @@ export const runtime = "nodejs";
 // without storing any more of the key than its hash.
 const LIST_COLUMNS = "id, label, created_at, last_used_at, revoked_at";
 
+type ServiceClient = ReturnType<typeof createServerClient>;
+
+/** True when the user's email is on the invite allowlist or their profile role is admin. */
+async function mayCreateKeys(db: ServiceClient, userId: string, email: string | null): Promise<boolean> {
+  if (email) {
+    const { data } = await db
+      .from("allowed_emails")
+      .select("id")
+      .eq("email", email.trim().toLowerCase())
+      .maybeSingle();
+    if (data) return true;
+  }
+  const { data: profile } = await db.from("profiles").select("role").eq("id", userId).maybeSingle();
+  return (profile as { role?: string } | null)?.role === "admin";
+}
+
 /** GET: the signed-in user's own keys, newest first. Never returns key material. */
 export async function GET() {
   const userId = await currentUserId();
@@ -35,8 +51,9 @@ export async function GET() {
 
 /** POST { name }: make a key. The raw key is in this response only. */
 export async function POST(request: Request) {
-  const userId = await currentUserId();
-  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const user = await currentUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const userId = user.id;
 
   let body: { name?: unknown };
   try {
@@ -49,6 +66,11 @@ export async function POST(request: Request) {
 
   const db = createServerClient();
   const owner = ownerForUser(userId);
+
+  // Checked here, on the server: only invited users and admins may make keys.
+  if (!(await mayCreateKeys(db, user.id, user.email))) {
+    return NextResponse.json({ error: "API keys are for invited accounts." }, { status: 403 });
+  }
 
   const { count, error: countError } = await db
     .from("api_keys")

@@ -8,19 +8,39 @@ const mocks = vi.hoisted(() => ({
   listFilters: [] as Array<[string, unknown]>,
   updateFilters: [] as Array<[string, unknown]>,
   updated: [] as Array<{ id: string }>,
+  countFilters: [] as Array<[string, unknown]>,
+  invited: true,
+  role: "user" as string,
 }));
 
 vi.mock("@/lib/current-user", () => ({
   currentUserId: vi.fn(async () => mocks.userId),
+  currentUser: vi.fn(async () => (mocks.userId ? { id: mocks.userId, email: "Matt@Example.com" } : null)),
 }));
 
 vi.mock("@/lib/supabase", () => ({
   createServerClient: vi.fn(() => ({
-    from: () => ({
+    from: (table: string) => ({
       select: (_cols: string, opts?: { head?: boolean }) => {
+        if (table === "allowed_emails" || table === "profiles") {
+          const chain = {
+            eq: (col: string, val: unknown) => {
+              if (table === "allowed_emails") expect([col, val]).toEqual(["email", "matt@example.com"]);
+              return chain;
+            },
+            maybeSingle: async () => ({
+              data: table === "allowed_emails" ? (mocks.invited ? { id: "a" } : null) : { role: mocks.role },
+              error: null,
+            }),
+          };
+          return chain;
+        }
         if (opts?.head) {
           const chain = {
-            eq: () => chain,
+            eq: (col: string, val: unknown) => {
+              mocks.countFilters.push([col, val]);
+              return chain;
+            },
             is: async () => ({ count: mocks.activeCount, error: null }),
           };
           return chain;
@@ -69,6 +89,9 @@ beforeEach(() => {
   mocks.listFilters = [];
   mocks.updateFilters = [];
   mocks.updated = [];
+  mocks.countFilters = [];
+  mocks.invited = true;
+  mocks.role = "user";
 });
 
 describe("/api/user/api-keys", () => {
@@ -108,10 +131,19 @@ describe("/api/user/api-keys", () => {
     expect(mocks.inserted).toBeNull();
   });
 
-  it("stops at three active keys", async () => {
+  it("stops at three active keys, counting only the caller's", async () => {
     mocks.activeCount = 3;
     expect((await post({ name: "fourth" })).status).toBe(409);
     expect(mocks.inserted).toBeNull();
+    expect(mocks.countFilters).toContainEqual(["owner", "user:11111111-1111-1111-1111-111111111111"]);
+  });
+
+  it("refuses accounts that are not invited, unless admin", async () => {
+    mocks.invited = false;
+    expect((await post({ name: "x" })).status).toBe(403);
+    expect(mocks.inserted).toBeNull();
+    mocks.role = "admin";
+    expect((await post({ name: "x" })).status).toBe(201);
   });
 
   it("revokes only the caller's own key", async () => {
