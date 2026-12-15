@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { requireAdmin } from "@/lib/admin-auth";
+import { escapeLike, linkCompanyTagsToEntity } from "@/lib/entity-tag-link";
+import { parseNewEntity } from "@/lib/new-entity";
 
 export const runtime = "nodejs";
 
@@ -406,4 +408,102 @@ export async function GET(_req: NextRequest) {
       { status: 500 }
     );
   }
+}
+
+/**
+ * Create an entity from the admin resolution queue, for a company tag that
+ * has no entity yet (e.g. "Disney"). Admin only.
+ *
+ * Body: { canonical_name, entity_type?, segment?, is_public?, ticker? }
+ * Also saves the name as the entity's canonical alias, so future ingests
+ * match it, and links existing unlinked company tags with that name.
+ */
+export async function POST(req: NextRequest) {
+  const auth = await requireAdmin();
+  if (auth instanceof NextResponse) return auth;
+
+  const parsed = parseNewEntity(await req.json().catch(() => null));
+  if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
+  const entity = parsed.value;
+
+  const serviceClient = getServiceRoleClient();
+
+  // An existing entity with the same name, ignoring case, is a conflict:
+  // the admin should map the tag to it instead.
+  const { data: existing, error: existingError } = await serviceClient
+    .from("entities")
+    .select("canonical_name")
+    .ilike("canonical_name", escapeLike(entity.canonical_name));
+  if (existingError) {
+    console.error("[admin/entities] duplicate check failed", existingError);
+    return NextResponse.json({ error: "Could not check for an existing entity" }, { status: 500 });
+  }
+  if (existing && existing.length > 0) {
+    return NextResponse.json(
+      { error: `An entity named "${existing[0].canonical_name}" already exists. Map the tag to it instead.` },
+      { status: 409 }
+    );
+  }
+
+  // The name must not already be an alias of another entity either, or the
+  // new entity would compete with it for the same tags.
+  const { data: aliasOwner, error: aliasCheckError } = await serviceClient
+    .from("entity_aliases")
+    .select("alias, entities!inner(canonical_name)")
+    .ilike("alias", escapeLike(entity.canonical_name))
+    .limit(1);
+  if (aliasCheckError) {
+    console.error("[admin/entities] alias check failed", aliasCheckError);
+    return NextResponse.json({ error: "Could not check existing aliases" }, { status: 500 });
+  }
+  if (aliasOwner && aliasOwner.length > 0) {
+    const owner = (aliasOwner[0] as unknown as { entities: { canonical_name: string } }).entities?.canonical_name;
+    return NextResponse.json(
+      { error: `"${entity.canonical_name}" is already an alias of ${owner ?? "another entity"}. Map the tag to it instead.` },
+      { status: 409 }
+    );
+  }
+
+  const { data: created, error: insertError } = await serviceClient
+    .from("entities")
+    .insert({ ...entity, exchange: null })
+    .select("id, canonical_name")
+    .single();
+  if (insertError || !created) {
+    if (insertError?.code === "23505") {
+      return NextResponse.json({ error: `An entity named "${entity.canonical_name}" already exists` }, { status: 409 });
+    }
+    console.error("[admin/entities] insert failed", insertError);
+    return NextResponse.json({ error: "Could not create the entity" }, { status: 500 });
+  }
+
+  // Canonical alias, so ingest's alias matching finds the new entity.
+  let aliasNote: string | null = null;
+  const { error: aliasError } = await serviceClient
+    .from("entity_aliases")
+    .insert({ entity_id: created.id, alias: created.canonical_name, alias_type: "canonical" });
+  if (aliasError) {
+    console.error("[admin/entities] canonical alias insert failed", aliasError);
+    aliasNote =
+      aliasError.code === "23505"
+        ? `The alias "${created.canonical_name}" already belongs to another entity`
+        : "The canonical alias could not be saved";
+  }
+
+  const { linked, error: linkError } = await linkCompanyTagsToEntity(
+    serviceClient,
+    created.id,
+    created.canonical_name
+  );
+  if (linkError) console.error("[admin/entities] tag linking failed", linkError);
+
+  return NextResponse.json(
+    {
+      ok: true,
+      entity: created.canonical_name,
+      linked,
+      warning: aliasNote ?? (linkError ? "Entity created, but linking tags failed" : null),
+    },
+    { status: 201 }
+  );
 }
