@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { requireAdmin } from "@/lib/admin-auth";
 import { escapeLike, linkCompanyTagsToEntity } from "@/lib/entity-tag-link";
-import { parseNewEntity } from "@/lib/new-entity";
+import { parseAliasRemoval, parseEntityUpdate, parseNewEntity } from "@/lib/new-entity";
 
 export const runtime = "nodejs";
 
@@ -506,4 +506,107 @@ export async function POST(req: NextRequest) {
     },
     { status: 201 }
   );
+}
+
+/**
+ * Edit an existing entity's ticker, public flag or segment. Admin only.
+ * Body: { id, ticker?, is_public?, segment? }. Other fields are ignored.
+ */
+export async function PATCH(req: NextRequest) {
+  const auth = await requireAdmin();
+  if (auth instanceof NextResponse) return auth;
+
+  const parsed = parseEntityUpdate(await req.json().catch(() => null));
+  if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
+  const { id, changes } = parsed.value;
+
+  const serviceClient = getServiceRoleClient();
+  const { data, error } = await serviceClient
+    .from("entities")
+    .update(changes)
+    .eq("id", id)
+    .select("id, canonical_name, ticker, is_public, segment")
+    .maybeSingle();
+  if (error) {
+    console.error("[admin/entities] update failed", error);
+    return NextResponse.json({ error: "Could not update the entity" }, { status: 500 });
+  }
+  if (!data) return NextResponse.json({ error: "Entity not found" }, { status: 404 });
+  return NextResponse.json({ ok: true, entity: data });
+}
+
+/**
+ * Remove a wrong alias from an entity. Admin only.
+ * Body: { entity_id, alias } (the alias text exactly as stored).
+ *
+ * The entity's own name (its canonical alias) can't be removed here. Company
+ * tags this entity matched only through the removed alias are unlinked, so
+ * they return to the resolution queue to be mapped correctly.
+ */
+export async function DELETE(req: NextRequest) {
+  const auth = await requireAdmin();
+  if (auth instanceof NextResponse) return auth;
+
+  const parsed = parseAliasRemoval(await req.json().catch(() => null));
+  if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
+  const { entity_id, alias } = parsed.value;
+
+  const serviceClient = getServiceRoleClient();
+
+  const { data: entity, error: entityError } = await serviceClient
+    .from("entities")
+    .select("id, canonical_name")
+    .eq("id", entity_id)
+    .maybeSingle();
+  if (entityError) {
+    console.error("[admin/entities] alias removal lookup failed", entityError);
+    return NextResponse.json({ error: "Could not load the entity" }, { status: 500 });
+  }
+  if (!entity) return NextResponse.json({ error: "Entity not found" }, { status: 404 });
+
+  const { data: rows, error: aliasesError } = await serviceClient
+    .from("entity_aliases")
+    .select("id, alias, alias_type")
+    .eq("entity_id", entity_id);
+  if (aliasesError) {
+    console.error("[admin/entities] alias removal lookup failed", aliasesError);
+    return NextResponse.json({ error: "Could not load the aliases" }, { status: 500 });
+  }
+  const aliasRows = (rows || []) as Array<{ id: string; alias: string; alias_type: string | null }>;
+  const target = aliasRows.find((r) => r.alias === alias);
+  if (!target) return NextResponse.json({ error: "Alias not found on this entity" }, { status: 404 });
+  if (target.alias_type === "canonical" || alias.toLowerCase() === entity.canonical_name.toLowerCase()) {
+    return NextResponse.json({ error: "That is the entity's own name and can't be removed" }, { status: 400 });
+  }
+
+  // Unlink tags matched only through this alias first, so a failure leaves
+  // everything as it was and the admin can retry. If another of the entity's
+  // names still matches the same text (ignoring case), leave the tags linked.
+  const stillMatches = aliasRows.some((r) => r.id !== target.id && r.alias.toLowerCase() === alias.toLowerCase());
+  let unlinked = 0;
+  if (!stillMatches) {
+    const { data: cleared, error: unlinkError } = await serviceClient
+      .from("content_tags")
+      .update({ entity_id: null })
+      .eq("entity_id", entity_id)
+      .eq("dimension", "company")
+      .ilike("value", escapeLike(alias))
+      .select("id");
+    if (unlinkError) {
+      console.error("[admin/entities] tag unlink failed", unlinkError);
+      return NextResponse.json({ error: "Could not unlink the alias's tags; nothing was removed" }, { status: 500 });
+    }
+    unlinked = (cleared || []).length;
+  }
+
+  const { error: deleteError } = await serviceClient.from("entity_aliases").delete().eq("id", target.id);
+  if (deleteError) {
+    console.error("[admin/entities] alias delete failed", deleteError);
+    return NextResponse.json(
+      { error: "Tags were unlinked, but the alias could not be removed. Try again." },
+      { status: 500 }
+    );
+  }
+
+  return NextResponse.json({ ok: true, unlinked, warning: null });
 }

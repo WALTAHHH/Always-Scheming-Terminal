@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import AdminCard, { Stat } from "@/components/admin/AdminCard";
 import EntityResolutionPanel from "@/components/admin/EntityResolutionPanel";
+import EntityEditForm from "@/components/admin/EntityEditForm";
+import EntityAliasList from "@/components/admin/EntityAliasList";
+import EntityMergeForm from "@/components/admin/EntityMergeForm";
 import { BTN_DANGER, BTN_PRIMARY, BTN_SECONDARY, BTN_SECONDARY_LG, FIELD_LABEL, TEXT_INPUT } from "@/components/ui/styles";
 
 interface SourceRow {
@@ -1382,21 +1385,46 @@ function EntitiesDashboard() {
 
                     {open && (
                       <div id={panelId} className="px-5 pb-3 pt-1 bg-ast-bg/30">
-                        <div className="text-[10px] font-mono text-ast-muted uppercase tracking-wider mb-1.5">Aliases</div>
-                        {Array.isArray(entity.aliases) && entity.aliases.length > 0 ? (
-                          <div className="flex flex-wrap gap-1.5">
-                            {entity.aliases.map((alias: string) => (
-                              <span
-                                key={alias}
-                                className="text-[11px] px-2 py-0.5 rounded-full border border-ast-border text-ast-text"
-                              >
-                                {alias}
-                              </span>
-                            ))}
-                          </div>
-                        ) : (
-                          <p className="text-xs text-ast-muted">No aliases</p>
-                        )}
+                        <EntityAliasList
+                          entityId={entity.id}
+                          canonicalName={entity.canonical_name}
+                          aliases={Array.isArray(entity.aliases) ? entity.aliases : []}
+                          onRemoved={(alias) => {
+                            clearEntitiesCache();
+                            setEntities((prev) =>
+                              prev.map((e) =>
+                                e.id === entity.id
+                                  ? {
+                                      ...e,
+                                      aliases: (e.aliases || []).filter((a: string) => a !== alias),
+                                      alias_count: Math.max(0, (e.alias_count || 0) - 1),
+                                    }
+                                  : e
+                              )
+                            );
+                          }}
+                        />
+                        <EntityEditForm
+                          entity={entity}
+                          onSaved={(updated) => {
+                            clearEntitiesCache();
+                            setEntities((prev) => prev.map((e) => (e.id === updated.id ? { ...e, ...updated } : e)));
+                          }}
+                        />
+                        <EntityMergeForm
+                          entity={entity}
+                          options={entities}
+                          onMerged={() => {
+                            setExpandedRow(null);
+                            clearEntitiesCache();
+                            fetchEntitiesCached()
+                              .then((data) => {
+                                setEntities(data.entities || []);
+                                setTagTimeSeries(data.tagTimeSeries || []);
+                              })
+                              .catch(() => {});
+                          }}
+                        />
                       </div>
                     )}
                   </li>
