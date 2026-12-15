@@ -97,3 +97,22 @@ describe("infinite scroll with a filter that matches nothing", () => {
     expect(screen.queryByTestId("feed-search-older")).toBeNull();
   });
 });
+
+describe("new stories from the banner", () => {
+  it("do not count as dry pages, so unfiltered scrolling never pauses", async () => {
+    function Prepend() {
+      const [items, setItems] = useState(() => Array.from({ length: 10 }, (_, i) => item(i + 100)));
+      return (
+        <>
+          <button data-testid="prepend" onClick={() => setItems((p) => [item(-p.length), ...p])} />
+          <Feed items={items} sources={[]} hasMore loadingMore={false} filters={EMPTY_FILTERS} onFiltersChange={() => {}} />
+        </>
+      );
+    }
+    vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} unobserve() {} });
+    render(<Prepend />);
+    for (let i = 0; i < 4; i++) fireEvent.click(screen.getByTestId("prepend"));
+    await settle();
+    expect(screen.queryByTestId("feed-search-older")).toBeNull();
+  });
+});

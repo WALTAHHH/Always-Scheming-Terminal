@@ -440,15 +440,18 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
   // So auto-loading stops after a few pages that bring in almost no matches,
   // and the reader decides whether to search further back.
   const [dryLoads, setDryLoads] = useState(0);
-  const lastCounts = useRef({ items: items.length, matches: filtered.length });
+  // Only a page appended at the end (an older page) counts; new stories
+  // prepended by the "N new" banner do not.
+  const lastItemId = items.length > 0 ? items[items.length - 1].id : null;
+  const lastCounts = useRef({ items: items.length, matches: filtered.length, lastId: lastItemId });
   useEffect(() => {
     const prev = lastCounts.current;
-    lastCounts.current = { items: items.length, matches: filtered.length };
-    if (items.length > prev.items) {
+    lastCounts.current = { items: items.length, matches: filtered.length, lastId: lastItemId };
+    if (items.length > prev.items && lastItemId !== prev.lastId) {
       const gained = filtered.length - prev.matches;
       setDryLoads((n) => (gained >= MIN_MATCHES_PER_PAGE ? 0 : n + 1));
     }
-  }, [items.length, filtered.length]);
+  }, [items.length, filtered.length, lastItemId]);
   useEffect(() => {
     setDryLoads(0);
   }, [filters, watchApplied]);
@@ -733,7 +736,7 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
                 ? "No loaded stories mention a company you follow."
                 : "No items match your filters."}
             </p>
-            {hasMore && oldestLoaded && (
+            {mounted && hasMore && oldestLoaded && (
               <p className="mt-1 text-xs">Searched stories back to {oldestLoaded}.</p>
             )}
             {(activeCount > 0 || watchOnly) && (
