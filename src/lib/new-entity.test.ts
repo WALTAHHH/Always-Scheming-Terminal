@@ -55,6 +55,7 @@ describe("parseEntityUpdate", () => {
     [{ id, ticker: "DIS; drop" }, "Ticker"],
     [{ id, is_public: "yes" }, "true or false"],
     [{ id, segment: "Theme parks" }, "Unknown segment"],
+    [{ id, ticker: "DIS" }, "is_public: true"],
   ])("rejects %j", (body, message) => {
     const r = parseEntityUpdate(body);
     expect(r.ok).toBe(false);

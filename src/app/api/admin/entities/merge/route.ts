@@ -41,7 +41,10 @@ export async function POST(req: NextRequest) {
       );
     }
     if (error.code === "P0002") return NextResponse.json({ error: "Entity not found" }, { status: 404 });
-    if (error.code === "22023") return NextResponse.json({ error: "Pick two different entities" }, { status: 400 });
+    if (error.code === "22023") {
+      // Raised by the function with a message written for the admin.
+      return NextResponse.json({ error: error.message || "These entities can't be merged" }, { status: 400 });
+    }
     console.error("[admin/entities/merge] merge failed", error);
     return NextResponse.json({ error: "Could not merge the entities" }, { status: 500 });
   }

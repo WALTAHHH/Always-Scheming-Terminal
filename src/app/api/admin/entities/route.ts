@@ -579,13 +579,8 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: "That is the entity's own name and can't be removed" }, { status: 400 });
   }
 
-  const { error: deleteError } = await serviceClient.from("entity_aliases").delete().eq("id", target.id);
-  if (deleteError) {
-    console.error("[admin/entities] alias delete failed", deleteError);
-    return NextResponse.json({ error: "Could not remove the alias" }, { status: 500 });
-  }
-
-  // Unlink tags matched only through this alias. If another of the entity's
+  // Unlink tags matched only through this alias first, so a failure leaves
+  // everything as it was and the admin can retry. If another of the entity's
   // names still matches the same text (ignoring case), leave the tags linked.
   const stillMatches = aliasRows.some((r) => r.id !== target.id && r.alias.toLowerCase() === alias.toLowerCase());
   let unlinked = 0;
@@ -599,9 +594,18 @@ export async function DELETE(req: NextRequest) {
       .select("id");
     if (unlinkError) {
       console.error("[admin/entities] tag unlink failed", unlinkError);
-      return NextResponse.json({ ok: true, unlinked: 0, warning: "Alias removed, but its tags could not be unlinked" });
+      return NextResponse.json({ error: "Could not unlink the alias's tags; nothing was removed" }, { status: 500 });
     }
     unlinked = (cleared || []).length;
+  }
+
+  const { error: deleteError } = await serviceClient.from("entity_aliases").delete().eq("id", target.id);
+  if (deleteError) {
+    console.error("[admin/entities] alias delete failed", deleteError);
+    return NextResponse.json(
+      { error: "Tags were unlinked, but the alias could not be removed. Try again." },
+      { status: 500 }
+    );
   }
 
   return NextResponse.json({ ok: true, unlinked, warning: null });

@@ -13,7 +13,11 @@
 --   * watchlists (a user who already follows the target keeps one follow)
 --   * alert_events.entity_id
 --   * child entities whose parent was the source
--- Then the source entity row is deleted.
+-- Then the source entity row is deleted. The source's ticker, public flag and
+-- segment are not copied; the target keeps its own.
+--
+-- Refused (nothing changes) when the two are the same entity, either one is
+-- missing, or the source is an ancestor of the target (a parent loop).
 --
 -- Matt runs this file in the Supabase SQL Editor. Until it exists, the merge
 -- route returns an error and nothing changes. Rollback: drop the function
@@ -39,11 +43,29 @@ begin
     raise exception 'Pick two different entities' using errcode = '22023';
   end if;
 
-  -- Lock both rows so a concurrent merge or edit can't interleave.
-  select canonical_name into v_source_name from entities where id = p_source for update;
-  select canonical_name into v_target_name from entities where id = p_target for update;
+  -- Lock both rows in one statement, in id order, so two merges running at
+  -- the same time can't deadlock each other.
+  perform 1 from entities where id in (p_source, p_target) order by id for update;
+  select canonical_name into v_source_name from entities where id = p_source;
+  select canonical_name into v_target_name from entities where id = p_target;
   if v_source_name is null or v_target_name is null then
     raise exception 'Entity not found' using errcode = 'P0002';
+  end if;
+
+  -- Refuse when the source is the target's parent, grandparent, and so on:
+  -- moving its children to the target would make a parent loop.
+  if exists (
+    with recursive ancestors(id, depth) as (
+      select parent_id, 1 from entities where id = p_target and parent_id is not null
+      union all
+      select e.parent_id, a.depth + 1
+        from entities e join ancestors a on e.id = a.id
+       where e.parent_id is not null and a.depth < 50
+    )
+    select 1 from ancestors where id = p_source
+  ) then
+    raise exception 'The entity you are merging is a parent of the target. Merge the other way round, or change the parent first.'
+      using errcode = '22023';
   end if;
 
   -- Aliases: canonical becomes common on the target.
@@ -75,7 +97,6 @@ begin
   -- Children of the source now hang off the target; the target can't be its own parent.
   update entities set parent_id = p_target where parent_id = p_source and id <> p_target;
   get diagnostics v_children = row_count;
-  update entities set parent_id = null where id = p_target and parent_id = p_source;
 
   delete from entities where id = p_source;
 

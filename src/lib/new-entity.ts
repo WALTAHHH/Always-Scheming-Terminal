@@ -93,8 +93,11 @@ export function parseEntityUpdate(body: unknown): { ok: true; value: EntityUpdat
     else return { ok: false, error: "Unknown segment" };
   }
   if (Object.keys(changes).length === 0) return { ok: false, error: "Nothing to change" };
-  // A private company has no ticker.
+  // A private company has no ticker; a ticker only goes with is_public: true.
   if (changes.is_public === false) changes.ticker = null;
+  else if (changes.ticker && changes.is_public !== true) {
+    return { ok: false, error: "Send is_public: true with a ticker" };
+  }
   return { ok: true, value: { id: b.id, changes } };
 }
 

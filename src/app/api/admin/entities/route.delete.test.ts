@@ -7,6 +7,7 @@ const m = vi.hoisted(() => ({
   aliases: [] as Array<{ id: string; alias: string; alias_type: string | null }>,
   deleted: [] as unknown[],
   unlinks: [] as Array<Record<string, unknown>>,
+  unlinkFails: false,
 }));
 
 vi.mock("@/lib/admin-auth", () => ({
@@ -32,7 +33,7 @@ vi.mock("@supabase/supabase-js", () => ({
         maybeSingle: async () => ({ data: m.entity, error: null }),
         then: (resolve: (r: unknown) => void) => {
           m.unlinks.push({ ...filters });
-          resolve({ data: [{ id: "t1" }, { id: "t2" }], error: null });
+          resolve(m.unlinkFails ? { data: null, error: { message: "boom" } } : { data: [{ id: "t1" }, { id: "t2" }], error: null });
         },
       };
       return b;
@@ -56,6 +57,20 @@ describe("DELETE /api/admin/entities (remove alias)", () => {
     ];
     m.deleted = [];
     m.unlinks = [];
+    m.unlinkFails = false;
+  });
+
+  it("removes nothing when unlinking the tags fails", async () => {
+    m.unlinkFails = true;
+    const res = await DELETE(req({ entity_id, alias: "Monster Hunter" }));
+    expect(res.status).toBe(500);
+    expect(m.deleted).toHaveLength(0);
+  });
+
+  it("won't remove the entity's own name in another case either", async () => {
+    m.aliases.push({ id: "a4", alias: "CAPCOM", alias_type: "common" });
+    expect((await DELETE(req({ entity_id, alias: "CAPCOM" }))).status).toBe(400);
+    expect(m.deleted).toHaveLength(0);
   });
 
   it("refuses non-admins before touching the database", async () => {
