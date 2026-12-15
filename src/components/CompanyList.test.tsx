@@ -3,7 +3,7 @@
 // Companies list (approved Companies redesign, part 1): dense rows, My list
 // from the watchlist, segment lists, sorting, and a one-line AS Index.
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 vi.mock("./CompanyDrawer", () => ({ openCompanyDrawer: vi.fn() }));
@@ -338,6 +338,35 @@ describe("CompanyList benchmarks", () => {
     for (const release of held.values()) release();
     await new Promise((r) => setTimeout(r, 50));
     expect(calls.some((c) => c.url.startsWith("/api/stock/259960.KS?range=1mo"))).toBe(false);
+  });
+
+  it("does not fetch a quote again in the background once the fast lane has it", async () => {
+    held = new Map([["EA", () => {}], ["3659.T", () => {}]]);
+    quotes["259960.KS"] = 1; // answers, so nothing is retried
+    onTestFinished(() => {
+      delete quotes["259960.KS"];
+    });
+    render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
+    await waitFor(() => expect(calls.some((c) => c.url.startsWith("/api/stock/3659.T?"))).toBe(true));
+    fireEvent.click(screen.getByRole("button", { name: "All · 4" }));
+    await waitFor(() => expect(calls.some((c) => c.url.startsWith("/api/stock/259960.KS?"))).toBe(true));
+    for (const release of held.values()) release();
+    await waitFor(() => expect(rowTickers()).toHaveLength(4));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(calls.filter((c) => c.url.startsWith("/api/stock/259960.KS?"))).toHaveLength(1);
+  });
+
+  it("queues a dropped background quote again when the reader returns to its range", async () => {
+    held = new Map([["EA", () => {}], ["3659.T", () => {}]]);
+    const { rerender } = render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
+    await waitFor(() => expect(calls.some((c) => c.url.startsWith("/api/stock/3659.T?range=1mo"))).toBe(true));
+    rerender(<CompanyList items={[]} range="1y" onRangeChange={() => {}} />);
+    await waitFor(() => expect(calls.some((c) => c.url.startsWith("/api/stock/TTWO?range=1y"))).toBe(true));
+    for (const release of held.values()) release();
+    held = new Map();
+    await new Promise((r) => setTimeout(r, 50));
+    rerender(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
+    await waitFor(() => expect(calls.some((c) => c.url.startsWith("/api/stock/259960.KS?range=1mo"))).toBe(true));
   });
 
   it("stops loading the rest of All after a rate-limit answer", async () => {

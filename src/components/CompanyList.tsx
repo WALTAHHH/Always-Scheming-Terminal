@@ -287,7 +287,10 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
         })
       : [];
     if (tickers.length === 0 && extra.length === 0) return;
-    for (const t of tickers) requested.current.add(`${t}:${range}`);
+    for (const t of tickers) {
+      requested.current.add(`${t}:${range}`);
+      queued.current.delete(`${t}:${range}`); // the fast lane takes it from the background queue
+    }
     for (const t of extra) queued.current.add(`${t}:${range}`);
     const retryLater = (key: string) => {
       const n = (attempts.current.get(key) ?? 0) + 1;
