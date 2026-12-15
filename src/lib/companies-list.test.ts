@@ -49,6 +49,13 @@ describe("companiesInList", () => {
     expect(companiesInList(`segment:${A}`, entities, watched).map((e) => e.id)).toEqual(["nx", "kr"]);
   });
 
+  it("leaves watched games and people out of My list and its count", () => {
+    const withGame = [...entities, ent("gta", "GTA VI", null, null, { entity_type: "game" })];
+    const watched = new Set(["tt", "gta"]);
+    expect(companiesInList("mine", withGame, watched).map((e) => e.id)).toEqual(["tt"]);
+    expect(buildListOptions(withGame, watched)[0].count).toBe(1);
+  });
+
   it("opens on My list only when it has companies", () => {
     expect(defaultList(new Set(["tt"]))).toBe("mine");
     expect(defaultList(new Set())).toBe("all");

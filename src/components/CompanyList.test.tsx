@@ -8,7 +8,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 
 vi.mock("./CompanyDrawer", () => ({ openCompanyDrawer: vi.fn() }));
 
-import { CompanyList } from "./CompanyList";
+import { CompanyList, formatPrice } from "./CompanyList";
 import { openCompanyDrawer } from "./CompanyDrawer";
 
 const ent = (id: string, name: string, ticker: string, segment: string) => ({
@@ -22,6 +22,7 @@ const entities = [
   ent("kr", "Krafton", "259960.KS", "Major Asian Publishers"),
 ];
 const quotes: Record<string, number> = { TTWO: 4, EA: -1, "3659.T": 9 }; // Krafton has no quote
+let stockStatus: Record<string, number> = {};
 
 let watched: string[] = ["tt"];
 let signedIn = true;
@@ -30,6 +31,7 @@ const calls: { url: string; method: string }[] = [];
 beforeEach(() => {
   watched = ["tt"];
   signedIn = true;
+  stockStatus = {};
   calls.length = 0;
   vi.stubGlobal(
     "fetch",
@@ -52,6 +54,7 @@ beforeEach(() => {
       const m = url.match(/^\/api\/stock\/([^?]+)/);
       if (m) {
         const t = decodeURIComponent(m[1]);
+        if (stockStatus[t]) return new Response(JSON.stringify({ error: "Rate limit exceeded" }), { status: stockStatus[t] });
         if (!(t in quotes)) return new Response(JSON.stringify({ quote: null, history: [] }));
         return new Response(
           JSON.stringify({
@@ -129,12 +132,51 @@ describe("CompanyList", () => {
     expect(onOpen).toHaveBeenCalledOnce();
   });
 
-  it("fetches each ticker once per range", async () => {
+  it("fetches each ticker once per range, and again for a new range", async () => {
     const { rerender } = render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
     fireEvent.click(await screen.findByRole("button", { name: "All · 4" }));
     await waitFor(() => expect(rowTickers()).toHaveLength(3));
-    rerender(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
-    const ttwo = calls.filter((c) => c.url.startsWith("/api/stock/TTWO")).length;
-    expect(ttwo).toBe(1);
+    fireEvent.click(screen.getByRole("button", { name: "Asian · 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "All · 4" }));
+    await waitFor(() => expect(rowTickers()).toHaveLength(3));
+    const ttwo = () => calls.filter((c) => c.url.startsWith("/api/stock/TTWO")).map((c) => c.url);
+    expect(ttwo()).toEqual(["/api/stock/TTWO?range=1mo&interval=1d"]);
+    rerender(<CompanyList items={[]} range="1y" onRangeChange={() => {}} />);
+    await waitFor(() => expect(ttwo()).toHaveLength(2));
+    expect(ttwo()[1]).toBe("/api/stock/TTWO?range=1y&interval=1wk");
+  });
+
+  it("loads only My list's quotes before the reader picks another list", async () => {
+    render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
+    await waitFor(() => expect(rowTickers()).toEqual(["TTWO"]));
+    expect(calls.filter((c) => c.url.startsWith("/api/stock/")).map((c) => c.url)).toEqual([
+      "/api/stock/TTWO?range=1mo&interval=1d",
+    ]);
+  });
+
+  it("retries a rate-limited quote after 30 seconds and keeps the row's star", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      stockStatus = { TTWO: 429 };
+      render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
+      const row = await screen.findByTestId("company-row-noquote");
+      expect(row.textContent).toMatch(/no quote right now/);
+      expect(within(row).getByRole("button", { name: "Remove Take-Two Interactive from my list" })).toBeTruthy();
+      stockStatus = {};
+      await vi.advanceTimersByTimeAsync(30_000);
+      await waitFor(() => expect(rowTickers()).toEqual(["TTWO"]));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("formatPrice", () => {
+  it("shows London pence as pence, not pounds", () => {
+    const q = (price: number, currency: string) => ({ price, change: 0, changePercent: 0, currency, marketCap: 0 });
+    expect(formatPrice(q(300, "GBp"))).toBe("300p");
+    expect(formatPrice(q(1234.5, "GBp"))).toBe("1,235p");
+    expect(formatPrice(q(12.5, "USD"))).toBe("$12.50");
+    expect(formatPrice(q(312000, "KRW"))).toBe("₩312,000");
   });
 });

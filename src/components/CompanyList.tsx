@@ -50,7 +50,14 @@ interface CompanyListProps {
   asIndex?: AsIndexSummary;
 }
 
-function formatPrice(quote: Quote): string {
+/** Listings quoted in a currency's hundredths: pence on London, cents in Johannesburg. */
+const SUBUNIT_CURRENCIES: Record<string, string> = { GBp: "p", GBX: "p", ZAc: "c", ZAC: "c" };
+
+export function formatPrice(quote: Quote): string {
+  const subunit = SUBUNIT_CURRENCIES[quote.currency];
+  if (subunit) {
+    return `${new Intl.NumberFormat("en-US", { maximumFractionDigits: quote.price >= 1000 ? 0 : 1 }).format(quote.price)}${subunit}`;
+  }
   try {
     return new Intl.NumberFormat("en-US", {
       style: "currency",
@@ -191,7 +198,22 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
   );
 
   // Quotes and history for the companies on screen, for the chosen range.
+  // Waits for the opening list, so it never loads All just to show My list.
+  // A failed quote is retried once the retry timer ticks (30 seconds).
+  const [retryTick, setRetryTick] = useState(0);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (retryTimer.current) clearTimeout(retryTimer.current);
+  }, []);
+  const scheduleRetry = useCallback(() => {
+    if (retryTimer.current) return;
+    retryTimer.current = setTimeout(() => {
+      retryTimer.current = null;
+      setRetryTick((t) => t + 1);
+    }, 30_000);
+  }, []);
   useEffect(() => {
+    if (list === null) return;
     const config = RANGE_OPTIONS.find((r) => r.value === range)!;
     const tickers = members
       .map((e) => e.ticker)
@@ -210,19 +232,22 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
         const res = await fetch(
           `/api/stock/${encodeURIComponent(ticker)}?range=${config.range}&interval=${config.interval}`
         );
-        if (res.ok) {
-          const data = await res.json();
-          entry = { quote: data.quote ?? null, history: data.history ?? [], loading: false };
-        } else {
-          // Let a later visit try again (rate limit, outage).
+        const data = res.ok ? await res.json() : null;
+        if (data?.quote) {
+          entry = { quote: data.quote, history: data.history ?? [], loading: false };
+        } else if (!data?.unavailable) {
+          // Rate limit or a passing Yahoo fault: try again later. A symbol
+          // Yahoo does not know ("unavailable") is not retried.
           requested.current.delete(`${ticker}:${range}`);
+          scheduleRetry();
         }
       } catch {
         requested.current.delete(`${ticker}:${range}`);
+        scheduleRetry();
       }
       setStock((prev) => ({ ...prev, [`${ticker}:${range}`]: entry }));
     });
-  }, [members, range]);
+  }, [list, members, range, retryTick, scheduleRetry]);
 
   const mentions = useMemo(() => mentionCounts(items, known), [items, known]);
 
@@ -248,8 +273,9 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
   const toggleWatch = async (entity: EntityData) => {
     if (!watchedIds) return;
     const on = watchedIds.has(entity.id);
-    const ok = on ? await unwatchEntity(entity.id) : await watchEntity(entity.id);
-    if (ok) refreshWatchlist();
+    // Success fires the watchlist-changed event, which refreshes the list.
+    if (on) await unwatchEntity(entity.id);
+    else await watchEntity(entity.id);
   };
 
   const searchResults = useMemo(() => {
@@ -271,13 +297,18 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
         <button
           type="button"
           onClick={asIndex.onOpen}
-          className="flex items-center justify-between gap-2 px-3 py-2 border-b border-ast-border text-xs hover:bg-ast-surface/60 transition-colors text-left"
+          disabled={asIndex.change === null}
+          className="disabled:cursor-wait flex items-center justify-between gap-2 px-3 py-2 border-b border-ast-border text-xs hover:bg-ast-surface/60 transition-colors text-left"
           data-testid="as-index-line"
         >
           <span className="flex items-center gap-1.5 min-w-0">
             <span className="text-ast-pink" aria-hidden="true">◆</span>
             <span className="text-ast-text truncate">AS Primitives Index</span>
-            <ChangeText value={asIndex.change} />
+            {asIndex.change === null ? (
+              <span className="text-ast-muted animate-pulse">…</span>
+            ) : (
+              <ChangeText value={asIndex.change} />
+            )}
           </span>
           <span className="text-ast-accent shrink-0">What&apos;s this →</span>
         </button>
@@ -391,10 +422,15 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
           </p>
         ) : (
           <ul>
-            {rows.live.map(({ entity, stock: s, change, mentions: m }) => {
+            {[...rows.live, ...rows.dead].map(({ entity, stock: s, change, mentions: m }) => {
               const watched = !!watchedIds?.has(entity.id);
+              const noQuote = !!(entity.ticker && s && !s.loading && !s.quote);
               return (
-                <li key={entity.id} className="flex items-center border-b border-ast-border/70" data-testid="company-row">
+                <li
+                  key={entity.id}
+                  className={`flex items-center border-b border-ast-border/70 ${noQuote ? "opacity-60" : ""}`}
+                  data-testid={noQuote ? "company-row-noquote" : "company-row"}
+                >
                   <button
                     type="button"
                     onClick={() => openCompanyDrawer(entity.canonical_name)}
@@ -416,14 +452,20 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
                           <ChangeText value={change} className="block text-[11px]" />
                         </>
                       ) : (
-                        <span className="text-[11px] text-ast-muted">{entity.ticker ? "–" : "private"}</span>
+                        <span className="text-[11px] text-ast-muted">
+                          {entity.ticker ? "no quote right now" : "private"}
+                        </span>
                       )}
                     </span>
-                    <span
-                      className="w-7 text-right text-[11px] text-ast-gold"
-                      title={`${m} ${m === 1 ? "story" : "stories"} in the last 7 days`}
-                    >
-                      {m > 0 ? m : ""}
+                    <span className="w-7 text-right text-[11px] text-ast-gold">
+                      {m > 0 && (
+                        <>
+                          <span aria-hidden="true">{m}</span>
+                          <span className="sr-only">
+                            , {m} {m === 1 ? "story" : "stories"} in the last 7 days
+                          </span>
+                        </>
+                      )}
                     </span>
                   </button>
                   {watchedIds && (
@@ -432,7 +474,7 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
                       onClick={() => toggleWatch(entity)}
                       aria-pressed={watched}
                       aria-label={watched ? `Remove ${entity.canonical_name} from my list` : `Add ${entity.canonical_name} to my list`}
-                      className={`px-2.5 py-2 text-sm ${watched ? "text-ast-gold" : "text-ast-border hover:text-ast-muted"}`}
+                      className={`min-w-[44px] min-h-[44px] flex items-center justify-center text-sm ${watched ? "text-ast-gold" : "text-ast-border hover:text-ast-muted"}`}
                     >
                       ★
                     </button>
@@ -440,11 +482,6 @@ export function CompanyList({ items, range, onRangeChange, asIndex }: CompanyLis
                 </li>
               );
             })}
-            {rows.dead.map(({ entity }) => (
-              <li key={entity.id} className="px-3 py-1.5 text-[11px] text-ast-muted border-b border-ast-border/70" data-testid="company-row-noquote">
-                {entity.ticker} · {entity.canonical_name} · no quote right now
-              </li>
-            ))}
           </ul>
         )}
       </div>

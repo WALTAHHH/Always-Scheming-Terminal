@@ -71,7 +71,7 @@ export function buildListOptions(
   const pub = publicCompanies(entities);
   const options: CompanyListOption[] = [];
   if (watchedIds) {
-    options.push({ id: "mine", label: "★ My list", count: watchedIds.size });
+    options.push({ id: "mine", label: "★ My list", count: companiesInList("mine", entities, watchedIds).length });
   }
   options.push({ id: "all", label: "All", count: pub.length });
   const bySegment = new Map<string, number>();
@@ -98,7 +98,8 @@ export function companiesInList(
 ): EntityData[] {
   if (list === "mine") {
     if (!watchedIds) return [];
-    return entities.filter((e) => watchedIds.has(e.id));
+    // Companies only: a watched game or person has no place in a price list.
+    return entities.filter((e) => watchedIds.has(e.id) && e.entity_type === "company");
   }
   const pub = publicCompanies(entities);
   if (list === "all") return pub;
