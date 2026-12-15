@@ -21,9 +21,9 @@ const signals = [
   { id: "s2", content_id: "c2", signal_type: "layoffs", investment_relevance_score: 0.64, content: { title: "Studio cuts staff", body: null, url: null, tags: {} } },
 ];
 
-function geminiReply(listed_impact: number, roundup = false) {
+function geminiReply(listed_impact: number, format = "news") {
   return new Response(
-    JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ signal_type: "acquisition", summary: "s", companies: [], listed_impact, scale: 2, certainty: 2, roundup, reasoning: "why" }) }] } }] }),
+    JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ signal_type: "acquisition", summary: "s", companies: [], listed_impact, scale: 2, certainty: 2, format, reasoning: "why" }) }] } }] }),
     { status: 200 }
   );
 }
@@ -66,10 +66,10 @@ describe("runScorePreview", () => {
     const roundup = [
       { id: "r1", content_id: "c1", signal_type: "layoffs", investment_relevance_score: 0.7, content: { title: "Hot Five: Xbox layoffs, AppLovin's ad spend and Lilith's new hit", body: "b", url: null, published_at: null, tags: {} } },
     ];
-    const fetchImpl = vi.fn(async () => geminiReply(3, false)) as unknown as typeof fetch;
+    const fetchImpl = vi.fn(async () => geminiReply(3, "news")) as unknown as typeof fetch;
     const { rows } = await runScorePreview(stubDb(roundup, []), "key", { fetchImpl });
     expect(rows[0].new_score).toBe(0.35);
-    expect(rows[0].factors?.roundup).toBe(true);
+    expect(rows[0].factors?.format).toBe("roundup");
   });
 
   it("records a failed call per row instead of failing the whole preview", async () => {

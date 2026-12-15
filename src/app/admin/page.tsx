@@ -815,7 +815,7 @@ interface ScorePreviewRow {
   new_score: number | null;
   new_type: string | null;
   new_reasoning: string | null;
-  factors: { listed_impact: number; scale: number; certainty: number; roundup: boolean } | null;
+  factors: { listed_impact: number; scale: number; certainty: number; format: "news" | "roundup" | "commentary" } | null;
   report_count: number;
   error: string | null;
 }
@@ -909,7 +909,7 @@ function ScorePreviewButton() {
                         <span className="block text-[10px] text-ast-muted/70 mt-0.5">
                           listed impact {r.factors.listed_impact}/3 · scale {r.factors.scale}/3 ·{" "}
                           {CERTAINTY_LABEL[r.factors.certainty] ?? r.factors.certainty}
-                          {r.factors.roundup ? " · roundup (capped)" : ""}
+                          {r.factors.format && r.factors.format !== "news" ? ` · ${r.factors.format}${r.new_score === 0.35 ? " (capped at 35)" : ""}` : ""}
                         </span>
                       )}
                     </td>
