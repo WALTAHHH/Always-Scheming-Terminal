@@ -4,8 +4,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from "react"
 import { createPortal } from "react-dom";
 import { fetchEntityByAlias, type EntityData } from "@/lib/entity-client";
 import type { FeedItem } from "@/lib/database.types";
-import { TimeAgo } from "./TimeAgo";
-import { openCompanyDrawer } from "./CompanyDrawer";
+import { CompanyList } from "./CompanyList";
 
 interface CompanyTrayProps {
   items: FeedItem[];
@@ -23,23 +22,12 @@ const RANGE_CONFIG: Record<ChartRange, { range: string; interval: string; label:
   "1y": { range: "1y", interval: "1wk", label: "1Y" },
 };
 
-// Curated baskets
-const COMPANY_BASKETS: Record<string, string[]> = {
-  "AS Index": [
-    // AS Primitives Index — 12 companies across Input/Interface/Infra
-    "Apple", "Coinbase", "Google", "Meta", "Microsoft", "Nvidia",
-    "Roblox", "Snap", "Sony", "Take-Two Interactive", "Tencent", "Unity",
-  ],
-  "Western": [
-    "Electronic Arts", "Take-Two Interactive", "Ubisoft", "CD Projekt", "Embracer Group", "Paradox Interactive",
-  ],
-  "Asian": [
-    "Tencent", "NetEase", "Nexon", "Krafton", "Bandai Namco", "Capcom",
-  ],
-  "Mobile": [
-    "AppLovin", "Playtika", "Roblox", "Sea Limited", "Tencent", "NetEase",
-  ],
-};
+// AS Primitives Index: 12 companies across Input / Interface / Infra. The
+// index line and its detail view are computed from these.
+const AS_INDEX_COMPANIES = [
+  "Apple", "Coinbase", "Google", "Meta", "Microsoft", "Nvidia",
+  "Roblox", "Snap", "Sony", "Take-Two Interactive", "Tencent", "Unity",
+];
 
 interface StockQuote {
   price: number;
@@ -78,110 +66,6 @@ function formatMarketCap(value: number): string {
   return `$${value.toFixed(0)}`;
 }
 
-// Sparkline component - with gradient fill
-function Sparkline({ history, isPositive, height = 24 }: { history: StockHistory[]; isPositive: boolean; height?: number }) {
-  if (history.length < 2) {
-    return <div className="h-6 bg-ast-surface/30 rounded" />;
-  }
-
-  const prices = history.map((h) => h.close);
-  const min = Math.min(...prices);
-  const max = Math.max(...prices);
-  const range = max - min || 1;
-
-  const points = prices.map((price, i) => {
-    const x = (i / (prices.length - 1)) * 100;
-    const y = 5 + 90 - ((price - min) / range) * 90; // 5% padding top/bottom
-    return { x, y };
-  });
-
-  const pathD = `M ${points.map(p => `${p.x},${p.y}`).join(" L ")}`;
-  const areaD = `${pathD} L 100,95 L 0,95 Z`;
-  const color = isPositive ? "#00d4aa" : "#ff6b8a";
-  const gradientId = `sparkGrad-${isPositive ? "pos" : "neg"}-${Math.random().toString(36).slice(2, 8)}`;
-
-  return (
-    <div style={{ height }} className="w-full">
-      <svg viewBox="0 0 100 100" className="w-full h-full" preserveAspectRatio="none">
-        <defs>
-          <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={color} stopOpacity="0.25" />
-            <stop offset="100%" stopColor={color} stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <path d={areaD} fill={`url(#${gradientId})`} />
-        <path 
-          d={pathD} 
-          fill="none" 
-          stroke={color} 
-          strokeWidth="2" 
-          vectorEffect="non-scaling-stroke" 
-        />
-      </svg>
-    </div>
-  );
-}
-
-// Company card with sparkline
-function CompanyCard({ 
-  name, 
-  companyData,
-  stockData,
-  mentionCount,
-}: { 
-  name: string;
-  companyData: EntityData | null;
-  stockData: StockData;
-  mentionCount: number;
-}) {
-  const { quote, history, loading } = stockData;
-  const isPositive = (quote?.change ?? 0) >= 0;
-  
-  return (
-    <button
-      onClick={() => openCompanyDrawer(companyData?.canonical_name || name)}
-      className="w-full p-3 rounded-lg border text-left transition-all border-ast-border hover:border-ast-muted bg-ast-surface/50 hover:bg-ast-surface"
-    >
-      {/* Header row */}
-      <div className="flex items-center justify-between gap-2 mb-1.5">
-        <span className="text-sm font-bold text-ast-accent tracking-tight">
-          {companyData?.ticker || name}
-        </span>
-        {loading ? (
-          <span className="text-xs text-ast-muted animate-pulse">...</span>
-        ) : quote ? (
-          <span className={`text-sm font-bold ${isPositive ? "text-ast-mint" : "text-ast-pink"}`}>
-            {isPositive ? "▲" : "▼"}{Math.abs(quote.changePercent).toFixed(1)}%
-          </span>
-        ) : (
-          <span className="text-xs text-ast-muted">unavailable</span>
-        )}
-      </div>
-      
-      {/* Price */}
-      {quote && (
-        <div className="text-base font-semibold text-ast-text mb-2">
-          {formatCurrency(quote.price, quote.currency)}
-        </div>
-      )}
-      
-      {/* Sparkline - taller */}
-      {history.length > 0 && (
-        <div className="mb-2">
-          <Sparkline history={history} isPositive={isPositive} height={40} />
-        </div>
-      )}
-      
-      {/* Footer */}
-      <div className="flex items-center justify-between">
-        <span className="text-xs text-ast-muted truncate">{name}</span>
-        {mentionCount > 0 && (
-          <span className="text-xs text-ast-accent font-medium">{mentionCount}×</span>
-        )}
-      </div>
-    </button>
-  );
-}
 // Interactive chart with hover tooltip (Robinhood-style)
 function InteractiveChart({ 
   history, 
@@ -547,255 +431,13 @@ function IndexModal({
   );
 }
 
-// Index Overview component - aggregated chart for AS Index
-function IndexOverview({
-  stockDataMap,
-  basketCompanies,
-  weighting,
-  onWeightingChange,
-  chartRange,
-  onRangeChange,
-  onOpenModal,
-}: {
-  stockDataMap: Record<string, StockData>;
-  basketCompanies: { name: string; data: EntityData | null; mentions: number }[];
-  weighting: IndexWeighting;
-  onWeightingChange: (w: IndexWeighting) => void;
-  chartRange: ChartRange;
-  onRangeChange: (r: ChartRange) => void;
-  onOpenModal: () => void;
-}) {
-  const [hoverPrice, setHoverPrice] = useState<number | null>(null);
-  const [hoverDate, setHoverDate] = useState<string | null>(null);
-
-  const handleHover = useCallback((price: number | null, date: string | null) => {
-    setHoverPrice(price);
-    setHoverDate(date);
-  }, []);
-
-  // Calculate composite index
-  const indexData = useMemo(() => {
-    // Get all stocks with valid data
-    const validStocks = basketCompanies
-      .filter((c): c is { name: string; data: import('@/lib/entity-client').EntityData & { ticker: string }; mentions: number } =>
-        !!c.data?.ticker
-      )
-      .map((c) => ({
-        ticker: c.data.ticker,
-        name: c.name,
-        companyData: c.data,
-        stockData: stockDataMap[c.data.ticker],
-      }))
-      .filter((s) => s.stockData?.history?.length > 1 && s.stockData?.quote);
-
-    if (validStocks.length === 0) {
-      return { history: [], change: 0, totalMarketCap: 0, stockCount: 0, weights: [] };
-    }
-
-    // Build price maps with forward-fill for missing dates
-    const priceMaps: Record<string, Record<string, number>> = {};
-    const firstPrices: Record<string, number> = {};
-    const marketCaps: Record<string, number> = {};
-    const allDatesSet = new Set<string>();
-    
-    for (const stock of validStocks) {
-      priceMaps[stock.ticker] = {};
-      // Prefer live API market cap, fall back to market_cap_b from entities table
-      const apiMcap = stock.stockData.quote?.marketCap || 0;
-      const staticMcap = (stock.companyData.market_cap_b || 0) * 1e9;
-      marketCaps[stock.ticker] = apiMcap > 0 ? apiMcap : (staticMcap || 1e9);
-      
-      for (const h of stock.stockData.history) {
-        priceMaps[stock.ticker][h.date] = h.close;
-        allDatesSet.add(h.date);
-        if (!firstPrices[stock.ticker]) {
-          firstPrices[stock.ticker] = h.close;
-        }
-      }
-    }
-
-    const sortedDates = Array.from(allDatesSet).sort();
-
-    // Forward-fill missing prices for each stock
-    for (const stock of validStocks) {
-      let lastPrice = firstPrices[stock.ticker];
-      for (const date of sortedDates) {
-        if (priceMaps[stock.ticker][date]) {
-          lastPrice = priceMaps[stock.ticker][date];
-        } else {
-          priceMaps[stock.ticker][date] = lastPrice;
-        }
-      }
-    }
-
-    // Calculate weights (fixed for entire period)
-    const totalMcap = Object.values(marketCaps).reduce((a, b) => a + b, 0);
-    const weights: Record<string, number> = {};
-    for (const stock of validStocks) {
-      weights[stock.ticker] = weighting === "mcap" 
-        ? marketCaps[stock.ticker] / totalMcap 
-        : 1 / validStocks.length;
-    }
-
-    // Calculate index value for each date
-    const indexHistory: StockHistory[] = [];
-
-    for (const date of sortedDates) {
-      let indexValue = 0;
-
-      for (const stock of validStocks) {
-        const price = priceMaps[stock.ticker][date];
-        const firstPrice = firstPrices[stock.ticker];
-        
-        // Normalize to 100 at start, then weight
-        const normalizedValue = (price / firstPrice) * 100;
-        indexValue += normalizedValue * weights[stock.ticker];
-      }
-      
-      indexHistory.push({ date, close: indexValue });
-    }
-
-    // Calculate total change
-    const firstValue = indexHistory[0]?.close || 100;
-    const lastValue = indexHistory[indexHistory.length - 1]?.close || 100;
-    const change = ((lastValue - firstValue) / firstValue) * 100;
-
-    // Build weights info for display
-    const weightInfo = validStocks.map((s) => ({
-      name: s.name,
-      ticker: s.ticker,
-      weight: weights[s.ticker],
-      marketCap: marketCaps[s.ticker],
-    })).sort((a, b) => b.weight - a.weight);
-
-    return {
-      history: indexHistory,
-      change,
-      totalMarketCap: totalMcap,
-      stockCount: validStocks.length,
-      weights: weightInfo,
-    };
-  }, [stockDataMap, basketCompanies, weighting]);
-
-  const isPositive = indexData.change >= 0;
-  const loading = basketCompanies.some((c) => c.data?.ticker && stockDataMap[c.data.ticker]?.loading);
-
-  return (
-    <div className="p-3 border-b border-ast-border bg-ast-surface/30">
-      {/* Clickable area to open modal */}
-      <button 
-        onClick={onOpenModal}
-        className="w-full text-left hover:bg-ast-surface/50 -m-2 p-2 rounded transition-colors"
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between mb-2">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold text-ast-text">AS Primitives Index</span>
-            <div className="relative group">
-              <span className="text-ast-muted hover:text-ast-accent cursor-help text-xs">ⓘ</span>
-              <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-2 bg-ast-surface border border-ast-border rounded-lg shadow-xl text-xs text-ast-text w-64 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-50">
-                <p className="font-medium mb-1">What is this?</p>
-                <p className="text-ast-muted leading-relaxed mb-2">A basket of 13 gaming-adjacent public companies spanning Input (hardware), Interface (platforms), and Infrastructure (cloud/AI). Equal or market-cap weighted.</p>
-                <a href="https://always-scheming.fyi" target="_blank" rel="noopener noreferrer" className="text-ast-accent hover:underline">Learn more about our philosophy →</a>
-              </div>
-            </div>
-            <span className="text-[10px] text-ast-muted">
-              {indexData.stockCount} stocks
-            </span>
-          </div>
-          {loading ? (
-            <span className="text-xs text-ast-muted animate-pulse">Loading...</span>
-          ) : (
-            <span className={`text-sm font-semibold ${isPositive ? "text-ast-mint" : "text-ast-pink"}`}>
-              {isPositive ? "▲" : "▼"} {Math.abs(indexData.change).toFixed(2)}%
-            </span>
-          )}
-        </div>
-
-        {/* Index value - shows hover price when hovering */}
-        {indexData.history.length > 0 && (
-          <div className="mb-2">
-            <span className="text-2xl font-semibold text-ast-text">
-              {(hoverPrice ?? indexData.history[indexData.history.length - 1]?.close)?.toFixed(2)}
-            </span>
-            <span className="text-xs text-ast-muted ml-1">pts</span>
-            {hoverDate && (
-              <span className="text-xs text-ast-muted ml-2">{new Date(hoverDate).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
-            )}
-          </div>
-        )}
-
-        {/* Interactive Chart */}
-        {indexData.history.length > 1 && (
-          <div className="h-32 mb-3">
-            <InteractiveChart history={indexData.history} isPositive={isPositive} height={128} onHover={handleHover} />
-          </div>
-        )}
-      </button>
-
-      {/* Controls */}
-      <div className="flex items-center justify-between">
-        {/* Weighting toggle */}
-        <div className="flex gap-1">
-          <button
-            onClick={() => onWeightingChange("equal")}
-            className={`px-2 py-1 text-[10px] rounded border transition-colors ${
-              weighting === "equal"
-                ? "border-ast-accent text-ast-accent bg-ast-accent/10"
-                : "border-ast-border text-ast-muted hover:text-ast-text"
-            }`}
-          >
-            Equal
-          </button>
-          <button
-            onClick={() => onWeightingChange("mcap")}
-            className={`px-2 py-1 text-[10px] rounded border transition-colors ${
-              weighting === "mcap"
-                ? "border-ast-accent text-ast-accent bg-ast-accent/10"
-                : "border-ast-border text-ast-muted hover:text-ast-text"
-            }`}
-          >
-            Mkt Cap
-          </button>
-        </div>
-
-        {/* Range selector - minimal style */}
-        <div className="flex gap-0.5 text-[10px]">
-          {(Object.keys(RANGE_CONFIG) as ChartRange[]).map((r) => (
-            <button
-              key={r}
-              onClick={() => onRangeChange(r)}
-              className={`px-1.5 py-0.5 rounded transition-colors ${
-                chartRange === r
-                  ? "text-ast-accent font-medium"
-                  : "text-ast-muted hover:text-ast-text"
-              }`}
-            >
-              {RANGE_CONFIG[r].label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Market cap info */}
-      {weighting === "mcap" && indexData.totalMarketCap > 0 && (
-        <div className="mt-2 text-[10px] text-ast-muted">
-          Combined market cap: {formatMarketCap(indexData.totalMarketCap)}
-        </div>
-      )}
-    </div>
-  );
-}
-
 export function CompanyTray({ items }: CompanyTrayProps) {
-  const [activeBasket, setActiveBasket] = useState<string>("AS Index");
   const [stockDataMap, setStockDataMap] = useState<Record<string, StockData>>({});
   const [chartRange, setChartRange] = useState<ChartRange>("1mo");
   const [indexWeighting, setIndexWeighting] = useState<IndexWeighting>("equal");
   const [showIndexModal, setShowIndexModal] = useState(false);
   
-  const basketNames = Object.keys(COMPANY_BASKETS);
-  const currentBasket = COMPANY_BASKETS[activeBasket] || [];
+  const currentBasket = AS_INDEX_COMPANIES;
 
   // Compute mention counts from feed
   const mentionCounts = useMemo(() => {
@@ -887,7 +529,6 @@ export function CompanyTray({ items }: CompanyTrayProps) {
 
   // Calculate index data for modal (same logic as IndexOverview)
   const indexDataForModal = useMemo(() => {
-    if (activeBasket !== "AS Index") return null;
     
     const validStocks = basketCompanies
       .filter((c): c is { name: string; data: import('@/lib/entity-client').EntityData & { ticker: string }; mentions: number } =>
@@ -976,66 +617,24 @@ export function CompanyTray({ items }: CompanyTrayProps) {
       stockCount: validStocks.length,
       weights: weightInfo,
     };
-  }, [activeBasket, basketCompanies, stockDataMap, indexWeighting]);
+  }, [basketCompanies, stockDataMap, indexWeighting]);
 
   return (
     <div className="h-full flex flex-col bg-ast-bg">
-      {/* Header with basket tabs */}
       <div className="px-3 py-2 border-b border-ast-border bg-ast-bg/95 backdrop-blur-sm flex-shrink-0">
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-ast-mint text-xs font-semibold tracking-wide">📈 PUBLIC MARKETS</span>
-        </div>
-        <div className="flex gap-1 flex-wrap">
-          {basketNames.map((name) => (
-            <button
-              key={name}
-              onClick={() => setActiveBasket(name)}
-              className={`px-2 py-1 text-[10px] rounded border transition-colors ${
-                activeBasket === name
-                  ? "border-ast-accent text-ast-accent bg-ast-accent/10"
-                  : "border-ast-border text-ast-muted hover:text-ast-text"
-              }`}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
+        <span className="text-ast-mint text-xs font-semibold tracking-wide">📈 PUBLIC MARKETS</span>
       </div>
 
-      {/* Index Overview - only for AS Index */}
-      {activeBasket === "AS Index" && (
-        <IndexOverview
-          stockDataMap={stockDataMap}
-          basketCompanies={basketCompanies}
-          weighting={indexWeighting}
-          onWeightingChange={setIndexWeighting}
-          chartRange={chartRange}
+      <div className="flex-1 overflow-y-auto">
+        <CompanyList
+          items={items}
+          range={chartRange}
           onRangeChange={setChartRange}
-          onOpenModal={() => setShowIndexModal(true)}
+          asIndex={{
+            change: indexDataForModal ? indexDataForModal.change : null,
+            onOpen: () => setShowIndexModal(true),
+          }}
         />
-      )}
-
-      {/* Company grid */}
-      <div className="flex-1 overflow-y-auto p-3">
-        <div className="grid grid-cols-2 gap-2">
-          {basketCompanies
-            .filter(({ data, name }) => {
-              const sd = getStockData(data?.ticker ?? undefined);
-              // Hide only if: not loading AND no quote AND has a ticker (i.e. we tried and failed)
-              if (data?.ticker && !sd.loading && !sd.quote) return false;
-              return true;
-            })
-            .map(({ name, data, mentions }) => (
-              <CompanyCard
-                key={name}
-                name={name}
-                companyData={data}
-                stockData={getStockData(data?.ticker ?? undefined)}
-                mentionCount={mentions}
-              />
-            ))
-          }
-        </div>
       </div>
 
       {/* Index Modal portal */}
