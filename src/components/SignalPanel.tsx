@@ -184,8 +184,8 @@ export function HowRanked() {
       <ul className="space-y-1 list-disc pl-4">
         <li>
           <span className="text-ast-text">Relevance (0 to 100)</span> is an AI estimate of how much a story could move
-          gaming stocks or the sector. Big deals, guidance changes and layoffs at listed companies score high;
-          minor or routine news scores low.
+          gaming stocks or the sector, from noise (0) to a market-moving event (100). Acquisitions, earnings
+          surprises and big layoffs tend to score high; routine news scores low.
         </li>
         <li>
           <span className="text-ast-text">Freshness:</span> a story&apos;s weight halves every 36 hours, so today&apos;s
@@ -447,10 +447,10 @@ export function SignalPanel({ items, initialFilter = "all", onHide }: SignalPane
                   <button
                     type="button"
                     aria-expanded={howOpen}
-                    aria-controls="signals-how-ranked"
+                    aria-controls={howOpen ? "signals-how-ranked" : undefined}
                     onClick={() => setHowOpen((v) => !v)}
                     title="How signals are ranked"
-                    className="uppercase tracking-wider hover:text-ast-text inline-flex items-center gap-1"
+                    className="uppercase tracking-wider hover:text-ast-text inline-flex items-center gap-1 py-1.5 -my-1.5"
                   >
                     ranked by impact <span aria-hidden="true" className="normal-case">ⓘ</span>
                   </button>
