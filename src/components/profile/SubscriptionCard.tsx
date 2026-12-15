@@ -25,14 +25,16 @@ export interface SubscriptionCardProps {
 export default function SubscriptionCard({ tier }: SubscriptionCardProps) {
   return (
     <ProfileCard title="Plan">
-      <div className="flex items-center justify-between gap-4">
-        <div className="text-sm text-ast-text">
-          <span className="text-ast-muted">Plan: </span>
-          <span className="font-medium">{tier || "free"}</span>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-2">
+          <span className="text-[10px] font-mono uppercase tracking-wider text-ast-muted">Current plan</span>
+          <span className="px-1.5 py-0.5 rounded-full border border-ast-accent/40 text-[10px] uppercase tracking-wider text-ast-accent">
+            {tier || "free"}
+          </span>
         </div>
         <Link
           href="/api-explorer"
-          className="text-ast-accent hover:text-ast-accent/80 text-sm underline"
+          className="text-xs font-mono uppercase tracking-wider text-ast-accent underline underline-offset-2 hover:text-ast-accent/80"
         >
           Open API Explorer →
         </Link>

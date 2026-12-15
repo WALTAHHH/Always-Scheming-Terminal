@@ -91,17 +91,17 @@ describe("a11y — Identity card form fields have accessible names", () => {
     expect(accessibleNameFromLabel(html, "identity-email")).toBe("Email");
   });
 
-  it("keeps visual styling identical — label classes unchanged", () => {
+  it("uses the shared terminal field-label style", () => {
     const html = renderIdentity();
     expect(html).toMatch(
-      /<label[^>]*for="identity-email"[^>]*class="block text-sm font-medium text-ast-muted mb-2"/
+      /<label[^>]*for="identity-email"[^>]*class="block text-\[10px\] font-mono uppercase tracking-wider text-ast-muted mb-1\.5"/
     );
   });
 
   it("also associates the display-name label instead of relying on placeholder", () => {
     const html = renderIdentity();
     expect(accessibleNameFromLabel(html, "identity-display-name")).toBe(
-      "Display Name"
+      "Display name"
     );
   });
 });

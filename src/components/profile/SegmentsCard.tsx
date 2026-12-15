@@ -23,6 +23,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import ProfileCard from "./ProfileCard";
+import { CHOICE_INPUT } from "./styles";
 import { SEGMENTS, displayIdForEntitySegment } from "@/lib/segments";
 import { createAuthBrowserClient } from "@/lib/supabase";
 
@@ -104,7 +105,11 @@ export default function SegmentsCard({
           return (
             <label
               key={segment.id}
-              className="flex items-start gap-3 p-3 border border-ast-border rounded-lg hover:bg-ast-bg/50 cursor-pointer"
+              className={`flex items-start gap-3 p-3 border rounded hover:bg-ast-bg/50 cursor-pointer focus-within:ring-1 focus-within:ring-ast-accent transition-colors ${
+                segments.includes(segment.id)
+                  ? "border-ast-accent/60 bg-ast-accent/5"
+                  : "border-ast-border"
+              }`}
             >
               <input
                 type="checkbox"
@@ -112,17 +117,17 @@ export default function SegmentsCard({
                 onChange={() => onToggle(segment.id)}
                 disabled={writesDisabled}
                 aria-disabled={writesDisabled}
-                className="mt-0.5 w-4 h-4 rounded border-ast-border text-ast-accent focus:ring-ast-accent disabled:opacity-50 disabled:cursor-not-allowed"
+                className={`mt-0.5 w-4 h-4 shrink-0 ${CHOICE_INPUT} disabled:opacity-50 disabled:cursor-not-allowed`}
               />
               <div className="flex-1">
-                <div className="text-sm font-medium text-ast-text">
+                <div className="text-xs font-semibold text-ast-text">
                   {segment.label}
                 </div>
-                <div className="text-xs text-ast-muted mt-0.5">
+                <div className="text-[11px] leading-snug text-ast-muted mt-0.5">
                   {segment.definition}
                 </div>
                 {shown.length > 0 && (
-                  <div className="text-xs text-ast-muted mt-1">
+                  <div className="text-[11px] text-ast-muted mt-1">
                     e.g. {shown.join(", ")}
                     {more > 0 ? ` +${more} more` : ""}
                   </div>
@@ -143,23 +148,23 @@ export default function SegmentsCard({
           onClick={onSave}
           disabled={!dirty || status === "saving" || writesDisabled}
           aria-disabled={!dirty || status === "saving" || writesDisabled}
-          className="px-4 py-2 bg-ast-accent text-ast-bg rounded font-medium hover:bg-ast-accent/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ast-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-ast-bg disabled:opacity-50 disabled:cursor-not-allowed"
+          className="px-4 py-2 rounded border border-ast-accent bg-ast-accent text-ast-bg text-xs font-mono font-semibold uppercase tracking-wider hover:bg-ast-accent/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ast-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-ast-bg disabled:bg-transparent disabled:border-ast-border disabled:text-ast-muted disabled:cursor-not-allowed"
         >
           {status === "saving" ? "Saving..." : "Save preferences"}
         </button>
 
         {status === "saved" && (
-          <span className="text-sm text-ast-accent" role="status">
+          <span className="text-xs text-ast-accent" role="status">
             ✓ Saved
           </span>
         )}
         {status === "error" && (
-          <span className="text-sm text-red-400" role="alert">
+          <span className="text-xs text-red-400" role="alert">
             Failed to save — try again
           </span>
         )}
         {status === "idle" && dirty && (
-          <span className="text-sm text-ast-muted">
+          <span className="text-xs text-ast-muted">
             Unsaved changes
           </span>
         )}

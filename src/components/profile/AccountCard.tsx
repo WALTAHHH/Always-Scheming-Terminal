@@ -11,21 +11,30 @@
  */
 
 import ProfileCard from "./ProfileCard";
+import { BTN_SECONDARY } from "./styles";
 
 export interface AccountCardProps {
   /** Fired when the user clicks Sign Out. */
   onSignOut: () => void;
+  /** The signed-in email, shown beside the button. */
+  email?: string;
 }
 
-export default function AccountCard({ onSignOut }: AccountCardProps) {
+export default function AccountCard({ onSignOut, email }: AccountCardProps) {
   return (
     <ProfileCard title="Account">
-      <button
-        onClick={onSignOut}
-        className="px-4 py-2 border border-ast-border rounded text-ast-text font-medium hover:border-ast-accent hover:text-ast-accent transition-colors"
-      >
-        Sign Out
-      </button>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        {email ? (
+          <span className="min-w-0 truncate text-xs text-ast-muted">
+            Signed in as <span className="text-ast-text">{email}</span>
+          </span>
+        ) : (
+          <span />
+        )}
+        <button type="button" onClick={onSignOut} className={BTN_SECONDARY}>
+          Sign out
+        </button>
+      </div>
     </ProfileCard>
   );
 }
