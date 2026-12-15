@@ -28,44 +28,23 @@ import {
 
 const componentSource = readFileSync(new URL('./LiveFeed.tsx', import.meta.url), 'utf8');
 
-describe('LiveFeed tab bar', () => {
+describe('LiveFeed desktop layout', () => {
   const mockProps = {
     initialItems: [],
     initialHasMore: false,
     sources: [],
   };
 
-  it('should render FEED, SIGNALS and SPLIT labels', () => {
+  it('has no Feed / Signals / Split tab bar', () => {
     const html = renderToString(<LiveFeed {...mockProps} />);
-    expect(html).toContain('FEED');
-    expect(html).toContain('SIGNALS');
-    expect(html).toContain('SPLIT');
+    expect(html).not.toContain('SPLIT');
+    expect(html).not.toMatch(/aria-pressed="(true|false)" class="flex-1/);
   });
 
-  it('defaults to Split with exactly one active pill (no fallback-to-feed lie)', () => {
+  it('offers a Hide button on the signals column in the default view', () => {
     const html = renderToString(<LiveFeed {...mockProps} />);
-    // Exactly one tab pill is pressed — the old code highlighted FEED even while
-    // both panes rendered, which is the bug this card fixes. Scope to the tab
-    // bar buttons (class flex-1) so unrelated aria-pressed toggles elsewhere in
-    // the tree don't count.
-    const pressed = html.match(/aria-pressed="true" class="flex-1/g) ?? [];
-    expect(pressed).toHaveLength(1);
-    const start = html.indexOf('aria-pressed="true" class="flex-1');
-    const button = html.slice(start, html.indexOf('</button>', start));
-    expect(button).toContain('SPLIT');
-  });
-
-  it('should not contain bg-ast-surface class on active tab', () => {
-    const html = renderToString(<LiveFeed {...mockProps} />);
-    // Scope the assertion to the ACTIVE tab button (the inactive tab's
-    // hover:bg-ast-surface/50 and the footer's bg-ast-surface are expected);
-    // the original whole-document check was stale.
-    const activeTabStart = html.indexOf('aria-pressed="true" class="flex-1');
-    const activeTabEnd = html.indexOf('</button>', activeTabStart);
-    const activeTab = html.slice(activeTabStart, activeTabEnd);
-    expect(activeTab).not.toContain('bg-ast-surface');
-    // Instead active tab should have border-b-2 border-ast-accent
-    expect(activeTab).toContain('border-b-2 border-ast-accent');
+    expect(html).toContain('Hide signals (feed only)');
+    expect(html).not.toContain('aria-label="Show signals"');
   });
 
   it('should have dark mode background class bg-ast-bg', () => {
@@ -75,9 +54,9 @@ describe('LiveFeed tab bar', () => {
 });
 
 describe('LiveFeed layout state model', () => {
-  it('parseLayout accepts the three valid modes and falls back to split', () => {
+  it('parseLayout accepts feed and split; anything else, old signal included, is split', () => {
     expect(parseLayout('feed')).toBe('feed');
-    expect(parseLayout('signal')).toBe('signal');
+    expect(parseLayout('signal')).toBe('split');
     expect(parseLayout('split')).toBe('split');
     expect(parseLayout(null)).toBe('split');
     expect(parseLayout('')).toBe('split');
@@ -87,22 +66,21 @@ describe('LiveFeed layout state model', () => {
 
   it('layoutToPanels maps each state to pane visibility', () => {
     expect(layoutToPanels('feed')).toEqual({ feed: true, signal: false });
-    expect(layoutToPanels('signal')).toEqual({ feed: false, signal: true });
     expect(layoutToPanels('split')).toEqual({ feed: true, signal: true });
   });
 
   it('migrateLegacyLayout maps the legacy ast-panel-visibility blob', () => {
     expect(migrateLegacyLayout(JSON.stringify({ feed: true, signal: true }))).toBe('split');
     expect(migrateLegacyLayout(JSON.stringify({ feed: true, signal: false }))).toBe('feed');
-    expect(migrateLegacyLayout(JSON.stringify({ feed: false, signal: true }))).toBe('signal');
+    expect(migrateLegacyLayout(JSON.stringify({ feed: false, signal: true }))).toBe('split');
     expect(migrateLegacyLayout(JSON.stringify({ feed: false, signal: false }))).toBeNull();
     expect(migrateLegacyLayout(null)).toBeNull();
     expect(migrateLegacyLayout('not json')).toBeNull();
   });
 
   it('parses only allowlisted deep-link view/filter values', () => {
-    expect(parseViewParam('signals')).toBe('signal');
-    expect(parseViewParam('signal')).toBe('signal');
+    expect(parseViewParam('signals')).toBe('split');
+    expect(parseViewParam('signal')).toBe('split');
     expect(parseViewParam('feed')).toBe('feed');
     expect(parseViewParam('split')).toBe('split');
     expect(parseViewParam('nonsense')).toBeNull();
@@ -142,7 +120,7 @@ describe('LiveFeed default layout', () => {
 
   it('honours a saved preference instead of the default', () => {
     expect(resolveInitialLayout({ ...freshUser, savedLayout: 'feed' })).toBe('feed');
-    expect(resolveInitialLayout({ ...freshUser, savedLayout: 'signal' })).toBe('signal');
+    expect(resolveInitialLayout({ ...freshUser, savedLayout: 'signal' })).toBe('split');
     expect(resolveInitialLayout({ ...freshUser, savedLayout: 'split' })).toBe('split');
     // A corrupt/unknown saved value never traps the user off the default.
     expect(resolveInitialLayout({ ...freshUser, savedLayout: 'bogus' })).toBe('split');
@@ -151,8 +129,8 @@ describe('LiveFeed default layout', () => {
 
   it('lets the digest deep link (/?view=signals) win over a saved preference', () => {
     expect(
-      resolveInitialLayout({ requestedView: 'signal', savedLayout: 'feed', legacyPanels: null })
-    ).toBe('signal');
+      resolveInitialLayout({ requestedView: 'split', savedLayout: 'feed', legacyPanels: null })
+    ).toBe('split');
     expect(
       resolveInitialLayout({ requestedView: 'feed', savedLayout: 'split', legacyPanels: null })
     ).toBe('feed');
