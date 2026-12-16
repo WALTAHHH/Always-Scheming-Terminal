@@ -29,8 +29,11 @@ const quotes: Record<string, number> = {
   "^NDX": 3,
   ESPO: 5,
   HERO: -2,
+  METV: 1,
+  GAMR: 0.5,
+  NERD: -0.5,
 };
-const BENCH = ["^GSPC", "^NDX", "ESPO", "HERO"];
+const BENCH = ["^GSPC", "^NDX", "ESPO", "HERO", "METV", "GAMR", "NERD"];
 const isBench = (url: string) => BENCH.some((b) => url.startsWith(`/api/stock/${encodeURIComponent(b)}?`));
 let stockStatus: Record<string, number> = {};
 let stockHang = false; // stock requests never answer, to look at a retry in flight
@@ -171,7 +174,7 @@ describe("CompanyList", () => {
   it("loads My list's quotes first, then the rest of All in the background", async () => {
     hangTickers = new Set(["TTWO"]);
     render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
-    await waitFor(() => expect(calls.filter((c) => isBench(c.url))).toHaveLength(4));
+    await waitFor(() => expect(calls.filter((c) => isBench(c.url))).toHaveLength(BENCH.length));
     const companyCalls = () =>
       calls.filter((c) => c.url.startsWith("/api/stock/") && !isBench(c.url)).map((c) => c.url.split("?")[0]);
     // While My list is still loading, nothing else is fetched.
@@ -241,7 +244,7 @@ describe("CompanyList", () => {
 describe("CompanyList benchmarks", () => {
   const card = (id: string) => screen.getByTestId(`benchmark-${id}`);
 
-  it("shows My list and the four benchmarks with their range change", async () => {
+  it("shows My list and the benchmarks, gaming ETFs included, with their range change", async () => {
     watched = ["tt", "ea"];
     render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
     // My list is TTWO +4% and EA -1%, equal weight: +1.5%.
@@ -250,6 +253,9 @@ describe("CompanyList benchmarks", () => {
     expect(card("^NDX").textContent).toContain("▲3.0%");
     expect(card("ESPO").textContent).toContain("▲5.0%");
     expect(card("HERO").textContent).toContain("▼2.0%");
+    expect(card("METV").textContent).toContain("▲1.0%");
+    expect(card("GAMR").textContent).toContain("▲0.5%");
+    expect(card("NERD").textContent).toContain("▼0.5%");
   });
 
   it("draws My list, ESPO and the S&P 500 first, and a card toggles its line", async () => {

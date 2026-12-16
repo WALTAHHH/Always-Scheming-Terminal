@@ -14,6 +14,9 @@ export const BENCHMARKS: Benchmark[] = [
   { symbol: "^NDX", label: "Nasdaq 100", color: "#c4b5fd" },
   { symbol: "ESPO", label: "ESPO", detail: "video gaming ETF", color: "#f5c542" },
   { symbol: "HERO", label: "HERO", detail: "video games ETF", color: "#ff9f6b" },
+  { symbol: "METV", label: "METV", detail: "metaverse ETF", color: "#e879f9" },
+  { symbol: "GAMR", label: "GAMR", detail: "video game leaders ETF", color: "#2dd4bf" },
+  { symbol: "NERD", label: "NERD", detail: "Roundhill video games ETF", color: "#a3e635" },
 ];
 
 export const MY_LIST_SERIES = "mine";
