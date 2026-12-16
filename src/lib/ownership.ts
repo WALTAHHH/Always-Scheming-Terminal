@@ -117,16 +117,6 @@ function formatStake(n: number): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
 }
 
-/** Until migration 033 runs: the old single parent, shown as a parent link. */
-export function ownershipFromParent(parent: OwnershipEntityRef | null): EntityOwnership {
-  return {
-    owners: parent
-      ? [{ id: `parent:${parent.id}`, role: "controlling", stake_pct: null, since: null, until: null, source_url: null, entity: parent }]
-      : [],
-    holdings: [],
-  };
-}
-
 export type OwnershipInputResult =
   | {
       ok: true;

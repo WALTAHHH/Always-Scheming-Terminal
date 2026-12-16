@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   controllingOwner,
   describeLink,
-  ownershipFromParent,
   parseOwnershipInput,
   splitOwnership,
   type OwnershipRow,
@@ -66,9 +65,10 @@ describe("controllingOwner", () => {
     expect(controllingOwner(own)).toBeNull();
   });
 
-  it("finds the current parent, including one carried over from parent_id", () => {
-    expect(controllingOwner(ownershipFromParent({ id: CVC, canonical_name: "Amazon" }))?.entity.canonical_name).toBe("Amazon");
-    expect(controllingOwner(ownershipFromParent(null))).toBeNull();
+  it("finds the current parent, and none when there is no owner", () => {
+    const own = splitOwnership(JAGEX, [row({ owner_id: CVC, role: "controlling" })], names);
+    expect(controllingOwner(own)?.entity.id).toBe(CVC);
+    expect(controllingOwner({ owners: [], holdings: [] })).toBeNull();
   });
 });
 

@@ -230,7 +230,6 @@ export type Database = {
           ticker: string | null
           exchange: string | null
           is_public: boolean | null
-          parent_id: string | null
           description: string | null
         }
         Insert: {
@@ -246,7 +245,6 @@ export type Database = {
           ticker?: string | null
           exchange?: string | null
           is_public?: boolean | null
-          parent_id?: string | null
           description?: string | null
         }
         Update: {
@@ -262,7 +260,6 @@ export type Database = {
           ticker?: string | null
           exchange?: string | null
           is_public?: boolean | null
-          parent_id?: string | null
           description?: string | null
         }
         Relationships: []

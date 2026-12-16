@@ -89,7 +89,6 @@ function entityFromWatchEntry(entry: WatchlistEntry): EntityData | null {
     ticker: entry.entity.ticker,
     exchange: entry.entity.exchange,
     is_public: !!entry.entity.ticker,
-    parent_id: null,
     description: null,
     ir_url: null,
     sec_url: null,

@@ -26,12 +26,11 @@ As of 2026-12-16. Last commit on `main`: 2026-12-16 (shared stock quotes).
 ## Constraints
 - Public repo. `main` is protected by ruleset `protect-main`: PR required, Code Owner review on the paths in `.github/CODEOWNERS`, Vercel check, squash only, linear history, no bypass.
 - Cloud PRs are authored as `WALTAHHH` and cannot get Code Owner approval; code-owned changes go through `waltahhh-claude` on Matt's PC.
-- Matt runs SQL on the live database. Migration files `003` to `034` on `main`, with `011` used twice. `030` is held by the API keys branch and `035` by the branch that drops `entities.parent_id`, so the next free number is `036`.
+- Matt runs SQL on the live database. Migration files `003` to `035`, with `011` used twice; `030` (API keys lock-down, applied live) is on its own PR. The next free number is `036`. `035_drop_entity_parent_id.sql` is run only after the code that stops reading `entities.parent_id` is deployed.
 - Ingestion and signal extraction run once a day (Vercel crons at 08:00 and 08:15 UTC).
 - Supabase project ref `ekynojgesnxhjtblwbyq`.
 
 ## Next up
-- Drop `entities.parent_id` (decision 008): the code must be deployed before migration 035 runs.
 - Launch gate: Matt uses AST himself regularly (`docs/context.md`).
 - End-to-end `ast_brief` walkthrough.
 - Tester outreach, gated on quality.

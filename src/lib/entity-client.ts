@@ -17,7 +17,6 @@ export interface EntityData {
   ticker: string | null;
   exchange: string | null;
   is_public: boolean;
-  parent_id: string | null;
   description: string | null;
   ir_url: string | null;
   sec_url: string | null;
