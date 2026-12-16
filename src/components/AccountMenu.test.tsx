@@ -9,13 +9,16 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { AccountMenu } from "./AccountMenu";
+import { ThemeProvider } from "./ThemeProvider";
 
 afterEach(cleanup);
 
 function open(props: Partial<Parameters<typeof AccountMenu>[0]> = {}) {
   const onSignOut = vi.fn();
   render(
-    <AccountMenu initials="MA" displayName="Matt" email="m@example.com" isAdmin={false} onSignOut={onSignOut} {...props} />
+    <ThemeProvider>
+      <AccountMenu initials="MA" displayName="Matt" email="m@example.com" isAdmin={false} onSignOut={onSignOut} {...props} />
+    </ThemeProvider>
   );
   const button = screen.getByTestId("account-menu-button");
   fireEvent.click(button);
@@ -23,15 +26,26 @@ function open(props: Partial<Parameters<typeof AccountMenu>[0]> = {}) {
 }
 
 describe("AccountMenu", () => {
-  it("opens a menu with profile, watchlist, theme, API, RSS and sign out", () => {
+  it("opens a menu with settings, watchlist, theme, API, RSS and sign out", () => {
     const { button } = open();
     expect(button.getAttribute("aria-expanded")).toBe("true");
     const menu = screen.getByTestId("account-menu");
-    for (const label of ["Profile & API keys", "My watchlist", "Light mode", "API explorer", "RSS feed", "Sign out"]) {
+    for (const label of ["Settings", "My watchlist", "Dark mode", "API explorer", "RSS feed", "Sign out"]) {
       expect(menu.textContent).toContain(label);
     }
     expect(menu.textContent).not.toContain("Admin");
     expect(screen.getByText("My watchlist").getAttribute("href")).toBe("/?watch=1");
+    expect(screen.getByText("Settings").getAttribute("href")).toBe("/profile");
+  });
+
+  it("shows the theme as a switch that flips and keeps the menu open", () => {
+    open();
+    const sw = screen.getByRole("switch", { name: "Dark mode" });
+    expect(sw.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(sw);
+    expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("false");
+    expect(document.documentElement.classList.contains("light")).toBe(true);
+    expect(screen.getByTestId("account-menu")).toBeTruthy();
   });
 
   it("shows Admin only to admins", () => {
