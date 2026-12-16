@@ -31,9 +31,9 @@ import {
   type LoadState,
 } from "./load-state";
 
-// Default watchlist alert threshold (spec §2.3 + Matt's decision: 0.75, not 0.65).
+// Default watchlist alert threshold: 0.65 since the rubric-v2 rescale (decision 010, migration 034).
 // Mirrors the DB default on user_preferences.watchlist_min_score.
-const DEFAULT_WATCHLIST_MIN_SCORE = 0.75;
+const DEFAULT_WATCHLIST_MIN_SCORE = 0.65;
 
 // a11y (WCAG 2.4.1 — axe `skip-link`, "Bypass Blocks"): a keyboard/AT user must
 // be able to jump past the repeated Header chrome straight to the page's main

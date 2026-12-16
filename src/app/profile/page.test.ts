@@ -642,8 +642,8 @@ describe('R3 — notifications: relevance levels + digest copy', () => {
     expect(levels).toContain('Balanced')
     expect(levels).toContain('Broad')
     expect(levels).toContain('0.9')
-    expect(levels).toContain('0.75')
-    expect(levels).toContain('0.5')
+    expect(levels).toContain('0.65')
+    expect(levels).toContain('0.45')
   })
 
   test('the digest copy states Monday UTC / Sunday afternoon Pacific accurately', () => {

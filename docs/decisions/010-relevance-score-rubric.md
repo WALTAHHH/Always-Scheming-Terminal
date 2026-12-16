@@ -14,6 +14,8 @@ Two code paths scored signals with different prompts (ingest: "0 = noise, 1 = ma
 - `raw_llm_output` carries the ratings and `scoring_version: "rubric-v2"`.
 - Ingest stamps `signals_extracted_at` once it has scored an item, stored or not, so the daily route doesn't pay for a second Gemini call on it.
 
+- Email alert levels are rescaled to match (Matt, 2026-12-16): Top signals only 0.90 (unchanged), Balanced 0.75 to 0.65 (the default), Broad 0.50 to 0.45. Migration 034 moves stored values and the column default; rollback in `supabase/ops/034_rollback.sql`.
+
 ## Alternatives
 - A written 0-1 rubric with bands: tried first in the preview. Scores still bunched at 0.75.
 - Keeping two prompts: the two paths would keep disagreeing.
