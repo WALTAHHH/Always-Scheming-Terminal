@@ -6,6 +6,7 @@ import { safeRedirectTarget } from "@/lib/safe-redirect";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { LOGIN_TABPANEL_ID, nextTab, tabDomId, type LoginTab } from "./tabs";
+import { SET_PASSWORD_PATH, hasEmailLink } from "@/lib/auth-link";
 
 /**
  * Where to send the user after a successful sign-in.
@@ -49,6 +50,15 @@ export default function LoginPage() {
   const [resetPasswordMessage, setResetPasswordMessage] = useState<{type: 'error' | 'success', text: string} | null>(null);
   const router = useRouter();
   const supabase = createAuthBrowserClient();
+
+  // An invite link lands here with its sign-in tokens in the URL hash, which
+  // the server never sees. Hand it to the page that signs the person in and
+  // asks for a password. (`?code=` links are forwarded by the middleware.)
+  useEffect(() => {
+    if (hasEmailLink("", window.location.hash)) {
+      window.location.replace(`${SET_PASSWORD_PATH}${window.location.hash}`);
+    }
+  }, []);
 
   useEffect(() => {
     if (!loading) {
@@ -142,7 +152,9 @@ export default function LoginPage() {
       return;
     }
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email);
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}${SET_PASSWORD_PATH}`,
+      });
       if (error) throw error;
       setResetPasswordMessage({type: 'success', text: 'Password reset email sent — check your inbox.'});
     } catch (err: unknown) {
