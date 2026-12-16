@@ -8,7 +8,7 @@ Access to the web app is by invitation, so its pages redirect signed-out visitor
 
 - [OpenAPI specification](https://terminal.always-scheming.com/api/v1/openapi.json): the REST API under `/api/v1`, with request and response schemas
 - [Signals](https://terminal.always-scheming.com/api/v1/signals): `GET /api/v1/signals`, no key needed. Investment signals with type, relevance score and tagged companies; filter by `signal_type`, `company`, `min_score`, `since`, `until`
-- [Signal by id](https://terminal.always-scheming.com/api/v1/signals/{id}): `GET /api/v1/signals/{id}`, no key needed
+- Signal by id: `GET /api/v1/signals/{id}`, no key needed
 - [Health](https://terminal.always-scheming.com/api/v1/health): `GET /api/v1/health`, no key needed
 - Items: `GET /api/v1/items`, key needed. News items with source, date, tags and scores
 - Entities: `GET /api/v1/entities`, key needed. Gaming companies with tickers, segments, aliases and ownership

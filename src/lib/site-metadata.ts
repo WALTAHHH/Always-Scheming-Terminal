@@ -79,9 +79,8 @@ export function siteJsonLd(siteUrl: string = getSiteUrl()): Record<string, unkno
           "REST API (/api/v1) and MCP server for gaming-industry news items, investment signals, companies and RAG briefs. API key required for most endpoints.",
         // The API explorer needs sign-in, so the spec is the public documentation.
         documentation: abs(DISCOVERY.openapi),
-        termsOfService: siteUrl,
         provider: { "@id": org["@id"] },
-        url: abs("/api/v1"),
+        url: abs(DISCOVERY.openapi),
         subjectOf: [
           { "@type": "DigitalDocument", name: "OpenAPI specification", url: abs(DISCOVERY.openapi), encodingFormat: "application/json" },
           { "@type": "DigitalDocument", name: "MCP discovery file", url: abs(DISCOVERY.mcp), encodingFormat: "application/json" },
