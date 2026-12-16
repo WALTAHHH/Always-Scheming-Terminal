@@ -3,6 +3,7 @@ import {
   buildQuoteFromChartMeta,
   isUnavailableSymbolMessage,
   quoteHasPrice,
+  stockRangeWindow,
 } from "./stock-quote";
 import { rateLimit, RATE_LIMITS } from "./rate-limit";
 
@@ -118,5 +119,33 @@ describe("stock rate limit vs the ticker bar fan-out", () => {
       rateLimit(`stock:${ip}`, RATE_LIMITS.stock);
     }
     expect(rateLimit(`stock:${ip}`, RATE_LIMITS.stock).success).toBe(false);
+  });
+});
+describe("stockRangeWindow", () => {
+  const now = new Date("2026-12-16T15:00:00Z");
+  const daysBack = (range: string) =>
+    Math.round((now.getTime() - stockRangeWindow(range, now).period1.getTime()) / 86_400_000);
+
+  it("counts each range back from the time asked, not from server start", () => {
+    expect(daysBack("1d")).toBe(1);
+    const later = new Date(now.getTime() + 3 * 86_400_000);
+    expect(stockRangeWindow("1d", later).period1.toISOString()).toBe("2026-12-18T15:00:00.000Z");
+  });
+
+  it("gives 6M its own six-month window instead of one month", () => {
+    expect(daysBack("6mo")).toBe(182);
+    expect(stockRangeWindow("6mo", now).interval).toBe("1d");
+  });
+
+  it("covers every range the app asks for", () => {
+    expect([daysBack("5d"), daysBack("1mo"), daysBack("3mo"), daysBack("1y"), daysBack("5y")]).toEqual([5, 30, 90, 365, 1825]);
+    expect(stockRangeWindow("1d", now).interval).toBe("5m");
+    expect(stockRangeWindow("1y", now).interval).toBe("1wk");
+    expect(stockRangeWindow("ytd", now).period1.getFullYear()).toBe(2026);
+    expect(stockRangeWindow("ytd", now).period1.getMonth()).toBe(0);
+  });
+
+  it("falls back to one month for an unknown range", () => {
+    expect(daysBack("bogus")).toBe(30);
   });
 });

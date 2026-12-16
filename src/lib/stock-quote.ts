@@ -98,3 +98,39 @@ export function buildQuoteFromChartMeta(
     exchange: meta?.exchangeName ?? "",
   };
 }
+
+export type ChartInterval = "1d" | "1wk" | "1mo" | "1h" | "5m";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The chart window for a range, counted back from `now`. Worked out on each
+ * request: a table built once at module load kept the server's start time, so
+ * a long-lived instance's "1D" chart grew to cover every day since it started.
+ * Unknown ranges fall back to one month.
+ */
+export function stockRangeWindow(
+  range: string,
+  now: Date = new Date()
+): { period1: Date; interval: ChartInterval } {
+  const back = (days: number) => new Date(now.getTime() - days * DAY_MS);
+  switch (range) {
+    case "1d":
+      return { period1: back(1), interval: "5m" };
+    case "5d":
+      return { period1: back(5), interval: "1h" };
+    case "3mo":
+      return { period1: back(90), interval: "1d" };
+    case "6mo":
+      return { period1: back(182), interval: "1d" };
+    case "ytd":
+      return { period1: new Date(now.getFullYear(), 0, 1), interval: "1d" };
+    case "1y":
+      return { period1: back(365), interval: "1wk" };
+    case "5y":
+      return { period1: back(5 * 365), interval: "1mo" };
+    case "1mo":
+    default:
+      return { period1: back(30), interval: "1d" };
+  }
+}

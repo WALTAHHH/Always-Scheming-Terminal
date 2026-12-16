@@ -21,6 +21,7 @@ import {
   type SortKey,
 } from "@/lib/companies-list";
 import { unwatchEntity, watchEntity, WATCHLIST_CHANGED_EVENT, type WatchlistEntry } from "@/lib/watchlist";
+import { fetchStock, type StockPriority } from "@/lib/stock-client";
 import { openCompanyDrawer } from "./CompanyDrawer";
 import { BenchmarkStrip, type BenchmarkEntry } from "./BenchmarkStrip";
 import { CompanyTable } from "./CompanyTable";
@@ -215,8 +216,9 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
     () => (onScreenSettled ? publicCompanies(known).map((e) => e.ticker!) : []),
     [known, onScreenSettled]
   );
-  // The /api/stock budget (120 a minute per IP) is shared with the ticker bar,
-  // so background loading runs two at a time, only for the range on screen,
+  // The /api/stock budget (120 a minute per IP) is shared with the ticker bar
+  // (src/lib/stock-client.ts caches and paces both), so background loading
+  // runs two at a time, only for the range on screen,
   // and stops for good after the first rate-limit answer.
   const rangeNow = useRef(range);
   rangeNow.current = range;
@@ -240,7 +242,14 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
       queued.current.delete(`${t}:${range}`); // the fast lane takes it from the background queue
     }
     for (const t of extra) queued.current.add(`${t}:${range}`);
-    const retryLater = (key: string) => {
+    const retryLater = (key: string, counts = true) => {
+      if (!counts) {
+        // Nothing was sent (a rate-limit pause is on): try again later
+        // without spending one of the ticker's attempts.
+        requested.current.delete(key);
+        scheduleRetry();
+        return;
+      }
       const n = (attempts.current.get(key) ?? 0) + 1;
       attempts.current.set(key, n);
       if (n >= MAX_QUOTE_ATTEMPTS) return; // give up; the row stays "no quote"
@@ -256,21 +265,19 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
         return next;
       });
     markLoading(tickers.map((t) => `${t}:${range}`));
-    const load = async (ticker: string) => {
+    const load = async (ticker: string, priority: StockPriority = "high") => {
       const key = `${ticker}:${range}`;
       let entry: StockEntry = { quote: null, history: [], loading: false };
       try {
-        const res = await fetch(
-          `/api/stock/${encodeURIComponent(ticker)}?range=${config.range}&interval=${config.interval}`
-        );
+        const res = await fetchStock(ticker, config.range, priority);
         if (res.status === 429) backgroundOk.current = false;
-        const data = res.ok ? await res.json() : null;
+        const data = res.data;
         if (data?.quote) {
           entry = { quote: data.quote, history: data.history ?? [], loading: false };
         } else if (!data?.unavailable) {
           // Rate limit or a passing Yahoo fault: try again later. A symbol
           // Yahoo does not know ("unavailable") is not retried.
-          retryLater(key);
+          retryLater(key, !res.paused);
         }
       } catch {
         retryLater(key);
@@ -287,7 +294,7 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
       if (unmounted.current) return;
       requested.current.add(key);
       markLoading([key]);
-      await load(ticker);
+      await load(ticker, "low");
     };
     if (tickers.length) void mapLimited(tickers, 6, load);
     if (extra.length) void mapLimited(extra, 2, loadInBackground);

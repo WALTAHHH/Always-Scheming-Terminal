@@ -1,0 +1,153 @@
+/**
+ * Browser-side access to `/api/stock/<ticker>`, shared by every component that
+ * shows quotes (the header ticker bar and the Companies list).
+ *
+ * The route allows 120 requests a minute per IP. The ticker bar alone asks for
+ * every public company (about 45), and it remounts on every page because each
+ * page renders its own Header. Opening Markets from the feed used to spend that
+ * twice, then the Companies list asked for the same 1D quotes again, so a
+ * reader could hit the limit within a minute. This module:
+ *
+ * - keeps answers for a short while (2 minutes for 1D, the server's own cache
+ *   time; 5 minutes for longer ranges), so a remount or a second component
+ *   reuses them instead of asking again;
+ * - shares one request between callers that ask for the same quote at once;
+ * - pauses every request after a rate-limit answer until the server's
+ *   Retry-After time has passed, instead of spending more of the budget on
+ *   answers that will also be 429;
+ * - runs at most MAX_IN_FLIGHT requests at once, with "high" requests (what
+ *   the reader is looking at) ahead of "low" ones (ticker bar, background).
+ */
+import type { StockResponse } from "@/app/api/stock/[ticker]/route";
+
+export interface StockFetchResult {
+  /** HTTP status; 0 when the request failed before an answer came back. */
+  status: number;
+  data: StockResponse | null;
+  /** True when no request was made because a rate-limit pause is on. */
+  paused?: boolean;
+}
+
+export type StockPriority = "high" | "low";
+
+export const MAX_IN_FLIGHT = 6;
+/** Pause after a 429 that carries no usable Retry-After header. */
+export const DEFAULT_PAUSE_MS = 20_000;
+const MAX_PAUSE_MS = 60_000;
+const REQUEST_TIMEOUT_MS = 20_000;
+
+/** How long an answer is reused, by range. */
+export function cacheMs(range: string): number {
+  return range === "1d" ? 2 * 60_000 : 5 * 60_000;
+}
+
+interface State {
+  cache: Map<string, { at: number; result: StockFetchResult }>;
+  inflight: Map<string, Promise<StockFetchResult>>;
+  pausedUntil: number;
+  active: number;
+  waiting: { priority: StockPriority; start: () => void }[];
+}
+
+function freshState(): State {
+  return { cache: new Map(), inflight: new Map(), pausedUntil: 0, active: 0, waiting: [] };
+}
+
+let state = freshState();
+
+/** Tests only: forget cached answers, pauses and queued work. */
+export function resetStockClient(): void {
+  state = freshState();
+}
+
+/** Milliseconds until requests resume after a rate-limit answer (0 when not paused). */
+export function stockPauseRemaining(now = Date.now()): number {
+  return Math.max(0, state.pausedUntil - now);
+}
+
+function key(ticker: string, range: string): string {
+  return `${ticker.toUpperCase()}:${range}`;
+}
+
+function pauseFor(retryAfter: string | null): number {
+  const seconds = Number(retryAfter);
+  if (!retryAfter || !Number.isFinite(seconds) || seconds <= 0) return DEFAULT_PAUSE_MS;
+  return Math.min(seconds * 1000, MAX_PAUSE_MS);
+}
+
+function acquire(s: State, priority: StockPriority): Promise<void> {
+  if (s.active < MAX_IN_FLIGHT) {
+    s.active++;
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    const entry = { priority, start: () => resolve() };
+    if (priority === "high") {
+      // Ahead of every low request, behind earlier high ones.
+      const firstLow = s.waiting.findIndex((w) => w.priority === "low");
+      if (firstLow === -1) s.waiting.push(entry);
+      else s.waiting.splice(firstLow, 0, entry);
+    } else {
+      s.waiting.push(entry);
+    }
+  });
+}
+
+function release(s: State): void {
+  const next = s.waiting.shift();
+  if (next) next.start(); // the slot passes straight to the next request
+  else s.active--;
+}
+
+/** A cached answer that is still fresh, without making a request. */
+export function peekStock(ticker: string, range: string, now = Date.now()): StockFetchResult | null {
+  const hit = state.cache.get(key(ticker, range));
+  return hit && now - hit.at < cacheMs(range) ? hit.result : null;
+}
+
+/**
+ * Quote and history for one ticker and range. Never throws. While a rate-limit
+ * pause is on, answers `{ status: 429 }` at once without asking the server.
+ */
+export function fetchStock(
+  ticker: string,
+  range: string,
+  priority: StockPriority = "high"
+): Promise<StockFetchResult> {
+  const s = state;
+  const k = key(ticker, range);
+  const cached = peekStock(ticker, range);
+  if (cached) return Promise.resolve(cached);
+  const pending = s.inflight.get(k);
+  if (pending) return pending;
+  if (Date.now() < s.pausedUntil) return Promise.resolve({ status: 429, data: null, paused: true });
+
+  const run = (async (): Promise<StockFetchResult> => {
+    await acquire(s, priority);
+    try {
+      // The pause may have started while this request waited for a slot.
+      if (Date.now() < s.pausedUntil) return { status: 429, data: null, paused: true };
+      const res = await fetch(`/api/stock/${encodeURIComponent(ticker)}?range=${encodeURIComponent(range)}`, {
+        // A request that never answers would hold its slot, and every later
+        // caller of the same quote, for good.
+        signal: typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(REQUEST_TIMEOUT_MS) : undefined,
+      });
+      if (res.status === 429) {
+        s.pausedUntil = Math.max(s.pausedUntil, Date.now() + pauseFor(res.headers.get("Retry-After")));
+        return { status: 429, data: null };
+      }
+      const data = res.ok ? ((await res.json()) as StockResponse) : null;
+      const result = { status: res.status, data };
+      // Keep only real answers: a quote, or a symbol Yahoo does not know.
+      if (data && (data.quote || data.unavailable)) s.cache.set(k, { at: Date.now(), result });
+      return result;
+    } catch {
+      return { status: 0, data: null };
+    } finally {
+      release(s);
+      s.inflight.delete(k);
+    }
+  })();
+  s.inflight.set(k, run);
+  return run;
+}
