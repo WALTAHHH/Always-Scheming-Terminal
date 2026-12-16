@@ -699,6 +699,17 @@
             "type": "integer",
             "description": "How many stored items with signals were on the same story before duplicates were merged."
           },
+          "relevance_factors": {
+            "type": "object",
+            "nullable": true,
+            "description": "The ratings the relevance score is computed from (null for signals scored before December 2026). Score = 0.05 + 0.55 x listed_impact/3 + 0.25 x scale/3 + 0.15 x certainty/2; roundups and commentary are capped at 0.35.",
+            "properties": {
+              "listed_impact": { "type": "integer", "minimum": 0, "maximum": 3, "description": "How much the news could move a listed company's share price." },
+              "scale": { "type": "integer", "minimum": 0, "maximum": 3, "description": "Who is involved: one small company (0) to the whole sector (3)." },
+              "certainty": { "type": "integer", "minimum": 0, "maximum": 2, "description": "Rumour (0), reported (1) or confirmed (2)." },
+              "format": { "type": "string", "enum": ["news", "roundup", "commentary"] }
+            }
+          },
           "companies": {
             "type": "array",
             "items": {

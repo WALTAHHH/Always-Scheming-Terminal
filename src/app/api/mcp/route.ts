@@ -6,6 +6,7 @@ import type { Database } from "@/lib/database.types";
 import { requireApiKey } from "@/lib/api-auth";
 import { generateEmbedding } from "@/lib/embeddings";
 import { z } from "zod";
+import { shapeSignals, SIGNAL_SELECT, type RawSignalRow } from "@/lib/signals-api";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -68,7 +69,7 @@ function buildMcpServer() {
   // Tool: get_signals
   server.tool(
     "ast_get_signals",
-    "Get recent investment signals (M&A, fundraising, earnings, layoffs, leadership…) extracted from gaming industry news.",
+    "Get recent investment signals (M&A, fundraising, earnings, layoffs, leadership…) extracted from gaming industry news. Each signal has a relevance score (0-1) with a one-sentence reasoning and the ratings it is computed from (listed_impact 0-3, scale 0-3, certainty 0-2, format), and report_count for how many reports of the same story were merged into it.",
     {
       limit: z
         .number()
@@ -102,35 +103,15 @@ function buildMcpServer() {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       let q = (sb as any)
         .from("signals")
-        .select(
-          `id, signal_type, summary, investment_relevance_score, created_at,
-           content:content_id (id, title, url, published_at,
-             content_tags (value, dimension, entity_id))`
-        )
+        .select(SIGNAL_SELECT)
         .gte("investment_relevance_score", min_score)
         .order("created_at", { ascending: false })
         .limit(limit);
       if (signal_type) q = q.eq("signal_type", signal_type);
       const { data, error } = await q;
       if (error) throw new Error(error.message);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const signals = (data ?? []).map((s: any) => ({
-        id: s.id,
-        signal_type: s.signal_type,
-        summary: s.summary,
-        investment_relevance_score: s.investment_relevance_score,
-        companies: (s.content?.content_tags ?? [])
-          .filter(
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            (t: any) => t.dimension === "company" && t.entity_id !== null
-          )
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          .map((t: any) => t.value),
-        title: s.content?.title ?? "",
-        url: s.content?.url ?? "",
-        published_at: s.content?.published_at ?? null,
-        created_at: s.created_at,
-      }));
+      // Same fields and same-story merging as /api/v1/signals.
+      const signals = shapeSignals((data ?? []) as RawSignalRow[]);
       return {
         content: [{ type: "text" as const, text: JSON.stringify(signals, null, 2) }],
       };
