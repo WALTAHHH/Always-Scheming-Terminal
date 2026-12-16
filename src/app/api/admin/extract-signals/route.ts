@@ -3,14 +3,16 @@ import { createClient } from "@supabase/supabase-js";
 import { requireAdmin } from "@/lib/admin-auth";
 import { hasValidCronSecret, chainDepth, chainHeaders, shouldChain } from "@/lib/cron-auth";
 import { fanOutAlerts, sendWeeklyDigests, type WeeklyDigestResult } from "@/lib/alerts";
+import {
+  loadCompanyContext,
+  rawOutput,
+  scoreArticle,
+  SCORING_MODEL,
+  SIGNAL_MIN_SCORE,
+} from "@/lib/signal-scoring";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
-
-const VALID_SIGNAL_TYPES = new Set([
-  "acquisition", "fundraising", "earnings", "layoffs", "leadership",
-  "product_launch", "regulatory", "platform_change", "macro",
-]);
 
 function inferLikelySignalTypes(categories: string[]): string[] {
   const mapping: Record<string, string[]> = {
@@ -43,76 +45,6 @@ function getServiceClient() {
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
     { auth: { persistSession: false } }
   );
-}
-
-async function callGemini(title: string, body: string, companies: string[], categories: string[]): Promise<{
-  signal_type: string;
-  summary: string;
-  investment_relevance_score: number;
-  reasoning: string;
-} | { error: string }> {
-  const apiKey = process.env.GOOGLE_AI_API_KEY;
-  if (!apiKey) return { error: "GOOGLE_AI_API_KEY not set" };
-
-  // Truncate body to first 1500 chars
-  const truncatedBody = body ? body.slice(0, 1500) : "";
-
-  const prompt = `You are a financial analyst specializing in the gaming industry. Extract a structured investment signal from this article.
-
-Title: ${title}
-Body: ${truncatedBody}
-Companies: ${companies.join(", ") || "none"}
-Categories: ${categories.join(", ") || "none"}
-
-Return ONLY valid JSON, no markdown:
-{"signal_type":"acquisition|fundraising|earnings|layoffs|leadership|product_launch|regulatory|platform_change|macro","summary":"ONE declarative sentence, max 100 chars. State the specific fact: company, action, number if known. BAD: 'Xbox is undergoing restructuring.' GOOD: 'Microsoft cuts 3,200 Xbox roles, closing Bethesda studios.'","investment_relevance_score":0.0-1.0,"reasoning":"1-2 sentences"}`;
-
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 10000);
-
-  try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${apiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0, maxOutputTokens: 300 },
-        }),
-        signal: controller.signal,
-      }
-    );
-    clearTimeout(timeoutId);
-
-    if (!res.ok) {
-      const body = await res.text();
-      return { error: `Gemini ${res.status}: ${body.slice(0, 200)}` };
-    }
-
-    const data = await res.json();
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-    if (!text) return { error: "Empty Gemini response" };
-
-    const clean = text.replace(/```json\n?/g, "").replace(/```\n?/g, "").trim();
-    const parsed = JSON.parse(clean);
-
-    if (!VALID_SIGNAL_TYPES.has(parsed.signal_type)) {
-      return { error: `Invalid signal_type: "${parsed.signal_type}"` };
-    }
-    if (typeof parsed.investment_relevance_score !== "number") {
-      return { error: `Invalid score: ${parsed.investment_relevance_score}` };
-    }
-    if (!parsed.summary) {
-      return { error: "Missing summary" };
-    }
-
-    return parsed;
-  } catch (err: unknown) {
-    clearTimeout(timeoutId);
-    const msg = err instanceof Error ? err.message : String(err);
-    return { error: msg.includes("abort") ? "Gemini timeout (10s)" : `Gemini error: ${msg}` };
-  }
 }
 
 async function checkDuplicateSignal(
@@ -248,6 +180,9 @@ async function runExtraction(depth: number) {
   });
 
   const results: { id: string; title: string; status: string; detail?: string }[] = [];
+  const apiKey = process.env.GOOGLE_AI_API_KEY ?? "";
+  // Company context (listed or private, market cap, segment) for the whole batch.
+  const companyContext = await loadCompanyContext(supabase, eligible.map((i) => i.id));
   // Ids of signals actually inserted this run — the alert fan-out input.
   const insertedSignalIds: string[] = [];
 
@@ -281,10 +216,16 @@ async function runExtraction(depth: number) {
       if (preDeduped) continue;
     }
 
-    const signal = await callGemini(item.title, item.body || "", companies, categories);
+    const scoredResult = apiKey
+      ? await scoreArticle(
+          { title: item.title, body: item.body || null, companyTags: companies, categories },
+          companyContext.forArticle(item.id, companies),
+          apiKey
+        )
+      : { error: "GOOGLE_AI_API_KEY not set" };
 
-    if ("error" in signal) {
-      results.push({ id: item.id, title: item.title.slice(0, 60), status: "llm_error", detail: signal.error });
+    if ("error" in scoredResult) {
+      results.push({ id: item.id, title: item.title.slice(0, 60), status: "llm_error", detail: scoredResult.error });
       // Still mark as processed to avoid retrying failed items
       await supabase
         .from("content")
@@ -293,7 +234,9 @@ async function runExtraction(depth: number) {
       continue;
     }
 
-        // Deduplication based on actual signal_type (post-Gemini)
+    const signal = scoredResult.scored;
+
+    // Deduplication based on actual signal_type (post-Gemini)
     const isDuplicate = await checkDuplicateSignal(supabase, companies, entityIds, signal.signal_type);
     if (isDuplicate) {
       results.push({ id: item.id, title: item.title.slice(0, 60), status: "deduped", detail: `Duplicate for ${signal.signal_type}` });
@@ -309,8 +252,8 @@ async function runExtraction(depth: number) {
       continue;
     }
 
-    // Score threshold
-    if (signal.investment_relevance_score < 0.65) {
+    // Score threshold (rubric v2, decision 010)
+    if (signal.investment_relevance_score < SIGNAL_MIN_SCORE) {
       results.push({ id: item.id, title: item.title.slice(0, 60), status: "low_score", detail: `Score ${signal.investment_relevance_score.toFixed(2)} below threshold` });
       await supabase.from("content").update({ signals_extracted_at: new Date().toISOString() }).eq("id", item.id);
       continue;
@@ -323,8 +266,8 @@ async function runExtraction(depth: number) {
         signal_type: signal.signal_type,
         summary: signal.summary,
         investment_relevance_score: signal.investment_relevance_score,
-        raw_llm_output: signal as any,
-        model_used: "gemini-2.5-flash-lite",
+        raw_llm_output: rawOutput(signal) as any,
+        model_used: SCORING_MODEL,
       })
       .select("id");
 
