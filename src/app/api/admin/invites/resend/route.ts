@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { requireAdmin } from "@/lib/admin-auth";
+import { sendAccessEmail } from "@/lib/invite-email";
 
 export const runtime = "nodejs";
 
@@ -33,13 +34,12 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const { error: inviteError } = await serviceClient.auth.admin.inviteUserByEmail(email.trim().toLowerCase(), {
-      redirectTo: "https://terminal.always-scheming.com/auth/login",
-    });
-    if (inviteError) {
-      return NextResponse.json({ error: inviteError.message }, { status: 500 });
+    // An address that already has an account gets a set-password link instead.
+    const result = await sendAccessEmail(serviceClient, email.trim().toLowerCase());
+    if (result.sent === null) {
+      return NextResponse.json({ error: result.error }, { status: 500 });
     }
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, sent: result.sent });
   } catch (error) {
     const msg = error instanceof Error ? error.message : "Failed to resend invite";
     return NextResponse.json({ error: msg }, { status: 500 });

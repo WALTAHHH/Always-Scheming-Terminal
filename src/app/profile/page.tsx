@@ -19,6 +19,7 @@ import NotificationsCard from "@/components/profile/NotificationsCard";
 import SubscriptionCard from "@/components/profile/SubscriptionCard";
 import AccountCard from "@/components/profile/AccountCard";
 import ApiKeysCard from "@/components/profile/ApiKeysCard";
+import DisplayCard from "@/components/profile/DisplayCard";
 import { validateDisplayName } from "@/lib/display-name";
 import { useUnsavedGuard } from "@/components/profile/useUnsavedGuard";
 import { Header } from "@/components/Header";
@@ -454,7 +455,7 @@ export default function ProfilePage() {
         )}
 
         <h1 className="text-sm font-mono font-semibold uppercase tracking-wider text-ast-text mb-6">
-          Profile settings
+          Settings
         </h1>
 
         {/* IA shell (§2): 200px anchor rail (lg+) + 24px gap + 720px content.
@@ -522,6 +523,11 @@ export default function ProfilePage() {
             hasFollowing={watchlist.length > 0}
             writesDisabled={writesDisabled}
           />
+          </section>
+
+          {/* Display (this browser only: ticker speed) — #display */}
+          <section id="display" tabIndex={-1} className="scroll-mt-28">
+          <DisplayCard />
           </section>
 
           {/* 6. Subscription (stub) — #plan */}

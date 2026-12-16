@@ -10,6 +10,7 @@ vi.mock("./CompanyDrawer", () => ({ openCompanyDrawer: vi.fn() }));
 
 import { CompanyList, MAX_QUOTE_ATTEMPTS, formatPrice } from "./CompanyList";
 import { openCompanyDrawer } from "./CompanyDrawer";
+import { resetStockClient } from "@/lib/stock-client";
 
 const ent = (id: string, name: string, ticker: string, segment: string) => ({
   id, canonical_name: name, entity_type: "company", ticker, exchange: null, is_public: true,
@@ -29,8 +30,11 @@ const quotes: Record<string, number> = {
   "^NDX": 3,
   ESPO: 5,
   HERO: -2,
+  METV: 1,
+  GAMR: 0.5,
+  NERD: -0.5,
 };
-const BENCH = ["^GSPC", "^NDX", "ESPO", "HERO"];
+const BENCH = ["^GSPC", "^NDX", "ESPO", "HERO", "METV", "GAMR", "NERD"];
 const isBench = (url: string) => BENCH.some((b) => url.startsWith(`/api/stock/${encodeURIComponent(b)}?`));
 let stockStatus: Record<string, number> = {};
 let stockHang = false; // stock requests never answer, to look at a retry in flight
@@ -42,6 +46,7 @@ let signedIn = true;
 const calls: { url: string; method: string }[] = [];
 
 beforeEach(() => {
+  resetStockClient();
   watched = ["tt"];
   signedIn = true;
   stockStatus = {};
@@ -71,7 +76,10 @@ beforeEach(() => {
       if (m) {
         const t = decodeURIComponent(m[1]);
         if (stockHang || hangTickers.has(t)) return new Promise<Response>(() => {});
-        if (held.has(t)) await new Promise<void>((resolve) => held.set(t, resolve));
+        // Held by ticker ("EA") or by ticker and range ("EA@1mo").
+        const r = url.match(/[?&]range=([^&]+)/)?.[1];
+        const hk = held.has(`${t}@${r}`) ? `${t}@${r}` : held.has(t) ? t : null;
+        if (hk) await new Promise<void>((resolve) => held.set(hk, resolve));
         if (stockStatus[t]) return new Response(JSON.stringify({ error: "Rate limit exceeded" }), { status: stockStatus[t] });
         if (!(t in quotes)) return new Response(JSON.stringify({ quote: null, history: [] }));
         return new Response(
@@ -162,21 +170,22 @@ describe("CompanyList", () => {
     fireEvent.click(screen.getByRole("button", { name: "All · 4" }));
     await waitFor(() => expect(rowTickers()).toHaveLength(3));
     const ttwo = () => calls.filter((c) => c.url.startsWith("/api/stock/TTWO")).map((c) => c.url);
-    expect(ttwo()).toEqual(["/api/stock/TTWO?range=1mo&interval=1d"]);
+    expect(ttwo()).toEqual(["/api/stock/TTWO?range=1mo"]);
     rerender(<CompanyList items={[]} range="1y" onRangeChange={() => {}} />);
     await waitFor(() => expect(ttwo()).toHaveLength(2));
-    expect(ttwo()[1]).toBe("/api/stock/TTWO?range=1y&interval=1wk");
+    expect(ttwo()[1]).toBe("/api/stock/TTWO?range=1y");
   });
 
   it("loads My list's quotes first, then the rest of All in the background", async () => {
     hangTickers = new Set(["TTWO"]);
     render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
-    await waitFor(() => expect(calls.filter((c) => isBench(c.url))).toHaveLength(4));
+    await waitFor(() => expect(calls.filter((c) => isBench(c.url))).toHaveLength(BENCH.length));
     const companyCalls = () =>
       calls.filter((c) => c.url.startsWith("/api/stock/") && !isBench(c.url)).map((c) => c.url.split("?")[0]);
     // While My list is still loading, nothing else is fetched.
     expect(companyCalls()).toEqual(["/api/stock/TTWO"]);
     cleanup();
+    resetStockClient(); // a fresh page: the hung TTWO request is not shared
     hangTickers = new Set();
     calls.length = 0;
     render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
@@ -241,7 +250,7 @@ describe("CompanyList", () => {
 describe("CompanyList benchmarks", () => {
   const card = (id: string) => screen.getByTestId(`benchmark-${id}`);
 
-  it("shows My list and the four benchmarks with their range change", async () => {
+  it("shows My list and the benchmarks, gaming ETFs included, with their range change", async () => {
     watched = ["tt", "ea"];
     render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
     // My list is TTWO +4% and EA -1%, equal weight: +1.5%.
@@ -250,6 +259,9 @@ describe("CompanyList benchmarks", () => {
     expect(card("^NDX").textContent).toContain("▲3.0%");
     expect(card("ESPO").textContent).toContain("▲5.0%");
     expect(card("HERO").textContent).toContain("▼2.0%");
+    expect(card("METV").textContent).toContain("▲1.0%");
+    expect(card("GAMR").textContent).toContain("▲0.5%");
+    expect(card("NERD").textContent).toContain("▼0.5%");
   });
 
   it("draws My list, ESPO and the S&P 500 first, and a card toggles its line", async () => {
@@ -357,7 +369,8 @@ describe("CompanyList benchmarks", () => {
   });
 
   it("queues a dropped background quote again when the reader returns to its range", async () => {
-    held = new Map([["EA", () => {}], ["3659.T", () => {}]]);
+    // Only the 1M requests are held, so the 1Y ones cannot take their place.
+    held = new Map([["EA@1mo", () => {}], ["3659.T@1mo", () => {}]]);
     const { rerender } = render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
     await waitFor(() => expect(calls.some((c) => c.url.startsWith("/api/stock/3659.T?range=1mo"))).toBe(true));
     rerender(<CompanyList items={[]} range="1y" onRangeChange={() => {}} />);

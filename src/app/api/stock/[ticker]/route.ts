@@ -5,6 +5,7 @@ import {
   buildQuoteFromChartMeta,
   isUnavailableSymbolMessage,
   quoteHasPrice,
+  stockRangeWindow,
   type ChartMeta,
 } from "@/lib/stock-quote";
 import {
@@ -129,6 +130,7 @@ const CACHE_TTL: Record<string, number> = {
   "5d": 5 * 60 * 1000,      // 5 min for 1 week
   "1mo": 5 * 60 * 1000,     // 5 min
   "3mo": 10 * 60 * 1000,    // 10 min
+  "6mo": 10 * 60 * 1000,    // 10 min
   "ytd": 10 * 60 * 1000,    // 10 min
   "1y": 15 * 60 * 1000,     // 15 min
   "5y": 30 * 60 * 1000,     // 30 min for long-term
@@ -163,12 +165,6 @@ function setCache(key: string, data: StockResponse): void {
       }
     }
   }
-}
-
-// Helper to get start of year
-function getYTDStart(): Date {
-  const now = new Date();
-  return new Date(now.getFullYear(), 0, 1);
 }
 
 // Fundamentals cache (separate from price cache)
@@ -272,17 +268,6 @@ async function fetchFxRate(currency: string): Promise<FxRate | null> {
   return null;
 }
 
-// Map range strings to yahoo-finance2 period format
-const RANGE_MAP: Record<string, { period1: Date; interval: "1d" | "1wk" | "1mo" | "1h" | "5m" }> = {
-  "1d": { period1: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000), interval: "5m" },
-  "5d": { period1: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000), interval: "1h" },
-  "1mo": { period1: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000), interval: "1d" },
-  "3mo": { period1: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000), interval: "1d" },
-  "ytd": { period1: getYTDStart(), interval: "1d" },
-  "1y": { period1: new Date(Date.now() - 365 * 24 * 60 * 60 * 1000), interval: "1wk" },
-  "5y": { period1: new Date(Date.now() - 5 * 365 * 24 * 60 * 60 * 1000), interval: "1mo" },
-};
-
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ ticker: string }> }
@@ -335,10 +320,7 @@ export async function GET(
     // does not discard the data the other endpoint returned.
     const [quoteResult, chartResult] = await Promise.allSettled([
       yahooFinance.quote(ticker),
-      yahooFinance.chart(ticker, {
-        period1: RANGE_MAP[range]?.period1 || RANGE_MAP["1mo"].period1,
-        interval: RANGE_MAP[range]?.interval || "1d",
-      }),
+      yahooFinance.chart(ticker, stockRangeWindow(range)),
     ]);
 
     const chart =

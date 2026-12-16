@@ -3,12 +3,11 @@ import { KeyboardNav } from "@/components/KeyboardNav";
 import { FeedbackButton } from "@/components/FeedbackButton";
 import { PostHogProvider } from "@/components/PostHogProvider";
 import { ThemeProvider } from "@/components/ThemeProvider";
+import { jsonLdScript, siteJsonLd, siteMetadata } from "@/lib/site-metadata";
 import "./globals.css";
 
-export const metadata: Metadata = {
-  title: "Always Scheming | Terminal",
-  description: "Gaming industry intelligence, real-time.",
-};
+export const metadata: Metadata = siteMetadata();
+const jsonLd = jsonLdScript(siteJsonLd());
 
 export default function RootLayout({
   children,
@@ -57,6 +56,7 @@ export default function RootLayout({
           title="Always Scheming | Terminal RSS Feed"
           href="/api/feed.xml"
         />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
       </head>
       <body className="bg-ast-bg text-ast-text font-mono antialiased min-h-[100dvh]">
         <ThemeProvider>

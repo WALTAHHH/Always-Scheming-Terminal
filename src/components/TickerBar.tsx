@@ -1,8 +1,11 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, type CSSProperties } from "react";
 import { openCompanyDrawer } from "./CompanyDrawer";
 import styles from "./TickerBar.module.css";
+import { useTickerSpeed } from "./useTickerSpeed";
+import { tickerSeconds } from "@/lib/ticker-speed";
+import { fetchStock, stockPauseRemaining } from "@/lib/stock-client";
 
 type Ticker = string;
 
@@ -22,17 +25,9 @@ interface Entity {
 export function TickerBar() {
   const [entities, setEntities] = useState<Entity[]>([]);
   const [stocks, setStocks] = useState<StockData[]>([]);
-  const [scrollEnabled, setScrollEnabled] = useState<boolean>(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("ticker-scroll-enabled");
-      return saved !== null ? saved === "true" : true;
-    }
-    return true;
-  });
-
-  useEffect(() => {
-    localStorage.setItem("ticker-scroll-enabled", scrollEnabled.toString());
-  }, [scrollEnabled]);
+  const [speed] = useTickerSpeed();
+  const loopSeconds = tickerSeconds(speed);
+  const scrollEnabled = loopSeconds !== null;
 
   useEffect(() => {
     const fetchEntities = async () => {
@@ -56,52 +51,47 @@ export function TickerBar() {
     fetchEntities();
   }, []);
 
-  const fetchStock = useCallback(async (ticker: Ticker): Promise<Pick<StockData, "price" | "changePercent">> => {
-    try {
-      const res = await fetch(`/api/stock/${ticker}?range=1d`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      if (data.error) throw new Error(data.error);
-      return {
-        price: data.quote?.price ?? null,
-        changePercent: data.quote?.changePercent ?? null,
-      };
-    } catch (error) {
-      console.error(`Failed to fetch ${ticker}:`, error);
-      return { price: null, changePercent: null };
-    }
-  }, []);
-
   const fetchAll = useCallback(async () => {
-    const results = await Promise.allSettled(entities.map((entity) => fetchStock(entity.ticker)));
+    const results = await Promise.all(entities.map((entity) => fetchStock(entity.ticker, "1d", "low")));
     setStocks((prev) =>
       prev.map((stock, idx) => {
-        const result = results[idx];
-        if (result && result.status === "fulfilled") {
-          const { price, changePercent } = result.value;
+        const data = results[idx]?.data;
+        if (data?.quote) {
           return {
             ...stock,
-            price,
-            changePercent,
+            price: data.quote.price ?? null,
+            changePercent: data.quote.changePercent ?? null,
             loading: false,
             error: false,
           };
-        } else {
-          return {
-            ...stock,
-            loading: false,
-            error: true,
-          };
         }
+        // A failed refresh keeps the last price it had.
+        return { ...stock, loading: false, error: true };
       })
     );
-  }, [entities, fetchStock]);
+    // Rate-limited quotes come back once the pause is over, not 5 minutes later.
+    return results.some((r) => r.status === 429);
+  }, [entities]);
 
   useEffect(() => {
     if (entities.length === 0) return;
-    fetchAll();
-    const interval = setInterval(fetchAll, 5 * 60 * 1000); // 5 minutes
-    return () => clearInterval(interval);
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    let stopped = false;
+    const run = async () => {
+      if (retry) clearTimeout(retry);
+      retry = null;
+      const limited = await fetchAll();
+      if (limited && !stopped) retry = setTimeout(run, stockPauseRemaining() + 1_000);
+    };
+    void run();
+    // Quotes are shared with the Companies list and kept for 2 minutes
+    // (src/lib/stock-client.ts), so a remount on the next page reuses them.
+    const interval = setInterval(run, 5 * 60 * 1000); // 5 minutes
+    return () => {
+      stopped = true;
+      clearInterval(interval);
+      if (retry) clearTimeout(retry);
+    };
   }, [entities, fetchAll]);
 
   const formatPrice = (price: number | null) => {
@@ -124,7 +114,13 @@ export function TickerBar() {
         className={`flex items-center h-full whitespace-nowrap ${
           scrollEnabled ? styles["animate-ticker-scroll"] : ""
         }`}
-        style={{ width: "max-content" }}
+        style={{
+          width: "max-content",
+          // The reader's chosen speed (Settings > Display) overrides the CSS default.
+          ...(loopSeconds !== null
+            ? ({ "--ticker-scroll-duration": `${loopSeconds}s` } as CSSProperties)
+            : {}),
+        }}
       >
         {/* Render twice for seamless loop */}
         {[...stocks, ...stocks].map((stock, idx) => (

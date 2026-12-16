@@ -9,8 +9,10 @@ const db = vi.hoisted(() => ({
   requests: [] as { id: string; email: string; created_at: string | null }[],
   users: [] as { email: string; confirmed_at: string | null }[],
   requestsTableMissing: false,
-  inviteError: null as null | { message: string },
+  inviteError: null as null | { message: string; code?: string },
   invited: [] as string[],
+  resetError: null as null | { message: string },
+  resets: [] as { email: string; redirectTo?: string }[],
   clientsCreated: 0,
 }));
 
@@ -73,6 +75,10 @@ vi.mock("@supabase/supabase-js", () => ({
     return {
       from: table,
       auth: {
+        resetPasswordForEmail: async (email: string, opts?: { redirectTo?: string }) => {
+          db.resets.push({ email, redirectTo: opts?.redirectTo });
+          return { data: null, error: db.resetError };
+        },
         admin: {
           listUsers: async () => ({ data: { users: db.users }, error: null }),
           inviteUserByEmail: async (email: string) => {
@@ -107,6 +113,8 @@ beforeEach(() => {
   db.requestsTableMissing = false;
   db.inviteError = null;
   db.invited = [];
+  db.resetError = null;
+  db.resets = [];
   db.clientsCreated = 0;
 });
 
@@ -175,11 +183,21 @@ describe("POST /api/admin/invites (add or approve)", () => {
   });
 
   it("reports invite_sent:false when Supabase returns an error", async () => {
-    db.inviteError = { message: "already registered" };
+    db.inviteError = { message: "Error sending invite email" };
     const res = await post("x@example.com");
     expect(res.status).toBe(201);
     expect((await res.json()).invite_sent).toBe(false);
     expect(db.allowed.map((r) => r.email)).toEqual(["x@example.com"]);
+  });
+
+  it("sends a set-password link when the address already has an account", async () => {
+    db.inviteError = { message: "A user with this email address has already been registered", code: "email_exists" };
+    const res = await post("back@example.com");
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ invite_sent: true, sent: "password_link" });
+    expect(db.resets).toEqual([
+      { email: "back@example.com", redirectTo: "https://terminal.always-scheming.com/auth/set-password" },
+    ]);
   });
 
   it("works when access_requests does not exist yet", async () => {
@@ -230,5 +248,37 @@ describe("POST /api/admin/invites/resend", () => {
     expect(db.invited).toEqual(["a@example.com"]);
     db.inviteError = { message: "rate limited" };
     expect((await resend("a@example.com")).status).toBe(500);
+  });
+});
+
+describe("POST /api/admin/invites/resend to an existing account", () => {
+  it("falls back to a set-password link when the invite is refused as already registered", async () => {
+    db.allowed = [row("a@example.com")];
+    db.inviteError = { message: "A user with this email address has already been registered" };
+    const res = await resend("a@example.com");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, sent: "password_link" });
+    expect(db.resets.map((r) => r.email)).toEqual(["a@example.com"]);
+  });
+
+  it("does not send a reset for other invite errors", async () => {
+    db.allowed = [row("a@example.com")];
+    db.inviteError = { message: "rate limited" };
+    expect((await resend("a@example.com")).status).toBe(500);
+    expect(db.resets).toEqual([]);
+  });
+
+  it("surfaces a failed reset email", async () => {
+    db.allowed = [row("a@example.com")];
+    db.inviteError = { message: "already been registered", code: "email_exists" };
+    db.resetError = { message: "Email rate limit exceeded" };
+    const res = await resend("a@example.com");
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toBe("Email rate limit exceeded");
+  });
+
+  it("reports a fresh invite as sent: invite", async () => {
+    db.allowed = [row("a@example.com")];
+    expect(await (await resend("a@example.com")).json()).toEqual({ ok: true, sent: "invite" });
   });
 });

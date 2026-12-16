@@ -43,7 +43,7 @@ function describeChange(e: BenchmarkEntry): string {
 }
 
 /**
- * Benchmark cards (My list, S&P 500, Nasdaq 100, ESPO, HERO) and one chart that
+ * Benchmark cards (My list, S&P 500, Nasdaq 100, gaming ETFs) and one chart that
  * compares the picked ones, each rebased to 100 at the start of the range.
  * Tapping a card adds or removes its line.
  */

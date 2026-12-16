@@ -1,3 +1,6 @@
+# Plain-language summary of AST, its API and MCP server for language models:
+# https://terminal.always-scheming.com/llms.txt
+
 # AI Search-Augmented Crawlers (drive citations + agent discovery)
 User-agent: GPTBot
 Allow: /
@@ -23,3 +26,5 @@ User-agent: *
 Allow: /
 Disallow: /admin/
 Disallow: /api/admin/
+Disallow: /auth/set-password
+Disallow: /unsubscribe
