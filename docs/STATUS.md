@@ -25,12 +25,11 @@ As of 2026-12-15. Last commit on `main`: 2026-12-15 (Companies redesign).
 ## Constraints
 - Public repo. `main` is protected by ruleset `protect-main`: PR required, Code Owner review on the paths in `.github/CODEOWNERS`, Vercel check, squash only, linear history, no bypass.
 - Cloud PRs are authored as `WALTAHHH` and cannot get Code Owner approval; code-owned changes go through `waltahhh-claude` on Matt's PC.
-- Matt runs SQL on the live database. Migration files `003` to `033`, with `011` used twice and `030` and `032` held by work not yet on `main` (API keys branch; feed-tag backfill). `033_entity_ownership.sql` must be run before owners can be edited.
+- Matt runs SQL on the live database. Migration files `003` to `035`, with `011` used twice; `030` (API keys lock-down, applied live) is on its own PR. `035_drop_entity_parent_id.sql` is run only after the code that stops reading `entities.parent_id` is deployed.
 - Ingestion and signal extraction run once a day (Vercel crons at 08:00 and 08:15 UTC).
 - Supabase project ref `ekynojgesnxhjtblwbyq`.
 
 ## Next up
-- Drop `entities.parent_id` once 033 is live (decision 008).
 - Launch gate: Matt uses AST himself regularly (`docs/context.md`).
 - End-to-end `ast_brief` walkthrough.
 - Tester outreach, gated on quality.

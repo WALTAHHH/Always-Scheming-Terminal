@@ -4,7 +4,6 @@
  */
 
 import {
-  ownershipFromParent,
   splitOwnership,
   type EntityOwnership,
   type OwnershipRow,
@@ -21,16 +20,15 @@ export function isMissingOwnershipTable(error: { code?: string } | null | undefi
 }
 
 export interface LoadedOwnership extends EntityOwnership {
-  /** False until migration 033 has been run; owners then come from parent_id. */
+  /** False when entity_ownership doesn't exist (migration 033 not run); lists are empty. */
   available: boolean;
-  /** True when the ownership query failed for another reason; lists fall back to parent_id. */
+  /** True when the ownership query failed for another reason; lists are empty. */
   failed: boolean;
 }
 
 export async function loadOwnership(
   client: AnyClient,
-  entityId: string,
-  parentId: string | null = null
+  entityId: string
 ): Promise<LoadedOwnership> {
   const { data, error } = await client
     .from("entity_ownership")
@@ -38,14 +36,9 @@ export async function loadOwnership(
     .or(`owned_id.eq.${entityId},owner_id.eq.${entityId}`);
 
   if (error) {
-    if (!isMissingOwnershipTable(error)) console.error("[ownership] load failed", error);
-    let parent: { id: string; canonical_name: string } | null = null;
-    if (parentId) {
-      const { data: p } = await client.from("entities").select("id, canonical_name").eq("id", parentId).maybeSingle();
-      parent = p ?? null;
-    }
     const missing = isMissingOwnershipTable(error);
-    return { ...ownershipFromParent(parent), available: !missing, failed: !missing };
+    if (!missing) console.error("[ownership] load failed", error);
+    return { owners: [], holdings: [], available: !missing, failed: !missing };
   }
 
   const rows = (data ?? []) as OwnershipRow[];

@@ -32,7 +32,7 @@ export async function GET(request: Request) {
     // First try canonical_name exact match
     const { data: byName } = await supabase
       .from("entities")
-      .select("id, canonical_name, entity_type, ticker, exchange, is_public, parent_id, description, ir_url, sec_url, segment, market_cap_b, entity_aliases(alias, alias_type)")
+      .select("id, canonical_name, entity_type, ticker, exchange, is_public, description, ir_url, sec_url, segment, market_cap_b, entity_aliases(alias, alias_type)")
       .ilike("canonical_name", alias)
       .limit(1)
       .single();
@@ -44,7 +44,7 @@ export async function GET(request: Request) {
     // Fall back to alias table
     const { data: byAlias } = await supabase
       .from("entity_aliases")
-      .select("entity_id, entities(id, canonical_name, entity_type, ticker, exchange, is_public, parent_id, description, ir_url, sec_url, segment, market_cap_b, entity_aliases(alias, alias_type))")
+      .select("entity_id, entities(id, canonical_name, entity_type, ticker, exchange, is_public, description, ir_url, sec_url, segment, market_cap_b, entity_aliases(alias, alias_type))")
       .ilike("alias", alias)
       .limit(1)
       .single();
@@ -61,7 +61,7 @@ export async function GET(request: Request) {
   // ── List all entities (paginated) ──
   let query = supabase
     .from("entities")
-    .select("id, canonical_name, entity_type, ticker, exchange, is_public, parent_id, description, ir_url, sec_url, segment, market_cap_b, entity_aliases(alias, alias_type)")
+    .select("id, canonical_name, entity_type, ticker, exchange, is_public, description, ir_url, sec_url, segment, market_cap_b, entity_aliases(alias, alias_type)")
     .order("canonical_name", { ascending: true })
     .limit(limit);
 
@@ -92,11 +92,11 @@ export async function GET(request: Request) {
  * so the company drawer can show both. `available` is dropped: callers only
  * need the lists.
  */
-async function withOwnership<T extends { id: string; parent_id: string | null }>(
+async function withOwnership<T extends { id: string }>(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   supabase: any,
   entity: T
 ) {
-  const { owners, holdings } = await loadOwnership(supabase, entity.id, entity.parent_id);
+  const { owners, holdings } = await loadOwnership(supabase, entity.id);
   return { ...entity, owners, holdings };
 }

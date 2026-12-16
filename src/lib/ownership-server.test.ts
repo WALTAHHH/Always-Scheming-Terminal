@@ -34,18 +34,15 @@ describe("loadOwnership", () => {
     expect(own.owners.map((l) => l.entity.canonical_name)).toEqual(["CVC Capital Partners"]);
   });
 
-  it("falls back to parent_id until migration 033 has run", async () => {
+  it("reports the table missing, with empty lists, before migration 033", async () => {
     const own = await loadOwnership(
       fake({
         entity_ownership: { data: null, error: { code: "PGRST205" } },
         entities: { data: { id: AMAZON, canonical_name: "Amazon" }, error: null },
       }),
-      JAGEX,
-      AMAZON
+      JAGEX
     );
-    expect(own.available).toBe(false);
-    expect(own.owners).toHaveLength(1);
-    expect(own.owners[0]).toMatchObject({ role: "controlling", entity: { canonical_name: "Amazon" } });
+    expect(own).toMatchObject({ available: false, failed: false, owners: [], holdings: [] });
   });
 });
 

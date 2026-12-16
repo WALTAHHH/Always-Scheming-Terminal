@@ -13,7 +13,7 @@ import { openCompanyDrawer } from "./CompanyDrawer";
 
 const ent = (id: string, name: string, ticker: string, segment: string) => ({
   id, canonical_name: name, entity_type: "company", ticker, exchange: null, is_public: true,
-  parent_id: null, description: null, ir_url: null, sec_url: null, segment, market_cap_b: null, entity_aliases: [],
+  description: null, ir_url: null, sec_url: null, segment, market_cap_b: null, entity_aliases: [],
 });
 const entities = [
   ent("tt", "Take-Two Interactive", "TTWO", "Major Western Publishers"),

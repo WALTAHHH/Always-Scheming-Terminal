@@ -15,7 +15,7 @@ import {
 function ent(id: string, name: string, ticker: string | null, segment: string | null, extra: Partial<EntityData> = {}): EntityData {
   return {
     id, canonical_name: name, entity_type: "company", ticker, exchange: null, is_public: !!ticker,
-    parent_id: null, description: null, ir_url: null, sec_url: null, segment, market_cap_b: null,
+    description: null, ir_url: null, sec_url: null, segment, market_cap_b: null,
     entity_aliases: [], ...extra,
   };
 }

@@ -18,7 +18,6 @@ const entity: EntityData = {
   ticker: null,
   exchange: null,
   is_public: false,
-  parent_id: null,
   description: null,
   ir_url: null,
   sec_url: null,

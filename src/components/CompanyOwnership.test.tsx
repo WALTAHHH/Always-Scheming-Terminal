@@ -62,7 +62,6 @@ describe("drawer subsidiary note", () => {
     ticker: null,
     exchange: null,
     is_public: false,
-    parent_id: null,
     description: null,
     ir_url: null,
     sec_url: null,
@@ -72,14 +71,14 @@ describe("drawer subsidiary note", () => {
     owners: [link("Amazon", { role: "controlling" })],
   };
 
-  it("comes from the controlling owner, not parent_id", () => {
+  it("comes from the controlling owner", () => {
     const html = renderToString(<DrawerContent companyName="Twitch" companyData={twitch} onClose={() => {}} />);
     expect(html).toContain("Subsidiary of");
     expect(html).toContain("Amazon");
   });
 
   it("is absent for co-owners only", () => {
-    const jagex = { ...twitch, canonical_name: "Jagex", owners: [link("CVC Capital Partners")], parent_id: "legacy" };
+    const jagex = { ...twitch, canonical_name: "Jagex", owners: [link("CVC Capital Partners")] };
     const html = renderToString(<DrawerContent companyName="Jagex" companyData={jagex} onClose={() => {}} />);
     expect(html).not.toContain("Subsidiary of");
     expect(html).toContain("CVC Capital Partners");
