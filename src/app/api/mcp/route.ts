@@ -4,6 +4,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { requireApiKey } from "@/lib/api-auth";
+import { isDemoKeyOwner } from "@/lib/api-keys-shared";
 import { generateEmbedding } from "@/lib/embeddings";
 import { z } from "zod";
 import { shapeSignals, SIGNAL_SELECT, type RawSignalRow } from "@/lib/signals-api";
@@ -58,9 +59,12 @@ ${ctx}`;
   );
 }
 
+const DEMO_KEY_BRIEF_ERROR =
+  "The demo key cannot run briefs. Sign in and create your own key under Profile, Plan & API.";
+
 // ── Build MCP server with tools ───────────────────────────────────────────────
 
-function buildMcpServer() {
+function buildMcpServer(keyOwner: string) {
   const server = new McpServer({
     name: "ast",
     version: "1.0.0",
@@ -193,6 +197,14 @@ function buildMcpServer() {
       entity: z.string().optional().describe("Company name to focus on, e.g. 'Roblox'"),
     },
     async ({ query, limit = 5, date_from, entity }) => {
+      // Same rule as /api/v1/brief: the public demo key covers the free read
+      // tools, not briefs, which spend on embeddings and Gemini.
+      if (isDemoKeyOwner(keyOwner)) {
+        return {
+          isError: true,
+          content: [{ type: "text" as const, text: DEMO_KEY_BRIEF_ERROR }],
+        };
+      }
       const sb = makeSupabase();
       const k = Math.min(limit, 20);
       const embedding = await generateEmbedding(query);
@@ -264,7 +276,7 @@ export async function POST(request: NextRequest) {
   if (authResult instanceof NextResponse) return authResult;
 
   try {
-    const server = buildMcpServer();
+    const server = buildMcpServer(authResult.owner);
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined, // stateless
       enableJsonResponse: true,      // return plain JSON, not SSE stream
