@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { safeRedirectTarget } from "@/lib/safe-redirect";
+import { SET_PASSWORD_PATH } from "@/lib/auth-link";
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -33,6 +34,21 @@ export async function middleware(request: NextRequest) {
   // mail clients and logged-out recipients). Must bypass the session check below.
   if (pathname === "/unsubscribe") {
     return NextResponse.next();
+  }
+
+  // Email links (password reset, sign-up confirmation) come back with a
+  // one-time `?code=` or `?token_hash=`, often to the site root when the
+  // redirect URL isn't on Supabase's allow list. Send them to the page that
+  // turns the link into a session, before the sign-in gate below drops the
+  // query into `?next=`.
+  const { searchParams } = request.nextUrl;
+  if (
+    pathname !== SET_PASSWORD_PATH &&
+    (searchParams.has("code") || searchParams.has("token_hash"))
+  ) {
+    const url = request.nextUrl.clone();
+    url.pathname = SET_PASSWORD_PATH;
+    return NextResponse.redirect(url);
   }
 
   let supabaseResponse = NextResponse.next({

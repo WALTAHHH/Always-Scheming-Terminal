@@ -134,3 +134,33 @@ describe("middleware public PWA manifest", () => {
     expect(new URL(res.headers.get("location")!).pathname).toBe("/auth/login");
   });
 });
+
+describe("middleware email-link forwarding", () => {
+  it("sends a password-reset ?code= at the site root to /auth/set-password", async () => {
+    const res = await middleware(
+      new NextRequest("https://terminal.always-scheming.com/?code=abc123")
+    );
+    expect(res.status).toBe(307);
+    const loc = new URL(res.headers.get("location")!);
+    expect(loc.pathname).toBe("/auth/set-password");
+    expect(loc.searchParams.get("code")).toBe("abc123");
+  });
+
+  it("forwards a ?token_hash= link that lands on /auth/login", async () => {
+    const res = await middleware(
+      new NextRequest("https://terminal.always-scheming.com/auth/login?token_hash=TH&type=invite")
+    );
+    expect(res.status).toBe(307);
+    const loc = new URL(res.headers.get("location")!);
+    expect(loc.pathname).toBe("/auth/set-password");
+    expect(loc.searchParams.get("token_hash")).toBe("TH");
+    expect(loc.searchParams.get("type")).toBe("invite");
+  });
+
+  it("lets /auth/set-password itself through when logged out", async () => {
+    const res = await middleware(
+      new NextRequest("https://terminal.always-scheming.com/auth/set-password?code=abc123")
+    );
+    expect(isPassThrough(res)).toBe(true);
+  });
+});

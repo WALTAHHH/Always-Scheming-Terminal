@@ -10,6 +10,7 @@ As of 2026-12-15. Last commit on `main`: 2026-12-15 (Companies redesign).
 - RAG `/api/v1/brief` endpoint and an MCP server with 4 tools (`ast_brief` and item, entity and signal lookups).
 - REST API under `/api/v1` with API keys; API explorer page; OpenAPI spec. Signed-in users make and revoke their own keys on `/profile` (up to 3 active; decision 007).
 - Invite-gated sign-in, access requests, and an admin tab (sources, entities, invites, pipeline). Admin > Entities edits aliases, ticker, segment and owners, and folds one entity into another.
+- Invite and password-reset email links land on `/auth/set-password`, which signs the person in and asks for a password.
 - Profile page (redesign merged as PR #201), watchlists, alerts and email digests.
 - Discovery layer: `llms.txt`, MCP well-known file, OpenAPI.
 - Accessibility pass (UX and a11y PRs merged through 2026-12-12) and two security passes (route auth hardening merged 2026-12-12, PR #206 review follow-ups closed 2026-12-14).
