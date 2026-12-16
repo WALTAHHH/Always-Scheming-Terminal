@@ -51,4 +51,16 @@ describe("DisplayCard ticker speed", () => {
     render(<DisplayCard />);
     expect(screen.getByRole("radio", { name: "Slow" }).getAttribute("aria-checked")).toBe("true");
   });
+
+  it("is one Tab stop and arrow keys change the speed", () => {
+    render(<DisplayCard />);
+    const tabbable = screen.getAllByRole("radio").filter((r) => r.tabIndex === 0);
+    expect(tabbable.map((r) => r.textContent)).toEqual(["Normal"]);
+    fireEvent.keyDown(screen.getByRole("radiogroup"), { key: "ArrowRight" });
+    expect(screen.getByRole("radio", { name: "Fast" }).getAttribute("aria-checked")).toBe("true");
+    expect(document.activeElement?.textContent).toBe("Fast");
+    fireEvent.keyDown(screen.getByRole("radiogroup"), { key: "ArrowLeft" });
+    fireEvent.keyDown(screen.getByRole("radiogroup"), { key: "ArrowLeft" });
+    expect(localStorage.getItem(TICKER_SPEED_KEY)).toBe("slow");
+  });
 });

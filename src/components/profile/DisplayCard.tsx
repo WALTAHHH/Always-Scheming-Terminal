@@ -9,12 +9,24 @@
 import ProfileCard from "./ProfileCard";
 import { useTickerSpeed } from "@/components/useTickerSpeed";
 import { TICKER_SPEEDS } from "@/lib/ticker-speed";
+import type { KeyboardEvent } from "react";
 
 const OPTION =
   "min-h-9 px-3 text-xs font-mono transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ast-accent";
 
 export default function DisplayCard() {
   const [speed, setSpeed] = useTickerSpeed();
+
+  // Radio group keys: one Tab stop, arrows move and choose.
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const i = TICKER_SPEEDS.findIndex((o) => o.value === speed);
+    const next = TICKER_SPEEDS[(i + step + TICKER_SPEEDS.length) % TICKER_SPEEDS.length];
+    setSpeed(next.value);
+    e.currentTarget.querySelector<HTMLButtonElement>(`[data-value="${next.value}"]`)?.focus();
+  };
 
   return (
     <ProfileCard title="Display">
@@ -24,7 +36,8 @@ export default function DisplayCard() {
             Ticker speed
           </p>
           <p className="text-[11px] font-mono text-ast-muted">
-            The stock ticker under the header. Saved in this browser. Shown on wider screens.
+            The stock ticker under the header. Saved in this browser. Shown on wider
+            screens, and stays still if your device asks for reduced motion.
           </p>
         </div>
         <div
@@ -32,6 +45,7 @@ export default function DisplayCard() {
           aria-labelledby="ticker-speed-label"
           className="inline-flex rounded border border-ast-border overflow-hidden divide-x divide-ast-border"
           data-testid="ticker-speed"
+          onKeyDown={onKeyDown}
         >
           {TICKER_SPEEDS.map((option) => {
             const checked = option.value === speed;
@@ -41,6 +55,8 @@ export default function DisplayCard() {
                 type="button"
                 role="radio"
                 aria-checked={checked}
+                tabIndex={checked ? 0 : -1}
+                data-value={option.value}
                 onClick={() => setSpeed(option.value)}
                 className={`${OPTION} ${
                   checked
