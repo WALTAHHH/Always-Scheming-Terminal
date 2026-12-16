@@ -61,7 +61,8 @@ function readFactors(v: unknown): RelevanceFactors | null {
   if (!v || typeof v !== "object") return null;
   const f = v as Record<string, unknown>;
   if (typeof f.listed_impact !== "number" || typeof f.scale !== "number" || typeof f.certainty !== "number") return null;
-  const format = f.format === "roundup" || f.format === "commentary" ? f.format : "news";
+  const format = f.format;
+  if (format !== "news" && format !== "roundup" && format !== "commentary") return null;
   return { listed_impact: f.listed_impact, scale: f.scale, certainty: f.certainty, format };
 }
 

@@ -69,14 +69,14 @@ function buildMcpServer() {
   // Tool: get_signals
   server.tool(
     "ast_get_signals",
-    "Get recent investment signals (M&A, fundraising, earnings, layoffs, leadership…) extracted from gaming industry news. Each signal has a relevance score (0-1) with a one-sentence reasoning and the ratings it is computed from (listed_impact 0-3, scale 0-3, certainty 0-2, format), and report_count for how many reports of the same story were merged into it.",
+    "Get recent investment signals (M&A, fundraising, earnings, layoffs, leadership…) extracted from gaming industry news. Each signal has a relevance score (0-1) with a one-sentence reasoning and the ratings it is computed from (listed_impact 0-3, scale 0-3, certainty 0-2, format), and report_count for how many reports of the same story were merged into it. Ordered newest first by publish date.",
     {
       limit: z
         .number()
         .min(1)
         .max(50)
         .optional()
-        .describe("Max signals to return (default 10)"),
+        .describe("Max stories to return, after same-story merging (default 10)"),
       min_score: z
         .number()
         .min(0)
@@ -106,12 +106,13 @@ function buildMcpServer() {
         .select(SIGNAL_SELECT)
         .gte("investment_relevance_score", min_score)
         .order("created_at", { ascending: false })
-        .limit(limit);
+        // Read extra rows: same-story merging folds several into one.
+        .limit(Math.min(limit * 3, 150));
       if (signal_type) q = q.eq("signal_type", signal_type);
       const { data, error } = await q;
       if (error) throw new Error(error.message);
       // Same fields and same-story merging as /api/v1/signals.
-      const signals = shapeSignals((data ?? []) as RawSignalRow[]);
+      const signals = shapeSignals((data ?? []) as RawSignalRow[]).slice(0, limit);
       return {
         content: [{ type: "text" as const, text: JSON.stringify(signals, null, 2) }],
       };

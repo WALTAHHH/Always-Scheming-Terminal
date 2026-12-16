@@ -63,10 +63,21 @@ describe("shapeSignals", () => {
     expect(out.map((s) => [s.id, s.report_count])).toEqual([["c", 1], ["b", 2]]);
   });
 
+  it("keeps one signal per article, the highest-scoring one", () => {
+    const out = shapeSignals([row("low", "c1", "Krafton buys studio", 0.5, 1), row("high", "c1", "Krafton buys studio", 0.7, 1)]);
+    expect(out.map((s) => [s.id, s.report_count, s.investment_relevance_score])).toEqual([["high", 1, 0.7]]);
+  });
+
+  it("drops malformed rating factors rather than calling them news", () => {
+    const [s] = shapeSignals([row("s1", "c1", "Story", 0.5, 1, { factors: { listed_impact: 1, scale: 1, certainty: 1 } })]);
+    expect(s.relevance_factors).toBeNull();
+  });
+
   it("filters by company and date range", () => {
     const rows = [row("a", "c1", "One story", 0.5, 1), row("b", "c2", "Another different headline", 0.5, 100)];
     expect(shapeSignals(rows, { company: "activision" })).toHaveLength(2);
     expect(shapeSignals(rows, { company: "krafton" })).toHaveLength(0);
     expect(shapeSignals(rows, { since: iso(10) }).map((s) => s.id)).toEqual(["a"]);
+    expect(shapeSignals(rows, { until: iso(10) }).map((s) => s.id)).toEqual(["b"]);
   });
 });
