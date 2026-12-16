@@ -138,6 +138,11 @@ export default function SetPasswordPage() {
   };
 
   const isInvite = status.state === "ready" && status.type === "invite";
+  // Only a sign-up confirmation may skip: that person chose a password when
+  // they signed up. Invites have no password yet, and someone who asked for a
+  // reset link should not be left signed in on the old one. A `?code=` link
+  // does not say which it is (type null), so it gets no skip either.
+  const canSkip = status.state === "ready" && (status.type === "signup" || status.type === "email");
 
   return (
     <main className="min-h-screen bg-ast-bg flex items-center justify-center p-4">
@@ -235,7 +240,7 @@ export default function SetPasswordPage() {
               >
                 {saving ? "Saving…" : "Save password and open terminal →"}
               </button>
-              {!isInvite && (
+              {canSkip && (
                 <Link
                   href="/"
                   className="block text-center text-xs text-ast-muted hover:text-ast-accent font-mono transition-colors"
