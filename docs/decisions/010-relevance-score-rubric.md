@@ -12,6 +12,7 @@ Two code paths scored signals with different prompts (ingest: "0 = noise, 1 = ma
 - The model gets company context from resolved company tags: listed or private, market cap, segment.
 - Signals under 0.40 are not stored, on both paths (the daily route used 0.65 on the old scale; ingest stored everything).
 - `raw_llm_output` carries the ratings and `scoring_version: "rubric-v2"`.
+- Ingest stamps `signals_extracted_at` once it has scored an item, stored or not, so the daily route doesn't pay for a second Gemini call on it.
 
 ## Alternatives
 - A written 0-1 rubric with bands: tried first in the preview. Scores still bunched at 0.75.
@@ -20,4 +21,5 @@ Two code paths scored signals with different prompts (ingest: "0 = noise, 1 = ma
 ## Consequences
 - News that only involves private companies tops out at 0.45, so it ranks below most listed-company news. That is intended for an investor audience.
 - Signals stored before the switch keep their old scores, which ran higher (average 62 against about 40 in the preview). They age out of the 7-day briefing within a week; re-scoring them would be a database write that needs Matt's yes.
+- Relevance now spans roughly 0.4 to 0.9, so the briefing's coverage (+0.05 per report) and watchlist (+0.10) boosts weigh a little more than before.
 - The weights, cap and threshold are judgement calls; tune them in `signal-prompt.ts` and `signal-scoring.ts`. The admin "Preview new relevance scoring" button shows the effect of a change before it ships.

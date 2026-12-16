@@ -183,6 +183,7 @@ async function runExtraction(depth: number) {
   const apiKey = process.env.GOOGLE_AI_API_KEY ?? "";
   // Company context (listed or private, market cap, segment) for the whole batch.
   const companyContext = await loadCompanyContext(supabase, eligible.map((i) => i.id));
+  if (companyContext.failed) console.warn("[extract-signals] company context lookup failed; scoring without it");
   // Ids of signals actually inserted this run — the alert fan-out input.
   const insertedSignalIds: string[] = [];
 

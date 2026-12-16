@@ -101,6 +101,7 @@ export async function extractSignal(options: ExtractSignalOptions): Promise<stri
     // Company context (listed or private, market cap, segment) from resolved tags.
     const companyTags = item.tags.company || [];
     const lookup = await loadCompanyContext(supabase, [item.id]);
+    if (lookup.failed) console.warn(`[signal-extractor] Company context lookup failed for item ${item.id}; scoring without it`);
     const result = await scoreArticle(
       { title: item.title, body: item.body, companyTags, categories: item.tags.category || [] },
       lookup.forArticle(item.id, companyTags),
@@ -115,6 +116,9 @@ export async function extractSignal(options: ExtractSignalOptions): Promise<stri
     const signal = result.scored;
 
     companies = signal.companies || [];
+
+    // Scored: the daily extraction route doesn't need to score this item again.
+    await supabase.from("content").update({ signals_extracted_at: new Date().toISOString() }).eq("id", item.id);
 
     // Below the threshold: not a signal (roundups and commentary always land here).
     if (signal.investment_relevance_score < SIGNAL_MIN_SCORE) {

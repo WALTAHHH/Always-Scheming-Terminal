@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { shouldExtractSignal, type ItemForGate } from './signal-extractor';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import { extractSignal, shouldExtractSignal, type ItemForGate } from './signal-extractor';
 
 describe('signal-extractor.ts', () => {
   describe('shouldExtractSignal()', () => {
@@ -79,14 +79,14 @@ describe('signal-extractor.ts', () => {
     });
   });
 });
-import { afterEach, beforeEach, vi } from 'vitest';
-import { extractSignal } from './signal-extractor';
 
 describe('extractSignal() with the rubric-v2 scorer', () => {
   function stubSupabase() {
     const inserts: Record<string, unknown>[] = [];
+    const stamped: string[] = [];
     return {
       inserts,
+      stamped,
       from(table: string) {
         const chain: Record<string, unknown> = {};
         for (const m of ['select', 'in', 'eq', 'not']) chain[m] = () => chain;
@@ -98,6 +98,7 @@ describe('extractSignal() with the rubric-v2 scorer', () => {
             error: null,
           });
         chain.insert = (row: Record<string, unknown>) => { inserts.push(row); return Promise.resolve({ error: null }); };
+        chain.update = () => ({ eq: (_c: string, id: string) => { stamped.push(id); return Promise.resolve({ error: null }); } });
         return chain;
       },
     };
@@ -132,6 +133,8 @@ describe('extractSignal() with the rubric-v2 scorer', () => {
     const supabase = stubSupabase();
     await extractSignal({ supabase, item: item('Podcast: what the Krafton deal means'), hasResolvedEntity: true });
     expect(supabase.inserts).toHaveLength(0);
+    // Scored items are stamped so the daily route doesn't score them again.
+    expect(supabase.stamped).toEqual(['c1']);
 
     vi.stubGlobal('fetch', vi.fn(async () => reply({ listed_impact: 0, scale: 1, certainty: 1, format: 'news' })));
     await extractSignal({ supabase, item: item('Tiny studio raises seed round'), hasResolvedEntity: true });

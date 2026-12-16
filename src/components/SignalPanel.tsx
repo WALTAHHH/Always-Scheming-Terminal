@@ -186,7 +186,7 @@ export function HowRanked() {
           <span className="text-ast-text">Relevance (0 to 100)</span> comes from three AI ratings of the story:
           how much it could move a listed company&apos;s shares (counts most), how big the companies involved are,
           and whether it is confirmed or still a rumour. Roundups, podcasts and opinion pieces are capped low, and
-          stories under 40 don&apos;t become signals.
+          new stories under 40 don&apos;t become signals.
         </li>
         <li>
           <span className="text-ast-text">Freshness:</span> a story&apos;s weight halves every 36 hours, so today&apos;s
