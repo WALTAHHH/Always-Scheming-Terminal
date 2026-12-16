@@ -7,7 +7,7 @@ import { useTheme } from "./ThemeProvider";
 
 /**
  * The avatar button in the header and the menu it opens. Everything that is
- * not part of daily reading (profile, theme, API explorer, RSS, admin, sign
+ * not part of daily reading (settings, theme, API explorer, RSS, admin, sign
  * out) lives here, so the top bar keeps only Markets, Alerts and the avatar.
  *
  * Disclosure pattern: a button with aria-expanded that shows a list of plain
@@ -108,7 +108,7 @@ export function AccountMenu({
           <ul className="py-1">
             <li>
               <Link href="/profile" className={ITEM} onClick={close}>
-                Profile &amp; API keys
+                Settings
               </Link>
             </li>
             <li>
@@ -117,8 +117,29 @@ export function AccountMenu({
               </Link>
             </li>
             <li>
-              <button type="button" className={ITEM} onClick={toggleTheme}>
-                {isDark ? "Light mode" : "Dark mode"}
+              {/* A switch, not an action: the row says what is on, and the
+                  menu stays open so the reader sees the theme change. */}
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isDark}
+                className={`${ITEM} justify-between`}
+                onClick={toggleTheme}
+                data-testid="theme-switch"
+              >
+                <span>Dark mode</span>
+                <span
+                  aria-hidden="true"
+                  className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full border transition-colors ${
+                    isDark ? "bg-ast-accent/80 border-ast-accent" : "bg-ast-border border-ast-border"
+                  }`}
+                >
+                  <span
+                    className={`absolute h-3 w-3 rounded-full bg-white shadow transition-transform ${
+                      isDark ? "translate-x-[13px]" : "translate-x-[1px]"
+                    }`}
+                  />
+                </span>
               </button>
             </li>
             <li>
