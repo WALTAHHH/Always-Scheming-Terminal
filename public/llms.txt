@@ -1,45 +1,35 @@
-# Always Scheming Terminal (AST) – Discoverability File
+# Always Scheming Terminal
 
-## Description
-Always Scheming Terminal (AST) is a gaming‑industry intelligence platform delivering signals, briefs, and entity tracking for investors and analysts.
+> Always Scheming Terminal (AST) is an investment-intelligence layer for the gaming industry. It ingests games-industry news daily, tags each story with the companies, platforms and themes it covers, scores it for investment relevance, and extracts signals such as M&A, funding, earnings, layoffs and launches. Readers get a live feed and a markets view of gaming companies; agents get a REST API and an MCP server.
 
-## Pages
--Welcome page – `/` – landing with ticker and feed
--Login – `/login` – authentication portal
--API explorer – `/api-explorer` – interactive API documentation and testing
+Access to the web app is by invitation, so its pages redirect signed-out visitors to the sign-in page. The discovery files below, the public API endpoints and the RSS feed need no sign-in. Most API endpoints need an API key (`Authorization: Bearer <key>`); signed-in users create keys on their profile page.
 
-## API Endpoints
-### v1 REST API
-- GET `/api/v1/entities` – retrieve gaming industry entities with optional filtering by alias, entity_type, and pagination
-- GET `/api/v1/signals` – retrieve investment signals with deduplication and clustering
-- GET `/api/v1/sources` – list active news sources
-- GET `/api/v1/items` – retrieve news articles with filtering by source, signal type, date range, and pagination
-- GET `/api/v1/openapi.json` – serve OpenAPI specification
-- GET `/api/v1/entity-aliases` – retrieve alias-to-canonical mapping; POST – admin-only creation of new alias
-- GET `/api/v1/health` – health check endpoint
-- POST `/api/v1/brief` – generate a brief answering a query using RAG over gaming industry news
+## API
 
-All endpoints except `/api/v1/health` and public alias lookups require an API key (Bearer token).
+- [OpenAPI specification](https://terminal.always-scheming.com/api/v1/openapi.json): the REST API under `/api/v1`, with request and response schemas
+- [Signals](https://terminal.always-scheming.com/api/v1/signals): `GET /api/v1/signals`, no key needed. Investment signals with type, relevance score and tagged companies; filter by `signal_type`, `company`, `min_score`, `since`, `until`
+- Signal by id: `GET /api/v1/signals/{id}`, no key needed
+- [Health](https://terminal.always-scheming.com/api/v1/health): `GET /api/v1/health`, no key needed
+- Items: `GET /api/v1/items`, key needed. News items with source, date, tags and scores
+- Entities: `GET /api/v1/entities`, key needed. Gaming companies with tickers, segments, aliases and ownership
+- Sources: `GET /api/v1/sources`, key needed. The news sources AST ingests
+- Brief: `POST /api/v1/brief`, key needed. Answers a question in plain language from recent gaming news (retrieval-augmented generation), with the source items it used
 
-## MCP (Model Context Protocol)
-- Endpoint: `/api/mcp` (streamable‑http, requires API key)
-- Discovery: `/.well-known/mcp.json` – lists available tools (`ast_get_signals`, `ast_get_items`, `ast_get_entities`, `ast_brief`)
+## MCP
 
-## Data
--Live news items (articles) with titles, bodies, sources, publishing dates
--Investment signals (M&A, fundraising, earnings, partnerships) extracted from articles via LLM
--Gaming industry entities (companies, exchanges, tickers, segments) with canonical names and aliases
--Briefs synthesized via RAG (Gemini 2.5 Flash Lite) answering natural‑language queries
+- [MCP discovery file](https://terminal.always-scheming.com/.well-known/mcp.json): endpoint `/api/mcp` (streamable HTTP, API key needed) with four tools: `ast_get_signals`, `ast_get_items`, `ast_get_entities`, `ast_brief`
 
-## LLM Usage
-# LLM Usage Disclosure
-Application: Always Scheming Terminal (AST)
-Purpose: Gaming‑industry intelligence signals and briefs
-LLM Use Cases:
-- Generating synthesized intelligence briefs via RAG
-- Extracting investment signals (M&A, fundraising, earnings, etc.) from news articles
-- Answering natural‑language queries about gaming‑industry news
-Model: Gemini 2.5 Flash Lite (Google AI API)
-Data Sent: Queries and retrieved article content only; no personally identifiable information.
-Data Retention: No persistent storage of LLM interactions beyond audit logs.
-Contact: See /api/v1/openapi.json for API documentation.
+## Feeds
+
+- [RSS feed](https://terminal.always-scheming.com/api/feed.xml): the 50 latest stories, no sign-in needed
+
+## Web app
+
+- [Sign in](https://terminal.always-scheming.com/auth/login): sign in or request access
+- Feed (`/`): stories ranked by relevance beside a signals briefing; a company drawer shows quotes, news and ownership
+- Markets (`/companies`): gaming companies by segment with quotes, a watchlist, and benchmarks (S&P 500, Nasdaq 100 and gaming ETFs)
+- API explorer (`/api-explorer`): try the API in the browser
+
+## Optional
+
+- AI use: Gemini models tag and score stories, extract signals and write briefs. Only article text and the asker's question are sent to the model.
