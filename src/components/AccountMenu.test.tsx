@@ -11,7 +11,11 @@ import path from "node:path";
 import { AccountMenu } from "./AccountMenu";
 import { ThemeProvider } from "./ThemeProvider";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  document.documentElement.classList.remove("light", "dark");
+});
 
 function open(props: Partial<Parameters<typeof AccountMenu>[0]> = {}) {
   const onSignOut = vi.fn();

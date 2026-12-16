@@ -7,7 +7,7 @@ import { useTheme } from "./ThemeProvider";
 
 /**
  * The avatar button in the header and the menu it opens. Everything that is
- * not part of daily reading (profile, theme, API explorer, RSS, admin, sign
+ * not part of daily reading (settings, theme, API explorer, RSS, admin, sign
  * out) lives here, so the top bar keeps only Markets, Alerts and the avatar.
  *
  * Disclosure pattern: a button with aria-expanded that shows a list of plain
