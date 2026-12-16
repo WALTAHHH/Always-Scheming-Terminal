@@ -19,8 +19,8 @@ describe("notification levels (profile-redesign.md §4a)", () => {
     ]);
   });
 
-  it("pins the approved values (0.90 / 0.75 / 0.50)", () => {
-    expect(NOTIFICATION_LEVELS.map((l) => l.value)).toEqual([0.9, 0.75, 0.5]);
+  it("pins the approved values (0.90 / 0.65 / 0.45, rescaled in decision 010)", () => {
+    expect(NOTIFICATION_LEVELS.map((l) => l.value)).toEqual([0.9, 0.65, 0.45]);
   });
 
   it("pins the approved labels", () => {
@@ -31,11 +31,11 @@ describe("notification levels (profile-redesign.md §4a)", () => {
     ]);
   });
 
-  it("keeps Balanced as the default (matches the DB default 0.75)", () => {
+  it("keeps Balanced as the default (matches the DB default 0.65)", () => {
     expect(DEFAULT_NOTIFICATION_LEVEL).toBe("balanced");
-    expect(DEFAULT_NOTIFICATION_LEVEL_VALUE).toBe(0.75);
-    expect(notificationLevelById(DEFAULT_NOTIFICATION_LEVEL).value).toBe(0.75);
-    // §8: the default must not change — it mirrors the DB default.
+    expect(DEFAULT_NOTIFICATION_LEVEL_VALUE).toBe(0.65);
+    expect(notificationLevelById(DEFAULT_NOTIFICATION_LEVEL).value).toBe(0.65);
+    // The default mirrors the DB default (migration 034).
     expect(DEFAULT_NOTIFICATION_LEVEL_VALUE).toBe(
       NOTIFICATION_LEVELS.find((l) => l.id === "balanced")!.value,
     );
@@ -43,8 +43,10 @@ describe("notification levels (profile-redesign.md §4a)", () => {
 
   it("maps each stored preset value to its level", () => {
     expect(notificationLevelForValue(0.9)?.id).toBe("top");
-    expect(notificationLevelForValue(0.75)?.id).toBe("balanced");
-    expect(notificationLevelForValue(0.5)?.id).toBe("broad");
+    expect(notificationLevelForValue(0.65)?.id).toBe("balanced");
+    expect(notificationLevelForValue(0.45)?.id).toBe("broad");
+    // Old-scale values read as Custom until migration 034 moves them.
+    expect(notificationLevelForValue(0.75)).toBeNull();
   });
 
   it("treats a non-preset value as Custom (null), never coercing it", () => {
@@ -71,7 +73,7 @@ describe("notification levels (profile-redesign.md §4a)", () => {
 
   it("looks a level up by id, falling back to Balanced", () => {
     expect(notificationLevelById("top").label).toBe("Top signals only");
-    expect(notificationLevelById("broad").value).toBe(0.5);
+    expect(notificationLevelById("broad").value).toBe(0.45);
     // Unknown id → default (defensive).
     expect(notificationLevelById("nope" as never).id).toBe("balanced");
   });

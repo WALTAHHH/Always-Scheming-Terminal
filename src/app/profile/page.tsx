@@ -18,6 +18,7 @@ import FollowingCard, {
 import NotificationsCard from "@/components/profile/NotificationsCard";
 import SubscriptionCard from "@/components/profile/SubscriptionCard";
 import AccountCard from "@/components/profile/AccountCard";
+import ApiKeysCard from "@/components/profile/ApiKeysCard";
 import { validateDisplayName } from "@/lib/display-name";
 import { useUnsavedGuard } from "@/components/profile/useUnsavedGuard";
 import { Header } from "@/components/Header";
@@ -30,9 +31,9 @@ import {
   type LoadState,
 } from "./load-state";
 
-// Default watchlist alert threshold (spec §2.3 + Matt's decision: 0.75, not 0.65).
+// Default watchlist alert threshold: 0.65 since the rubric-v2 rescale (decision 010, migration 034).
 // Mirrors the DB default on user_preferences.watchlist_min_score.
-const DEFAULT_WATCHLIST_MIN_SCORE = 0.75;
+const DEFAULT_WATCHLIST_MIN_SCORE = 0.65;
 
 // a11y (WCAG 2.4.1 — axe `skip-link`, "Bypass Blocks"): a keyboard/AT user must
 // be able to jump past the repeated Header chrome straight to the page's main
@@ -67,7 +68,7 @@ function SkipLink() {
 function ProfileSkeleton() {
   return (
     <div data-testid="profile-skeleton" aria-hidden="true" className="animate-pulse">
-      <div className="mb-6 h-7 w-40 rounded bg-ast-surface" />
+      <div className="mb-6 h-4 w-32 rounded bg-ast-surface" />
       <div className="space-y-6">
         {Array.from({ length: 5 }).map((_, i) => (
           <div key={i} className="rounded-lg border border-ast-border bg-ast-surface p-6">
@@ -452,7 +453,9 @@ export default function ProfilePage() {
           <LoadErrorBanner onRetry={() => setReloadKey((k) => k + 1)} />
         )}
 
-        <h1 className="text-2xl font-bold text-ast-text mb-6">Profile Settings</h1>
+        <h1 className="text-sm font-mono font-semibold uppercase tracking-wider text-ast-text mb-6">
+          Profile settings
+        </h1>
 
         {/* IA shell (§2): 200px anchor rail (lg+) + 24px gap + 720px content.
             On mobile the rail collapses to a sticky anchor strip. */}
@@ -524,11 +527,14 @@ export default function ProfilePage() {
           {/* 6. Subscription (stub) — #plan */}
           <section id="plan" tabIndex={-1} className="scroll-mt-28">
           <SubscriptionCard tier={profile?.subscription_tier} />
+          <div className="mt-4">
+            <ApiKeysCard />
+          </div>
           </section>
 
           {/* 7. Account — #account */}
           <section id="account" tabIndex={-1} className="scroll-mt-28">
-          <AccountCard onSignOut={handleSignOut} />
+          <AccountCard onSignOut={handleSignOut} email={email} />
           </section>
           </div>
         </div>

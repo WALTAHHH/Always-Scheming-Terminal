@@ -9,13 +9,13 @@ import { NewItemsBanner } from "./NewItemsBanner";
 import { SignalPanel, type SourceFilter } from "./SignalPanel";
 import { CompanyTray } from "./CompanyTray";
 import { CompanyDrawerPortal, setGlobalItems } from "./CompanyDrawer";
-import { CompanyTrayBoundary } from "./ErrorBoundary";
 import { clusterItems } from "@/lib/cluster";
 import { MobileSwipeView } from "./MobileSwipeView";
 import {
   hasExplicitFilterParams,
   resolveDefaultSegments,
   SEGMENTS_DEFAULT_DISMISSED_KEY,
+  INTERESTS_DEFAULT_DISMISSED_KEY,
 } from "@/lib/segment-filter";
 
 interface LiveFeedProps {
@@ -39,19 +39,17 @@ interface PanelVisibility {
   signal: boolean;
 }
 
-// Desktop layout is a deliberate three-state model. The tab bar shows one pill
-// per state and the active pill always reflects the true state — there is no
-// "fallback to feed" guess. `split` (both panes side by side) is the default and
-// matches the pre-existing first-load view.
-export type LayoutMode = "feed" | "signal" | "split";
+// Desktop layout is two states: `split` (feed and signals side by side, the
+// default) and `feed` (signals hidden with the column's Hide button). There is
+// no tab bar and no signals-only view: the old `signal` value, saved or in a
+// link, opens the split view so signals are on screen.
+export type LayoutMode = "feed" | "split";
 export const LAYOUT_STORAGE_KEY = "ast.layout";
 export const DEFAULT_LAYOUT: LayoutMode = "split";
 
 // Coerce a persisted value into a valid LayoutMode (anything unknown → default).
 export function parseLayout(value: string | null): LayoutMode {
-  return value === "feed" || value === "signal" || value === "split"
-    ? value
-    : DEFAULT_LAYOUT;
+  return value === "feed" ? "feed" : DEFAULT_LAYOUT;
 }
 
 // ── deep-link query params ──────────────────────────────────────────────────
@@ -61,19 +59,16 @@ export function parseLayout(value: string | null): LayoutMode {
 // link cannot select an arbitrary layout or filter.
 export function parseViewParam(value: string | null): LayoutMode | null {
   if (value === "feed") return "feed";
-  if (value === "signal" || value === "signals") return "signal";
-  if (value === "split") return "split";
+  if (value === "signal" || value === "signals" || value === "split") return "split";
   return null;
 }
 
-const FILTER_VALUES: readonly SourceFilter[] = [
-  "all",
-  "analysis",
-  "news",
-  "watchlist",
-];
+const FILTER_VALUES: readonly SourceFilter[] = ["all", "deals", "watchlist"];
 
 export function parseFilterParam(value: string | null): SourceFilter | null {
+  // The panel's old Analysis and News chips are gone; links that still carry
+  // them open on All.
+  if (value === "analysis" || value === "news") return "all";
   return value && (FILTER_VALUES as readonly string[]).includes(value)
     ? (value as SourceFilter)
     : null;
@@ -82,7 +77,7 @@ export function parseFilterParam(value: string | null): SourceFilter | null {
 // Derive which panes are visible for a given layout. Kept pure so it can be
 // unit-tested without a DOM.
 export function layoutToPanels(layout: LayoutMode): PanelVisibility {
-  return { feed: layout !== "signal", signal: layout !== "feed" };
+  return { feed: true, signal: layout !== "feed" };
 }
 
 // Map the legacy `ast-panel-visibility` blob ({feed,signal}) onto the new
@@ -93,7 +88,7 @@ export function migrateLegacyLayout(raw: string | null): LayoutMode | null {
     const parsed = JSON.parse(raw);
     if (parsed && parsed.feed && parsed.signal) return "split";
     if (parsed && parsed.feed && !parsed.signal) return "feed";
-    if (parsed && parsed.signal && !parsed.feed) return "signal";
+    if (parsed && parsed.signal && !parsed.feed) return "split";
   } catch {
     // ignore malformed legacy value
   }
@@ -159,6 +154,7 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
   // drives the "Filtered to your segments · Clear" chip. Any manual filter
   // change (or Clear) turns it off.
   const [segmentsDefaultApplied, setSegmentsDefaultApplied] = useState(false);
+  const [interestsDefaultApplied, setInterestsDefaultApplied] = useState(false);
   // Set when /api/feed answers 401 (session expired/absent). The endpoint is
   // session-gated now, so once we're unauthorized polling would just spam
   // failing requests — we stop quietly and keep showing the server-rendered
@@ -186,19 +182,11 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
   const requestedView = parseViewParam(searchParams.get("view"));
   const requestedFilter = parseFilterParam(searchParams.get("filter"));
 
-  // Desktop layout: 'feed' | 'signal' | 'split' (default). Panes are derived
-  // from this single source of truth so the tab bar can never disagree with it.
+  // Desktop layout: 'split' (default) or 'feed'. Panes are derived from this
+  // single source of truth.
   const [layout, setLayout] = useState<LayoutMode>(requestedView ?? DEFAULT_LAYOUT);
   const { feed: showFeed, signal: showSignal } = layoutToPanels(layout);
   
-  // Company tray modal state
-  const [trayOpen, setTrayOpen] = useState(false);
-
-  useEffect(() => {
-    const handler = () => setTrayOpen(true);
-    window.addEventListener("ast-open-company-tray", handler);
-    return () => window.removeEventListener("ast-open-company-tray", handler);
-  }, []);
   const containerRef = useRef<HTMLDivElement>(null);
   const rightPaneRef = useRef<HTMLDivElement>(null);
   const pendingItems = useRef<FeedItem[]>([]);
@@ -301,7 +289,7 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
 
   
 
-  // Select a layout from the desktop tab bar and persist the choice.
+  // Hide or show the signals column and persist the choice.
   const selectLayout = useCallback((next: LayoutMode) => {
     setLayout(next);
     try {
@@ -347,15 +335,20 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
         // Explicit filters (URL params) win over every seeded dimension.
         if (hasExplicitFilter) return;
 
-        if (prefs.interests?.length) {
-          setFilters((prev) => ({ ...prev, themes: prefs.interests }));
-        }
-
         let dismissed = false;
+        let interestsDismissed = false;
         try {
           dismissed = sessionStorage.getItem(SEGMENTS_DEFAULT_DISMISSED_KEY) === "1";
+          interestsDismissed = sessionStorage.getItem(INTERESTS_DEFAULT_DISMISSED_KEY) === "1";
         } catch {
           // sessionStorage unavailable (private mode) — treat as not dismissed.
+        }
+
+        // Interests seed the theme filter, shown as a "Filtered to your
+        // interests · Clear" chip so the narrowing is never silent.
+        if (prefs.interests?.length && !interestsDismissed) {
+          setFilters((prev) => ({ ...prev, themes: prefs.interests }));
+          setInterestsDefaultApplied(true);
         }
 
         const mapped = resolveDefaultSegments({
@@ -385,11 +378,22 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
     setFilters((prev) => ({ ...prev, segments: [] }));
   }, []);
 
+  const dismissInterestsDefault = useCallback(() => {
+    try {
+      sessionStorage.setItem(INTERESTS_DEFAULT_DISMISSED_KEY, "1");
+    } catch {
+      // ignore — sessionStorage may be unavailable
+    }
+    setInterestsDefaultApplied(false);
+    setFilters((prev) => ({ ...prev, themes: [] }));
+  }, []);
+
   // Any manual filter change (drawer toggle / Clear All) ends the "applied by
   // default" state so the chip stops claiming ownership.
   const handleFiltersChange = useCallback((f: FilterState) => {
     setFilters(f);
     setSegmentsDefaultApplied(false);
+    setInterestsDefaultApplied(false);
   }, []);
 
   const checkForNew = useCallback(async () => {
@@ -525,6 +529,12 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
   // Mobile panels config for swipe view
   const mobilePanels = useMemo(() => [
     {
+      id: "signal",
+      label: "Signals",
+      color: "ast-gold",
+        content: <SignalPanel items={items} initialFilter={requestedFilter ?? "all"} />,
+    },
+    {
       id: "feed",
       label: "Feed",
       color: "ast-accent",
@@ -541,18 +551,14 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
           onFiltersChange={handleFiltersChange}
           segmentsDefaultApplied={segmentsDefaultApplied}
           onClearSegmentsDefault={dismissSegmentsDefault}
+          interestsDefaultApplied={interestsDefaultApplied}
+          onClearInterestsDefault={dismissInterestsDefault}
         />
       ),
     },
     {
-      id: "signal",
-      label: "Signal",
-      color: "ast-gold",
-        content: <SignalPanel items={items} initialFilter={requestedFilter ?? "all"} />,
-    },
-    {
       id: "companies",
-      label: "Companies",
+      label: "Markets",
       color: "ast-mint",
       content: (
         <CompanyTray
@@ -560,11 +566,7 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
         />
       ),
     },
-  ], [items, sources, hasMore, loadingMore, loadMore, requestedFilter, filters, segmentsDefaultApplied, handleFiltersChange, dismissSegmentsDefault]);
-
-  // Active tab for the tab bar — always reflects the true layout, never a
-  // fallback guess (the old code highlighted 'feed' whenever both panes showed).
-  const activeTab = layout;
+  ], [items, sources, hasMore, loadingMore, loadMore, requestedFilter, filters, segmentsDefaultApplied, interestsDefaultApplied, handleFiltersChange, dismissSegmentsDefault, dismissInterestsDefault]);
 
   // Mobile view
   if (isMobile) {
@@ -576,7 +578,7 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
             Safe-area inset is owned here so the bottom bar extends to the screen
             edge on devices with a home indicator — no dead strip. */}
         <div className="flex-1 min-h-0 bg-ast-surface pb-[env(safe-area-inset-bottom)]">
-          <MobileSwipeView panels={mobilePanels} initialIndex={1} />
+          <MobileSwipeView panels={mobilePanels} initialIndex={0} />
         </div>
         <CompanyDrawerPortal />
       </>
@@ -588,30 +590,9 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
     <>
       <NewItemsBanner count={newCount} onClick={loadNewItems} />
 
-      <div className="hidden sm:flex h-9 border-b border-ast-border bg-ast-bg/95 backdrop-blur-sm">
-        {([
-          { id: "feed", label: "FEED" },
-          { id: "signal", label: "SIGNALS" },
-          { id: "split", label: "SPLIT" },
-        ] as const).map(({ id, label }) => (
-          <button
-            key={id}
-            onClick={() => selectLayout(id)}
-            aria-pressed={activeTab === id}
-            className={`flex-1 py-2 text-[11px] font-semibold tracking-widest uppercase transition-colors ${
-              activeTab === id
-                ? 'bg-ast-accent/15 text-ast-accent border-b-2 border-ast-accent'
-                : 'text-ast-muted hover:text-ast-text hover:bg-ast-surface/50'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
       <div 
         ref={containerRef}
-        className={`flex h-[calc(100vh-6.5rem)] sm:h-[calc(100vh-7rem)] ${isDraggingH || isDraggingV ? "select-none" : ""}`}
+        className={`flex h-[calc(100vh-6.5rem)] sm:h-[calc(100vh-4.75rem)] ${isDraggingH || isDraggingV ? "select-none" : ""}`}
       >
         {/* Left pane: Feed */}
         {showFeed && (
@@ -632,6 +613,8 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
                 onFiltersChange={handleFiltersChange}
                 segmentsDefaultApplied={segmentsDefaultApplied}
                 onClearSegmentsDefault={dismissSegmentsDefault}
+                interestsDefaultApplied={interestsDefaultApplied}
+                onClearInterestsDefault={dismissInterestsDefault}
               />
             </div>
             
@@ -661,7 +644,11 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
                   className="overflow-y-auto"
                   style={{ height: showBothRight ? `${topHeight}%` : "100%" }}
                 >
-                  <SignalPanel items={items} initialFilter={requestedFilter ?? "all"} />
+                  <SignalPanel
+                    items={items}
+                    initialFilter={requestedFilter ?? "all"}
+                    onHide={() => selectLayout("feed")}
+                  />
                 </div>
                 
                 {/* Vertical divider (desktop only) */}
@@ -679,6 +666,19 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
             {/* Companies panel removed — now accessible via header Markets icon as modal */}
           </div>
         )}
+
+        {/* Signals hidden: a slim edge button brings the column back. */}
+        {!showSignal && (
+          <button
+            type="button"
+            onClick={() => selectLayout("split")}
+            aria-label="Show signals"
+            title="Show signals"
+            className="w-8 flex-shrink-0 border-l border-ast-border bg-ast-surface/40 hover:bg-ast-accent/10 text-ast-accent text-[11px] font-semibold tracking-widest uppercase flex items-center justify-center"
+          >
+            <span className="[writing-mode:vertical-rl] py-3">⇤ Signals</span>
+          </button>
+        )}
       </div>
       
       {/* Global stats footer */}
@@ -694,32 +694,6 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
       
       <CompanyDrawerPortal />
 
-      {/* CompanyTray modal — triggered by header Markets icon */}
-      {trayOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center"
-          onClick={() => setTrayOpen(false)}
-        >
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-          <div
-            className="relative z-10 w-[90vw] max-w-5xl max-h-[85vh] overflow-y-auto rounded-lg border border-ast-border bg-ast-bg shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="sticky top-0 flex items-center justify-between px-4 py-2 border-b border-ast-border bg-ast-bg/95 backdrop-blur-sm">
-              <span className="text-xs font-semibold tracking-wider text-ast-muted uppercase">Markets</span>
-              <button
-                onClick={() => setTrayOpen(false)}
-                className="text-ast-muted hover:text-ast-text transition-colors text-lg leading-none"
-              >
-                ×
-              </button>
-            </div>
-            <CompanyTrayBoundary>
-              <CompanyTray items={items} />
-            </CompanyTrayBoundary>
-          </div>
-        </div>
-      )}
     </>
   );
 }

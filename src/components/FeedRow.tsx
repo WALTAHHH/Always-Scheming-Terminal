@@ -26,19 +26,37 @@ const TAG_DIMENSION_COLORS: Record<string, string> = {
   category: "border-l-ast-mint text-ast-mint",
 };
 
-function TagChips({ tags }: { tags: Record<string, string[]> | null }) {
-  const [expanded, setExpanded] = useState(false);
+/** Companies first: they are what an investor scans a row for. */
+const TAG_DIMENSION_ORDER = ["company", "category", "platform", "theme"];
 
-  if (!tags) return null;
-
+/** Flattens a row's tags into chips, companies first, then category, platform, theme. */
+export function orderedTagChips(
+  tags: Record<string, string[]> | null
+): { dimension: string; value: string }[] {
+  if (!tags) return [];
+  const rank = (dim: string) => {
+    const i = TAG_DIMENSION_ORDER.indexOf(dim);
+    return i === -1 ? TAG_DIMENSION_ORDER.length : i;
+  };
+  const dims = Object.keys(tags).sort((a, b) => rank(a) - rank(b));
   const allTags: { dimension: string; value: string }[] = [];
-  for (const [dim, values] of Object.entries(tags)) {
+  for (const dim of dims) {
+    const values = tags[dim];
     if (Array.isArray(values)) {
       for (const v of values) {
         allTags.push({ dimension: dim, value: v });
       }
     }
   }
+  return allTags;
+}
+
+function TagChips({ tags }: { tags: Record<string, string[]> | null }) {
+  const [expanded, setExpanded] = useState(false);
+
+  if (!tags) return null;
+
+  const allTags = orderedTagChips(tags);
 
   if (allTags.length === 0) return null;
 

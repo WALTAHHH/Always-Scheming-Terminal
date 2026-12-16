@@ -4,6 +4,7 @@ import { tagItem, tagItemWithAI } from "./tagger";
 import { extractSignal } from "./signal-extractor";
 import { scoreItem } from "./importance";
 import { resolveEntitiesFromText, resolveCompanyNamesToEntityIds } from "./entity-resolver";
+import { companyTagsToResolve } from "./entity-tag-link";
 import { embedContentRows } from "./embeddings";
 
 const parser = new Parser({
@@ -121,8 +122,11 @@ async function applyAITagsAsync(
         }
       }
 
-      // After upserting AI company tag rows — resolve entity_ids
-      const aiCompanies = item.tags.company || []; // the AI-extracted company names
+      // After upserting AI company tag rows — resolve entity_ids for every
+      // company tag on the item, including the ones the AI just added.
+      // (This once used only item.tags.company, so AI-added tags such as
+      // "Capcom" were never linked even when the alias existed.)
+      const aiCompanies = companyTagsToResolve(item.tags.company, aiTags.company);
       if (aiCompanies.length > 0) {
         const aiEntityMap = await resolveCompanyNamesToEntityIds(aiCompanies);
         for (const [name, entityId] of aiEntityMap) {

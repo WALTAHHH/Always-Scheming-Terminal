@@ -125,6 +125,8 @@ export default function ApiExplorerPage() {
   const [copied, setCopied] = useState(false);
   const [requestEmail, setRequestEmail] = useState("");
   const [requestSubmitted, setRequestSubmitted] = useState(false);
+  // Signed-in users make their own key on /profile; only signed-out visitors see the request form.
+  const [signedIn, setSignedIn] = useState(false);
   const [requestLoading, setRequestLoading] = useState(false);
   const DEMO_API_KEY = "ast_demo_7f3a2b1c4d5e6f7a8b9c0d1e2f3a4b5c";
   // Memoised so the session-read effect below has a stable dependency and runs
@@ -158,6 +160,7 @@ export default function ApiExplorerPage() {
     let cancelled = false;
     readSessionEmail(supabase).then((email) => {
       if (cancelled || !email) return;
+      setSignedIn(true);
       setRequestEmail((prev) => prefillRequestEmail(prev, email));
     });
     return () => {
@@ -327,15 +330,32 @@ export default function ApiExplorerPage() {
       <main className="max-w-5xl mx-auto px-4 py-6 space-y-6">
         {/* API Key input */}
         <div className="border border-ast-border rounded-lg px-4 py-3 bg-ast-surface">
-          <h2 className="text-ast-accent text-xs font-semibold tracking-wide uppercase mb-2">API Key</h2>
+          <h2 className="text-ast-accent text-xs font-semibold tracking-wide uppercase mb-2">Key for trying requests on this page</h2>
           <div className="space-y-2 mb-3">
             <p className="text-xs text-ast-muted">
-              A <span className="text-ast-text">demo key</span> is pre-loaded — it works on all endpoints with a{' '}
-              <span className="text-ast-gold">10 req/min</span> rate limit and read-only access to public data.
+              {apiKey === DEMO_API_KEY ? (
+                <>
+                  Using the shared <span className="text-ast-text">demo key</span>. It works for every request on this page.
+                  You only need your own key for briefs and MCP, outside this page.
+                </>
+              ) : apiKey.trim() ? (
+                <>Using the key below. It is kept in this browser only, for the requests on this page.</>
+              ) : (
+                <>No key set. Paste one below to try the endpoints that need a key.</>
+              )}
             </p>
             <div className="space-y-2">
+              {signedIn ? (
+                <a
+                  href="/profile#plan"
+                  className="inline-block px-3 py-2 text-xs border border-ast-accent/40 text-ast-accent rounded hover:bg-ast-accent/10 transition-colors"
+                >
+                  Create your own API key in Profile →
+                </a>
+              ) : (
+              <>
               <p className="text-xs text-ast-muted">
-                API keys are in private beta.
+                Not invited yet? Request access:
               </p>
               {!requestSubmitted ? (
                 <div className="flex gap-2 items-center">
@@ -360,15 +380,17 @@ export default function ApiExplorerPage() {
                   <span>✓</span> Request received — we'll be in touch
                 </p>
               )}
+              </>
+              )}
             </div>
           </div>
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             <input
               type="password"
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
-              placeholder="Paste your API key here"
-              className="flex-1 bg-ast-bg border border-ast-border rounded px-3 py-2 text-ast-text placeholder:text-ast-muted focus:border-ast-accent focus:outline-none"
+              placeholder="Paste your own key to try it here"
+              className="flex-1 min-w-0 basis-56 bg-ast-bg border border-ast-border rounded px-3 py-2 text-ast-text placeholder:text-ast-muted focus:border-ast-accent focus:outline-none"
             />
             <div className="flex items-center gap-2">
               <button

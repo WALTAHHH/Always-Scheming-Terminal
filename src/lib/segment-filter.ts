@@ -75,6 +75,9 @@ export function mapStoredSegments(stored: unknown): SegmentLabel[] {
 /** sessionStorage key marking that the user cleared the default segment filter. */
 export const SEGMENTS_DEFAULT_DISMISSED_KEY = "ast.segments-default-dismissed";
 
+/** sessionStorage flag: the user cleared the profile-interests default this session. */
+export const INTERESTS_DEFAULT_DISMISSED_KEY = "ast.interests-default-dismissed";
+
 /**
  * URL query params that mean the user arrived with explicit filter state.
  * `seg` is included: a segment filter the user picked manually must not be

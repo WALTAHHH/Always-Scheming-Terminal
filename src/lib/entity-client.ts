@@ -3,6 +3,8 @@
  * Replaces the static CompanyData from companies.ts.
  */
 
+import type { OwnershipLink } from "@/lib/ownership";
+
 export interface EntityAlias {
   alias: string;
   alias_type: string;
@@ -22,6 +24,10 @@ export interface EntityData {
   segment: string | null;
   market_cap_b: number | null;
   entity_aliases: EntityAlias[];
+  /** Single-entity lookups only: companies that own this one (migration 033). */
+  owners?: OwnershipLink[];
+  /** Single-entity lookups only: companies this one owns. */
+  holdings?: OwnershipLink[];
 }
 
 /** Fetch a single entity by canonical name or alias. Returns null if not found. */

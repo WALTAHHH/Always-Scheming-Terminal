@@ -28,6 +28,7 @@ interface AliasRow {
 let aliasCache: AliasRow[] = [];
 let cacheLoadedAt = 0;
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+const ALIAS_PAGE_SIZE = 1000;
 
 /**
  * Get entity aliases with in-process caching.
@@ -36,25 +37,33 @@ const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
  */
 async function getAliases(): Promise<AliasRow[]> {
   if (Date.now() - cacheLoadedAt > CACHE_TTL_MS) {
-    const { data, error } = await supabase
-      .from("entity_aliases")
-      .select(`
-        alias,
-        entity_id,
-        alias_type,
-        entities!inner (
-          canonical_name,
-          entity_type
-        )
-      `)
-      .limit(1000);
+    // Page through every alias. A single query returns at most 1,000 rows,
+    // so aliases past that point were silently never matched.
+    const rows: AliasRow[] = [];
+    for (let from = 0; ; from += ALIAS_PAGE_SIZE) {
+      const { data, error } = await supabase
+        .from("entity_aliases")
+        .select(`
+          alias,
+          entity_id,
+          alias_type,
+          entities!inner (
+            canonical_name,
+            entity_type
+          )
+        `)
+        .order("id")
+        .range(from, from + ALIAS_PAGE_SIZE - 1);
 
-    if (error) {
-      console.error("Failed to load entity aliases cache:", error);
-      return aliasCache; // Return stale cache on error
+      if (error) {
+        console.error("Failed to load entity aliases cache:", error);
+        return aliasCache; // Return stale cache on error
+      }
+      rows.push(...((data || []) as unknown as AliasRow[]));
+      if (!data || data.length < ALIAS_PAGE_SIZE) break;
     }
 
-    aliasCache = (data || []) as unknown as AliasRow[];
+    aliasCache = rows;
     cacheLoadedAt = Date.now();
   }
 

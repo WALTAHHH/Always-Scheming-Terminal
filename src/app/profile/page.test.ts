@@ -548,8 +548,8 @@ describe('R1 — IA shell (§2/§6/§7)', () => {
 
   test('every nav anchor resolves to a section id in page.tsx', () => {
     const ids = [...navSrc.matchAll(/id:\s*"([a-z-]+)"/g)].map((m) => m[1])
-    // Basics, Interests, Segments, Companies, Digest, Plan & API.
-    expect(ids.length).toBe(6)
+    // Basics, Interests, Segments, Companies, Digest, Plan & API, Account.
+    expect(ids.length).toBe(7)
     for (const id of ids) {
       expect(src, `page.tsx is missing section id="${id}"`).toContain(
         `id="${id}"`
@@ -642,8 +642,8 @@ describe('R3 — notifications: relevance levels + digest copy', () => {
     expect(levels).toContain('Balanced')
     expect(levels).toContain('Broad')
     expect(levels).toContain('0.9')
-    expect(levels).toContain('0.75')
-    expect(levels).toContain('0.5')
+    expect(levels).toContain('0.65')
+    expect(levels).toContain('0.45')
   })
 
   test('the digest copy states Monday UTC / Sunday afternoon Pacific accurately', () => {
