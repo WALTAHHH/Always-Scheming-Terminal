@@ -1639,7 +1639,9 @@ function InvitesDashboard() {
       fetchInvites();
       setToast(added.invite_sent === false
         ? { ok: false, msg: `${newEmail.trim()} added to the allowlist, but the invite email was not sent` }
-        : { ok: true, msg: `Invite sent to ${newEmail.trim()}` });
+        : added.sent === 'password_link'
+          ? { ok: true, msg: `${newEmail.trim()} already has an account, so a set-password link was sent instead` }
+          : { ok: true, msg: `Invite sent to ${newEmail.trim()}` });
       setTimeout(() => setToast(null), 6000);
     } catch (err) {
       setToast({ ok: false, msg: err instanceof Error ? err.message : 'Failed to add invite' });
@@ -1662,7 +1664,9 @@ function InvitesDashboard() {
       fetchInvites();
       setToast(added.invite_sent === false
         ? { ok: false, msg: `${email} added to the allowlist, but the invite email was not sent` }
-        : { ok: true, msg: `Invite sent to ${email}` });
+        : added.sent === 'password_link'
+          ? { ok: true, msg: `${email} already has an account, so a set-password link was sent instead` }
+          : { ok: true, msg: `Invite sent to ${email}` });
       setTimeout(() => setToast(null), 6000);
     } catch (err) {
       setToast({ ok: false, msg: err instanceof Error ? err.message : 'Failed to approve request' });
@@ -1697,7 +1701,13 @@ function InvitesDashboard() {
         const data = await res.json();
         throw new Error(data.error || `HTTP ${res.status}`);
       }
-      setToast({ ok: true, msg: `Invite resent to ${email}` });
+      const resent = await res.json().catch(() => ({}));
+      setToast({
+        ok: true,
+        msg: resent.sent === 'password_link'
+          ? `${email} already has an account, so a set-password link was sent instead`
+          : `Invite resent to ${email}`,
+      });
       setTimeout(() => setToast(null), 6000);
     } catch (err) {
       setToast({ ok: false, msg: err instanceof Error ? err.message : 'Failed to resend invite' });

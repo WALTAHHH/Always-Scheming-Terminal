@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { requireAdmin } from "@/lib/admin-auth";
+import { sendAccessEmail } from "@/lib/invite-email";
 
 export const runtime = "nodejs";
 
@@ -151,24 +152,21 @@ export async function POST(req: NextRequest) {
       console.warn("Could not clear access request:", clearError.message);
     }
 
-    // Send invite email via Supabase Auth
-    // inviteUserByEmail reports failure through `error`, it does not throw.
-    // Do not fail the request either way; the allowlist addition succeeded.
+    // Email the address a way in: an invite, or a set-password link when it
+    // already has an account. Do not fail the request either way; the
+    // allowlist addition succeeded.
     let inviteSent = false;
+    let sent: "invite" | "password_link" | null = null;
     try {
-      const { error: inviteError } = await serviceClient.auth.admin.inviteUserByEmail(normalized, {
-        redirectTo: 'https://terminal.always-scheming.com/auth/login',
-      });
-      if (inviteError) {
-        console.error('Failed to send invite email:', inviteError.message);
-      } else {
-        inviteSent = true;
-      }
+      const result = await sendAccessEmail(serviceClient, normalized);
+      sent = result.sent;
+      inviteSent = result.sent !== null;
+      if (result.sent === null) console.error("Failed to send invite email:", result.error);
     } catch (error) {
       console.error('Failed to send invite email:', error);
     }
 
-    return NextResponse.json({ ...newRow, invite_sent: inviteSent }, { status: 201 });
+    return NextResponse.json({ ...newRow, invite_sent: inviteSent, sent }, { status: 201 });
   } catch (error) {
     const msg = error instanceof Error ? error.message : JSON.stringify(error);
     console.error("POST /api/admin/invites error:", msg, error);
