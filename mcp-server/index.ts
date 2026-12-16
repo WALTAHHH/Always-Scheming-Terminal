@@ -20,7 +20,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
   tools: [
     {
       name: 'ast_get_signals',
-      description: 'Get recent investment signals (M&A, fundraising, earnings, layoffs…) extracted from gaming industry news by AST.',
+      description: 'Get recent investment signals (M&A, fundraising, earnings, layoffs…) extracted from gaming industry news by AST. Each signal has a relevance score (0-1) with a one-sentence reasoning and the ratings it is computed from (listed_impact 0-3, scale 0-3, certainty 0-2, format), and report_count for how many reports of the same story were merged into it. Ordered newest first by publish date.',
       inputSchema: {
         type: 'object',
         properties: {
