@@ -18,7 +18,7 @@
  *
  * The alert score source is `signals.investment_relevance_score` (Matt's
  * decision Q1); the default threshold is {@link DEFAULT_WATCHLIST_MIN_SCORE}
- * (Matt's decision Q2: 0.75, not the spec's 0.65).
+ * (0.65 since the rubric-v2 rescale, decision 010; was 0.75).
  */
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -40,7 +40,7 @@ import {
 import { SEGMENTS, displayIdForEntitySegment, entitySegmentsForUser } from "./segments";
 
 /** Default `user_preferences.watchlist_min_score` when a user has no prefs row. */
-export const DEFAULT_WATCHLIST_MIN_SCORE = 0.75;
+export const DEFAULT_WATCHLIST_MIN_SCORE = 0.65;
 
 /**
  * Default cap on the number of **segment-sourced** candidates per user

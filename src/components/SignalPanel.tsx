@@ -183,9 +183,10 @@ export function HowRanked() {
       <p className="text-ast-text font-medium mb-1">How signals are ranked</p>
       <ul className="space-y-1 list-disc pl-4">
         <li>
-          <span className="text-ast-text">Relevance (0 to 100)</span> is an AI estimate of how much a story could move
-          gaming stocks or the sector, from noise (0) to a market-moving event (100). Acquisitions, earnings
-          surprises and big layoffs tend to score high; routine news scores low.
+          <span className="text-ast-text">Relevance (0 to 100)</span> comes from three AI ratings of the story:
+          how much it could move a listed company&apos;s shares (counts most), how big the companies involved are,
+          and whether it is confirmed or still a rumour. Roundups, podcasts and opinion pieces are capped low, and
+          new stories under 40 don&apos;t become signals.
         </li>
         <li>
           <span className="text-ast-text">Freshness:</span> a story&apos;s weight halves every 36 hours, so today&apos;s

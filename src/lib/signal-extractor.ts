@@ -3,13 +3,14 @@
  *
  * Handles:
  * 1. Signal gate — determines if an item is worth extracting a signal from
- * 2. LLM extraction — calls OpenAI to synthesize signal_type + summary + investment_relevance_score
- * 3. Writes to signals table
+ * 2. Scoring — the shared rubric-v2 scorer (./signal-scoring.ts, decision 010)
+ * 3. Writes to signals table when the score reaches SIGNAL_MIN_SCORE
  *
  * Signal extraction MUST NOT break ingestion — all errors are caught and logged.
  */
 
 import { scoreItem } from "./importance";
+import { loadCompanyContext, rawOutput, scoreArticle, SCORING_MODEL, SIGNAL_MIN_SCORE } from "./signal-scoring";
 import type { Database } from "./database.types";
 
 // Type for the signals insert payload (at least this is checked)
@@ -60,110 +61,6 @@ export function shouldExtractSignal(
   return false;
 }
 
-// ── LLM Extraction ─────────────────────────────────────────────────
-
-interface SignalExtractionResult {
-  signal_type:
-    | "acquisition"
-    | "fundraising"
-    | "earnings"
-    | "layoffs"
-    | "leadership"
-    | "product_launch"
-    | "regulatory"
-    | "platform_change"
-    | "macro";
-  summary: string;
-  companies: string[];
-  investment_relevance_score: number;
-  reasoning: string;
-}
-
-const SIGNAL_EXTRACTION_PROMPT = `You are an investment analyst specializing in the gaming industry. Extract a structured signal from the following article.
-
-Return a JSON object with:
-- signal_type: one of [acquisition, fundraising, earnings, layoffs, leadership, product_launch, regulatory, platform_change, macro]
-- summary: ONE sentence, max 120 characters. State the fact directly — no openers like "The article mentions..." or "This article discusses...". Example: "Roblox raises $700M Series H at $29.5B valuation." Not: "A mobile game developer secured funding."
-- companies: array of specific named companies involved (e.g. ["Roblox", "Andreessen Horowitz"]). ONLY real company names — NOT revenue models, strategies, or categories like "direct-to-consumer", "web shops", "mobile games". Empty array if no specific company is named.
-- investment_relevance_score: float 0-1 (0 = noise, 1 = market-moving event)
-- reasoning: one sentence explaining the score
-
-Article title: {TITLE}
-Article content: {CONTENT}
-
-Respond with valid JSON only, no markdown fences.`;
-
-/**
- * Call Gemini to extract signal from item.
- * Hard timeout: 6s.
- */
-async function extractSignalWithLLM(
-  title: string,
-  content: string | null
-): Promise<SignalExtractionResult | null> {
-  const apiKey = process.env.GOOGLE_AI_API_KEY;
-  if (!apiKey) {
-    console.warn("[signal-extractor] GOOGLE_AI_API_KEY not set, skipping signal extraction");
-    return null;
-  }
-
-  const prompt = SIGNAL_EXTRACTION_PROMPT.replace("{TITLE}", title).replace(
-    "{CONTENT}",
-    content?.slice(0, 2000) || "(no content)"
-  );
-
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 6000);
-
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${apiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0, maxOutputTokens: 500 },
-        }),
-        signal: controller.signal,
-      }
-    );
-
-    clearTimeout(timeoutId);
-
-    if (!response.ok) {
-      console.warn(`[signal-extractor] Gemini API error: ${response.status} ${response.statusText}`);
-      return null;
-    }
-
-    const data = await response.json();
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-    if (!text) return null;
-
-    // Parse JSON response
-    const parsed = JSON.parse(text) as SignalExtractionResult;
-
-    // Validate shape
-    if (
-      !parsed.signal_type ||
-      !parsed.summary ||
-      typeof parsed.investment_relevance_score !== "number"
-    ) {
-      console.warn("[signal-extractor] Invalid response shape from Gemini");
-      return null;
-    }
-
-    return parsed;
-  } catch (err) {
-    if ((err as Error).name === "AbortError") {
-      console.warn("[signal-extractor] LLM call timed out after 6s");
-    } else {
-      console.warn("[signal-extractor] LLM call failed:", err);
-    }
-    return null;
-  }
-}
-
 // ── Public API ─────────────────────────────────────────────────────
 
 interface ExtractSignalOptions {
@@ -195,15 +92,38 @@ export async function extractSignal(options: ExtractSignalOptions): Promise<stri
       return null; // Silent — gate didn't fire
     }
 
-    // Extract signal via LLM
-    const signal = await extractSignalWithLLM(item.title, item.body);
-    if (!signal) {
-      // LLM failed or timed out — log but don't break ingestion
-      console.warn(`[signal-extractor] Failed to extract signal for item ${item.id}`);
+    const apiKey = process.env.GOOGLE_AI_API_KEY;
+    if (!apiKey) {
+      console.warn("[signal-extractor] GOOGLE_AI_API_KEY not set, skipping signal extraction");
       return null;
     }
 
+    // Company context (listed or private, market cap, segment) from resolved tags.
+    const companyTags = item.tags.company || [];
+    const lookup = await loadCompanyContext(supabase, [item.id]);
+    if (lookup.failed) console.warn(`[signal-extractor] Company context lookup failed for item ${item.id}; scoring without it`);
+    const result = await scoreArticle(
+      { title: item.title, body: item.body, companyTags, categories: item.tags.category || [] },
+      lookup.forArticle(item.id, companyTags),
+      apiKey,
+      { timeoutMs: 6000 }
+    );
+    if ("error" in result) {
+      // LLM failed or timed out — log but don't break ingestion
+      console.warn(`[signal-extractor] Failed to extract signal for item ${item.id}: ${result.error}`);
+      return null;
+    }
+    const signal = result.scored;
+
     companies = signal.companies || [];
+
+    // Scored: the daily extraction route doesn't need to score this item again.
+    await supabase.from("content").update({ signals_extracted_at: new Date().toISOString() }).eq("id", item.id);
+
+    // Below the threshold: not a signal (roundups and commentary always land here).
+    if (signal.investment_relevance_score < SIGNAL_MIN_SCORE) {
+      return companies;
+    }
 
     // Write to signals table
     const payload: SignalInsert = {
@@ -211,8 +131,8 @@ export async function extractSignal(options: ExtractSignalOptions): Promise<stri
       signal_type: signal.signal_type,
       summary: signal.summary,
       investment_relevance_score: signal.investment_relevance_score,
-      raw_llm_output: signal as unknown as SignalInsert["raw_llm_output"],
-      model_used: "gemini-2.5-flash-lite",
+      raw_llm_output: rawOutput(signal) as unknown as SignalInsert["raw_llm_output"],
+      model_used: SCORING_MODEL,
     };
 
     const { error } = await supabase.from("signals").insert(payload);

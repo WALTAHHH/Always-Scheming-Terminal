@@ -7,7 +7,7 @@
  *
  *   - the weekly-digest toggle, and
  *   - the **relevance level** segmented control (Top signals only 0.90 /
- *     Balanced 0.75 (default) / Broad 0.50), replacing the raw 0.75 slider
+ *     Balanced 0.65 (default) / Broad 0.45; rescaled in decision 010), replacing the raw 0.75 slider
  *     (P1-2: a model score is not a user-facing control).
  *
  * Both controls commit on click and autosave through the shared `useSaveField`

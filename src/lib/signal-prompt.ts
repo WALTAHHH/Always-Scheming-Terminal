@@ -152,7 +152,7 @@ Topic tags: ${categories.join(", ") || "none"}
 Return only a JSON object, no markdown, with:
 - signal_type: one of ${SIGNAL_TYPES.join(", ")}
 - summary: one declarative sentence, at most 120 characters, stating the fact (company, action, number if known). Good: "Microsoft cuts 3,200 Xbox roles, closing Bethesda studios." Bad: "Xbox is undergoing restructuring."
-- companies: the specific companies involved, by name; empty array if none
+- companies: the specific companies involved, by name (e.g. ["Roblox", "Andreessen Horowitz"]). Only real company names, never business models, strategies or categories like "direct-to-consumer", "web shops" or "mobile games". Empty array if none
 - listed_impact, scale, certainty: whole numbers as defined above
 - format: "news", "roundup" or "commentary"
 - reasoning: one plain sentence a reader would understand, saying what makes this matter or not (name the listed company if there is one)`;
