@@ -39,6 +39,7 @@ export const PROFILE_NAV_GROUPS: ProfileNavGroup[] = [
     ],
   },
   { label: "Notifications", items: [{ id: "digest", label: "Digest" }] },
+  { label: "Display", items: [{ id: "display", label: "Ticker" }] },
   { label: "Plan", items: [{ id: "plan", label: "Plan & API" }] },
   { label: "Session", items: [{ id: "account", label: "Account" }] },
 ];

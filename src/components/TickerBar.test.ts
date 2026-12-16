@@ -37,7 +37,7 @@ describe('TickerBar race + marquee fix', () => {
 
     it('applies animate-ticker-scroll only when scrollEnabled is true', () => {
       expect(source).toMatch(/scrollEnabled\s*\?\s*styles\["animate-ticker-scroll"\]/)
-      expect(source).toMatch(/style=\{\{\s*width:\s*"max-content"\s*\}\}/)
+      expect(source).toMatch(/style=\{\{\s*width:\s*"max-content",/)
     })
 
     it('renders the stocks list twice for a seamless loop', () => {
