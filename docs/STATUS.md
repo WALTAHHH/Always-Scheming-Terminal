@@ -5,7 +5,7 @@ As of 2026-12-15. Last commit on `main`: 2026-12-15 (Companies redesign).
 ## Built
 - Ingestion from RSS sources (19 per Matt), with Gemini tagging and importance scoring. Pipeline: ingest, extract signals, retag (decision 003). Ingest stores a Gemini embedding for each new item; `scripts/backfill-embeddings.ts` fills older gaps.
 - Feed beside a Signals briefing ranked by impact (Top 3, also notable, the rest collapsed; decision 009). Relevance scores come from a rubric of AI ratings shared by ingest and the daily extraction (decision 010); the admin page can preview scoring changes side by side. A company drawer covers about 75 companies and shows who owns a company and what it owns (decision 008).
-- Markets view: a `/companies` page (the header's Markets link) with a sortable table on wide screens, and the same dense list as the phone Markets tab. Lists: My list (the watchlist), All and segments. Benchmarks (My list equal weight, S&P 500, Nasdaq 100, ESPO, HERO) with a compare chart; the AS Primitives Index is one line that opens its detail.
+- Markets view: a `/companies` page (the header's Markets link) with a sortable table on wide screens, and the same dense list as the phone Markets tab. Lists: My list (the watchlist), All and segments. Benchmarks (My list equal weight, S&P 500, Nasdaq 100, and the gaming ETFs ESPO, HERO, METV, GAMR, NERD) with a compare chart; the AS Primitives Index is one line that opens its detail.
 - PWA and mobile support.
 - RAG `/api/v1/brief` endpoint and an MCP server with 4 tools (`ast_brief` and item, entity and signal lookups).
 - REST API under `/api/v1` with API keys; API explorer page; OpenAPI spec. Signed-in users make and revoke their own keys on `/profile` (up to 3 active; decision 007).
