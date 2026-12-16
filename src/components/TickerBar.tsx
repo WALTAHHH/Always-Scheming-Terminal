@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, type CSSProperties } from "react";
 import { openCompanyDrawer } from "./CompanyDrawer";
 import styles from "./TickerBar.module.css";
+import { useTickerSpeed } from "./useTickerSpeed";
+import { tickerSeconds } from "@/lib/ticker-speed";
 
 type Ticker = string;
 
@@ -22,17 +24,9 @@ interface Entity {
 export function TickerBar() {
   const [entities, setEntities] = useState<Entity[]>([]);
   const [stocks, setStocks] = useState<StockData[]>([]);
-  const [scrollEnabled, setScrollEnabled] = useState<boolean>(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("ticker-scroll-enabled");
-      return saved !== null ? saved === "true" : true;
-    }
-    return true;
-  });
-
-  useEffect(() => {
-    localStorage.setItem("ticker-scroll-enabled", scrollEnabled.toString());
-  }, [scrollEnabled]);
+  const [speed] = useTickerSpeed();
+  const loopSeconds = tickerSeconds(speed);
+  const scrollEnabled = loopSeconds !== null;
 
   useEffect(() => {
     const fetchEntities = async () => {
@@ -124,7 +118,13 @@ export function TickerBar() {
         className={`flex items-center h-full whitespace-nowrap ${
           scrollEnabled ? styles["animate-ticker-scroll"] : ""
         }`}
-        style={{ width: "max-content" }}
+        style={{
+          width: "max-content",
+          // The reader's chosen speed (Settings > Display) overrides the CSS default.
+          ...(loopSeconds !== null
+            ? ({ "--ticker-scroll-duration": `${loopSeconds}s` } as CSSProperties)
+            : {}),
+        }}
       >
         {/* Render twice for seamless loop */}
         {[...stocks, ...stocks].map((stock, idx) => (

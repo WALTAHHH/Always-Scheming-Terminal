@@ -548,8 +548,8 @@ describe('R1 — IA shell (§2/§6/§7)', () => {
 
   test('every nav anchor resolves to a section id in page.tsx', () => {
     const ids = [...navSrc.matchAll(/id:\s*"([a-z-]+)"/g)].map((m) => m[1])
-    // Basics, Interests, Segments, Companies, Digest, Plan & API, Account.
-    expect(ids.length).toBe(7)
+    // Basics, Interests, Segments, Companies, Digest, Ticker, Plan & API, Account.
+    expect(ids.length).toBe(8)
     for (const id of ids) {
       expect(src, `page.tsx is missing section id="${id}"`).toContain(
         `id="${id}"`
