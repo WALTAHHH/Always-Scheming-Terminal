@@ -46,7 +46,13 @@ interface State {
   inflight: Map<string, Promise<StockFetchResult>>;
   pausedUntil: number;
   active: number;
-  waiting: { priority: StockPriority; start: () => void }[];
+  waiting: Waiter[];
+}
+
+interface Waiter {
+  key: string;
+  priority: StockPriority;
+  start: () => void;
 }
 
 function freshState(): State {
@@ -75,22 +81,31 @@ function pauseFor(retryAfter: string | null): number {
   return Math.min(seconds * 1000, MAX_PAUSE_MS);
 }
 
-function acquire(s: State, priority: StockPriority): Promise<void> {
+function enqueue(s: State, entry: Waiter): void {
+  if (entry.priority === "high") {
+    // Ahead of every low request, behind earlier high ones.
+    const firstLow = s.waiting.findIndex((w) => w.priority === "low");
+    if (firstLow === -1) s.waiting.push(entry);
+    else s.waiting.splice(firstLow, 0, entry);
+  } else {
+    s.waiting.push(entry);
+  }
+}
+
+function acquire(s: State, key: string, priority: StockPriority): Promise<void> {
   if (s.active < MAX_IN_FLIGHT) {
     s.active++;
     return Promise.resolve();
   }
-  return new Promise((resolve) => {
-    const entry = { priority, start: () => resolve() };
-    if (priority === "high") {
-      // Ahead of every low request, behind earlier high ones.
-      const firstLow = s.waiting.findIndex((w) => w.priority === "low");
-      if (firstLow === -1) s.waiting.push(entry);
-      else s.waiting.splice(firstLow, 0, entry);
-    } else {
-      s.waiting.push(entry);
-    }
-  });
+  return new Promise((resolve) => enqueue(s, { key, priority, start: () => resolve() }));
+}
+
+/** A reader joining a queued ticker-bar request moves it up with them. */
+function promote(s: State, key: string): void {
+  const i = s.waiting.findIndex((w) => w.key === key && w.priority === "low");
+  if (i === -1) return;
+  const [entry] = s.waiting.splice(i, 1);
+  enqueue(s, { ...entry, priority: "high" });
 }
 
 function release(s: State): void {
@@ -119,11 +134,14 @@ export function fetchStock(
   const cached = peekStock(ticker, range);
   if (cached) return Promise.resolve(cached);
   const pending = s.inflight.get(k);
-  if (pending) return pending;
+  if (pending) {
+    if (priority === "high") promote(s, k);
+    return pending;
+  }
   if (Date.now() < s.pausedUntil) return Promise.resolve({ status: 429, data: null, paused: true });
 
   const run = (async (): Promise<StockFetchResult> => {
-    await acquire(s, priority);
+    await acquire(s, k, priority);
     try {
       // The pause may have started while this request waited for a slot.
       if (Date.now() < s.pausedUntil) return { status: 429, data: null, paused: true };

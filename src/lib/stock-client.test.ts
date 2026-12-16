@@ -127,6 +127,23 @@ describe("fetchStock", () => {
     expect(urls).toHaveLength(MAX_IN_FLIGHT + 3);
   });
 
+  it("moves a queued low request up when the reader asks for the same quote", async () => {
+    const waiting: (() => void)[] = [];
+    handler = () => new Promise<Response>((resolve) => waiting.push(() => resolve(ok())));
+    const low = Array.from({ length: MAX_IN_FLIGHT + 2 }, (_, i) => fetchStock(`L${i}`, "1d", "low"));
+    await vi.waitFor(() => expect(urls).toHaveLength(MAX_IN_FLIGHT));
+    // L7 waits behind L6; the reader asks for L7 too, so it goes first.
+    const joined = fetchStock(`L${MAX_IN_FLIGHT + 1}`, "1d", "high");
+    waiting.shift()!();
+    await vi.waitFor(() => expect(urls).toHaveLength(MAX_IN_FLIGHT + 1));
+    expect(urls[MAX_IN_FLIGHT]).toBe(`/api/stock/L${MAX_IN_FLIGHT + 1}?range=1d`);
+    while (waiting.length || urls.length < MAX_IN_FLIGHT + 2) {
+      waiting.shift()?.();
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    await Promise.all([...low, joined]);
+  });
+
   it("does not send a queued request once a pause has started", async () => {
     const waiting: (() => void)[] = [];
     handler = (url) =>
