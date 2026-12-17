@@ -23,7 +23,9 @@ vi.mock('@/lib/supabase', () => ({
 import LoginPage from '../login/page';
 
 describe('Phase 6 invite-only signup gate', () => {
-  const source = readFileSync('src/app/auth/login/page.tsx', 'utf-8');
+  const source =
+    readFileSync('src/app/auth/login/page.tsx', 'utf-8') +
+    readFileSync('src/app/auth/login/RequestAccessPanel.tsx', 'utf-8');
 
   test('sign-up tab label should be "Request access"', () => {
     // Check that the tab button text is "Request access"
