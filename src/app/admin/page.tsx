@@ -1582,12 +1582,25 @@ function VisibilityBadge({ isPublic, ticker }: { isPublic: boolean; ticker?: str
 
 // ── Invites Dashboard ──────────────────────────────────────────────
 
+type RowStatus = { state: 'sending' | 'sent' | 'error'; msg: string };
+
 function InvitesDashboard() {
   const [invites, setInvites] = useState<{email: string; created_at: string; status?: string}[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [newEmail, setNewEmail] = useState('');
   const [toast, setToast] = useState<{ ok: boolean; msg: string } | null>(null);
+  // Feedback for Resend / Approve, shown on the row that was clicked.
+  const [rowStatus, setRowStatus] = useState<Record<string, RowStatus>>({});
+  const setRow = (email: string, status: RowStatus | null) =>
+    setRowStatus((prev) => {
+      const next = { ...prev };
+      if (status) next[email] = status;
+      else delete next[email];
+      return next;
+    });
+  const clearRowLater = (email: string) =>
+    setTimeout(() => setRow(email, null), 8000);
 
   // Only the first load shows the loading screen; refreshes after an action
   // keep the list on screen.
@@ -1649,7 +1662,7 @@ function InvitesDashboard() {
   };
 
   const handleApprove = async (email: string) => {
-    setToast(null);
+    setRow(email, { state: 'sending', msg: 'Sending invite…' });
     try {
       const res = await fetch('/api/admin/invites', {
         method: 'POST',
@@ -1657,19 +1670,19 @@ function InvitesDashboard() {
         body: JSON.stringify({ email }),
       });
       if (!res.ok) {
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         throw new Error(data.error || `HTTP ${res.status}`);
       }
       const added = await res.json().catch(() => ({}));
-      fetchInvites();
-      setToast(added.invite_sent === false
-        ? { ok: false, msg: `${email} added to the allowlist, but the invite email was not sent` }
+      setRow(email, added.invite_sent === false
+        ? { state: 'error', msg: 'Added to the allowlist, but the invite email was not sent' }
         : added.sent === 'password_link'
-          ? { ok: true, msg: `${email} already has an account, so a set-password link was sent instead` }
-          : { ok: true, msg: `Invite sent to ${email}` });
-      setTimeout(() => setToast(null), 6000);
+          ? { state: 'sent', msg: 'Already has an account: set-password link sent' }
+          : { state: 'sent', msg: 'Invite sent' });
+      fetchInvites();
+      clearRowLater(email);
     } catch (err) {
-      setToast({ ok: false, msg: err instanceof Error ? err.message : 'Failed to approve request' });
+      setRow(email, { state: 'error', msg: err instanceof Error ? err.message : 'Failed to approve request' });
     }
   };
 
@@ -1690,7 +1703,7 @@ function InvitesDashboard() {
   };
 
   const handleResend = async (email: string) => {
-    setToast(null);
+    setRow(email, { state: 'sending', msg: 'Sending…' });
     try {
       const res = await fetch('/api/admin/invites/resend', {
         method: 'POST',
@@ -1698,19 +1711,20 @@ function InvitesDashboard() {
         body: JSON.stringify({ email }),
       });
       if (!res.ok) {
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         throw new Error(data.error || `HTTP ${res.status}`);
       }
       const resent = await res.json().catch(() => ({}));
-      setToast({
-        ok: true,
+      const at = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      setRow(email, {
+        state: 'sent',
         msg: resent.sent === 'password_link'
-          ? `${email} already has an account, so a set-password link was sent instead`
-          : `Invite resent to ${email}`,
+          ? `Has an account: set-password link sent at ${at}`
+          : `Invite resent at ${at}`,
       });
-      setTimeout(() => setToast(null), 6000);
+      clearRowLater(email);
     } catch (err) {
-      setToast({ ok: false, msg: err instanceof Error ? err.message : 'Failed to resend invite' });
+      setRow(email, { state: 'error', msg: err instanceof Error ? err.message : 'Failed to resend invite' });
     }
   };
 
@@ -1796,7 +1810,27 @@ function InvitesDashboard() {
                   key={invite.email}
                   className="px-5 py-3 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_7rem_6.5rem_auto] gap-x-3 gap-y-1.5 items-center hover:bg-ast-bg/40 transition-colors"
                 >
-                  <span className="text-sm text-ast-text break-all sm:truncate">{invite.email}</span>
+                  <span className="min-w-0">
+                    <span className="block text-sm text-ast-text break-all sm:truncate">{invite.email}</span>
+                    <span
+                      role="status"
+                      aria-live="polite"
+                      className={`block text-[11px] ${
+                        rowStatus[invite.email]?.state === 'error'
+                          ? 'text-ast-pink'
+                          : rowStatus[invite.email]?.state === 'sent'
+                            ? 'text-ast-mint'
+                            : 'text-ast-muted'
+                      }`}
+                    >
+                      {rowStatus[invite.email] && (
+                        <>
+                          {rowStatus[invite.email].state === 'sent' ? '✓ ' : rowStatus[invite.email].state === 'error' ? '✕ ' : ''}
+                          {rowStatus[invite.email].msg}
+                        </>
+                      )}
+                    </span>
+                  </span>
                   <span className="flex items-center gap-2 sm:contents">
                     <span className="text-[11px] text-ast-muted tabular-nums">
                       <span className="sm:hidden">Added </span>
@@ -1812,12 +1846,24 @@ function InvitesDashboard() {
                   </span>
                   <span className="flex flex-wrap items-center gap-1.5 sm:justify-end">
                     {invite.status === "requested" ? (
-                      <button onClick={() => handleApprove(invite.email)} className={BTN_SECONDARY}>
-                        Approve
+                      <button
+                        onClick={() => handleApprove(invite.email)}
+                        disabled={rowStatus[invite.email]?.state === 'sending'}
+                        className={`${BTN_SECONDARY} disabled:opacity-60 disabled:cursor-wait`}
+                      >
+                        {rowStatus[invite.email]?.state === 'sending' ? 'Sending…' : 'Approve'}
                       </button>
                     ) : (
-                      <button onClick={() => handleResend(invite.email)} className={BTN_SECONDARY}>
-                        Resend
+                      <button
+                        onClick={() => handleResend(invite.email)}
+                        disabled={rowStatus[invite.email]?.state === 'sending'}
+                        className={`${BTN_SECONDARY} disabled:opacity-60 disabled:cursor-wait`}
+                      >
+                        {rowStatus[invite.email]?.state === 'sending'
+                          ? 'Sending…'
+                          : rowStatus[invite.email]?.state === 'sent'
+                            ? 'Sent ✓'
+                            : 'Resend'}
                       </button>
                     )}
                     <button
