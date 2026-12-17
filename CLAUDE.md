@@ -21,7 +21,7 @@ An investment-intelligence layer for the gaming industry: a free news feed, a pa
 | typecheck | `npm run typecheck` | `tsc --noEmit` over the repo |
 | build | `npm run build` | `next build`. Needs `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` set; placeholder values are enough (`https://example.supabase.co`, `x`, `x`) |
 
-There is no CI workflow. The only required check on a PR is the Vercel preview build.
+The only CI workflow is `AI review` (`.github/workflows/ai-review.yml`, decision 012): Claude reviews each non-draft PR read-only and `github-actions[bot]` posts the verdict. It does not run tests. The Vercel preview build is the other check.
 
 ## Sensitive paths (Matt approves the PR)
 `.github/CODEOWNERS` is the list, and the `protect-main` ruleset enforces it: a PR that touches any of these paths cannot merge without Matt's Code Owner review. In short: `.github/`, auth and session code (`src/middleware.ts`, `src/lib/*-auth.ts`, `src/lib/supabase*.ts`, `src/app/auth/`, `src/app/api/auth/`), admin, ingest, sources, request-access and MCP routes, `supabase/`, `vercel.json`, `next.config.ts`, and `public/.well-known/`.
