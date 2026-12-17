@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { createAuthBrowserClient } from "@/lib/supabase";
+import { createAuthBrowserClient, createEmailLinkClient } from "@/lib/supabase";
 import { safeRedirectTarget } from "@/lib/safe-redirect";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
@@ -114,7 +114,9 @@ export default function LoginPage() {
       return;
     }
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      // Not the PKCE `supabase` client: its link only works in this browser
+      // (see createEmailLinkClient).
+      const { error } = await createEmailLinkClient().auth.resetPasswordForEmail(email, {
         redirectTo: `${window.location.origin}${SET_PASSWORD_PATH}`,
       });
       if (error) throw error;
