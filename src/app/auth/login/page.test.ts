@@ -11,6 +11,7 @@ import { readFileSync } from "fs";
  * and guard it against open redirection.
  */
 const source = readFileSync("src/app/auth/login/page.tsx", "utf-8");
+const panel = readFileSync("src/app/auth/login/RequestAccessPanel.tsx", "utf-8");
 
 describe("login page redirect-after-login", () => {
   it("navigates to the (validated) next target instead of hard-coding the feed", () => {
@@ -34,13 +35,13 @@ describe("login page redirect-after-login", () => {
 });
 
 describe("login page invite copy (A7/A8)", () => {
-  it("invite-code hint tells the user where to get a code (A7)", () => {
-    // The hint under the Invite Code field must answer "where do I get one?"
-    // with the same contact the post-submit error path uses. It sits on the
-    // Request access tab, so it must not send the user to that same tab.
-    expect(source).toContain("No code yet? Email matt@always-scheming.com to ask for one.");
-    expect(source).not.toContain("Request one on the Request access tab");
-    expect(source).not.toContain("Private beta — invite required");
+  it("Request access tab names where else to ask for an invite (A7)", () => {
+    // The tab offers a request form, with the contact address as a fallback.
+    // It must not send the user to the Request access tab they are already on.
+    expect(panel).toContain('export const CONTACT_EMAIL = "matt@always-scheming.com"');
+    expect(panel).toContain("Or email {CONTACT_EMAIL}.");
+    expect(panel).not.toContain("Request one on the Request access tab");
+    expect(panel).not.toContain("Private beta — invite required");
   });
 
   it("footer points each tab at the other one, never at itself (A8)", () => {
@@ -54,8 +55,8 @@ describe("login page invite copy (A7/A8)", () => {
   });
 
   it("error path still names the Request access fallback contact", () => {
-    expect(source).toContain(
-      "This email is not on the beta invite list. Request access at matt@always-scheming.com"
+    expect(panel).toContain(
+      "This email is not on the beta invite list. Use the address your invite was sent to, or request access at ${CONTACT_EMAIL}"
     );
   });
 });
