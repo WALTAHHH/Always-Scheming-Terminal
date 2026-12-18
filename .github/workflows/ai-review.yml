@@ -11,8 +11,11 @@
 # - Claude has no write tools and no shell beyond reading the PR. It cannot
 #   post, push or approve; only the last step writes, using the short-lived
 #   GITHUB_TOKEN scoped to this job's permissions.
-# - No PR code is installed or run in this job, because the job holds the
-#   Claude credential.
+# - No PR dependencies are installed and no tests or build run here, because
+#   the job holds the Claude credential. The job does run this workflow and
+#   .github/scripts/post-ai-review.sh as the PR has them; that is acceptable
+#   only because same-repo PR authors already have write access and .github/
+#   is code-owned.
 #
 # One-time setup by Matt: see docs/decisions/012-automatic-pr-review.md.
 
