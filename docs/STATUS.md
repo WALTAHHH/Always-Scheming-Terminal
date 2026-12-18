@@ -1,6 +1,6 @@
 # Status
 
-As of 2026-12-17. Last commit on `main`: 2026-12-16 (shared stock quotes).
+As of 2026-12-18. Last merge to `main`: 2026-12-18 (automatic PR reviewer).
 
 ## Built
 - Ingestion from RSS sources (19 per Matt), with Gemini tagging and importance scoring. Pipeline: ingest, extract signals, retag (decision 003). Ingest stores a Gemini embedding for each new item; `scripts/backfill-embeddings.ts` fills older gaps.
@@ -21,12 +21,12 @@ As of 2026-12-17. Last commit on `main`: 2026-12-16 (shared stock quotes).
 - `npm run typecheck` passes.
 - `npm run build` passes with placeholder Supabase variables (53 routes); it fails with none set.
 - `npm run lint`: not set up (no ESLint config).
-- `AI review` workflow: Claude reviews each non-draft PR with read-only tools and `github-actions[bot]` posts approve or request changes; the check fails on request changes (decision 012). It needs the `CLAUDE_CODE_OAUTH_TOKEN` secret. No CI runs tests. The `protect-main` ruleset requires the Vercel check on every PR.
+- `AI review` workflow: Claude reviews each non-draft PR with read-only tools and `github-actions[bot]` posts approve or request changes; the check fails on request changes (decision 012). Live since 2026-12-18: Matt added the `CLAUDE_CODE_OAUTH_TOKEN` secret and allowed Actions to approve PRs, and its first run (on its own PR) posted an approval with counts. It is not yet a required check. No CI runs tests. The `protect-main` ruleset requires only the Vercel check.
 
 ## Constraints
 - Public repo. `main` is protected by ruleset `protect-main`: PR required, Code Owner review on the paths in `.github/CODEOWNERS`, Vercel check, squash only, linear history, no bypass.
 - Cloud PRs are authored as `WALTAHHH` and cannot get Code Owner approval; code-owned changes go through `waltahhh-claude` on Matt's PC.
-- Matt runs SQL on the live database. Migration files `003` to `035`, with `011` used twice; `030` (API keys lock-down, applied live) is on its own PR. The next free number is `036`. `035_drop_entity_parent_id.sql` is run only after the code that stops reading `entities.parent_id` is deployed.
+- Matt runs SQL on the live database. Migration files `003` to `035`, with `011` used twice; All of `030` to `035` are applied live (Matt; `035` dropped `entities.parent_id` on 2026-12-16). The next free number is `036`.
 - Ingestion and signal extraction run once a day (Vercel crons at 08:00 and 08:15 UTC).
 - Supabase project ref `ekynojgesnxhjtblwbyq`.
 
@@ -34,7 +34,7 @@ As of 2026-12-17. Last commit on `main`: 2026-12-16 (shared stock quotes).
 - Launch gate: Matt uses AST himself regularly (`docs/context.md`).
 - End-to-end `ast_brief` walkthrough.
 - Tester outreach, gated on quality.
-- Phase 2: make `AI review` a required check in `protect-main` once it has run on a few PRs (decision 012 lists the setup).
+- Phase 2: make `AI review` a required check in `protect-main` once it has run on a few more PRs (decision 012 lists the setup). Matt's step; the cloud proxy refuses ruleset writes.
 - Set up `lint`.
 
 ## Parked
