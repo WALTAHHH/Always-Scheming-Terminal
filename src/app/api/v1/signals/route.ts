@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { shapeSignals, SIGNAL_SELECT, type RawSignalRow } from "@/lib/signals-api";
+import { parseLimit, parseSignalType } from "@/lib/api-params";
 
 export const runtime = "nodejs";
 
@@ -10,9 +11,13 @@ const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const limit = Math.min(parseInt(searchParams.get("limit") || "50", 10), 200);
+  const limitParam = parseLimit(searchParams.get("limit"), 50, 200);
+  if (!limitParam.ok) return NextResponse.json({ error: limitParam.error }, { status: 400 });
+  const typeParam = parseSignalType(searchParams.get("signal_type"));
+  if (!typeParam.ok) return NextResponse.json({ error: typeParam.error }, { status: 400 });
+  const limit = limitParam.value;
+  const signalType = typeParam.value;
   const minScore = parseFloat(searchParams.get("min_score") || "0.3");
-  const signalType = searchParams.get("signal_type") || null;
   const company = searchParams.get("company") || null;
   const since = searchParams.get("since") || null;
   const until = searchParams.get("until") || null;

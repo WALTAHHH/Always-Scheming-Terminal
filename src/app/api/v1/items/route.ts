@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { requireApiKey } from "@/lib/api-auth";
+import { parseLimit, parseSignalType } from "@/lib/api-params";
 
 export const runtime = "nodejs";
 
@@ -15,13 +16,22 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   
   const sourceId = searchParams.get("source_id");
-  const signalType = searchParams.get("signal_type");
+  const limitParam = parseLimit(searchParams.get("limit"), 50, 100);
+  if (!limitParam.ok) return NextResponse.json({ error: limitParam.error }, { status: 400 });
+  const typeParam = parseSignalType(searchParams.get("signal_type"));
+  if (!typeParam.ok) return NextResponse.json({ error: typeParam.error }, { status: 400 });
+  const limit = limitParam.value;
+  const signalType = typeParam.value;
   const dateFrom = searchParams.get("date_from");
   const dateTo = searchParams.get("date_to");
-  const limit = parseInt(searchParams.get("limit") || "50", 10);
   const cursor = searchParams.get("cursor");
 
   const supabase = createClient<Database>(supabaseUrl, supabaseKey);
+
+  // With a signal_type filter the signals embed is an inner join, so only
+  // items that carry a signal of that type come back. A plain embed would
+  // filter the embedded signals but still return every item.
+  const signalsEmbed = signalType ? "signals!inner" : "signals";
 
   let query = supabase
     .from("content")
@@ -36,7 +46,7 @@ export async function GET(request: Request) {
       source_id,
       sources (name, url, source_type),
       content_tags (dimension, value, entity_id),
-      signals (id, signal_type, summary, investment_relevance_score, created_at)
+      ${signalsEmbed} (id, signal_type, summary, investment_relevance_score, created_at)
     `)
     .order("published_at", { ascending: false, nullsFirst: false })
     .limit(limit);
@@ -57,7 +67,6 @@ export async function GET(request: Request) {
     query = query.lte("published_at", dateTo);
   }
 
-  // Filter by signal_type if provided (requires join)
   if (signalType) {
     query = query.eq("signals.signal_type", signalType);
   }

@@ -8,16 +8,16 @@ As of 2026-12-18. Last merge to `main`: 2026-12-18 (automatic PR reviewer).
 - Markets view: a `/companies` page (the header's Markets link) with a sortable table on wide screens, and the same dense list as the phone Markets tab. Lists: My list (the watchlist), All and segments. Benchmarks (My list equal weight, S&P 500, Nasdaq 100, and the gaming ETFs ESPO, HERO, METV, GAMR, NERD) with a compare chart; the AS Primitives Index is one line that opens its detail. Quotes in the browser go through `src/lib/stock-client.ts`, shared by the header ticker and the Markets list: answers kept 2 to 5 minutes, at most 6 requests at once, a pause after a rate-limit answer. `/api/stock` allows 120 requests a minute per visitor.
 - PWA and mobile support.
 - RAG `/api/v1/brief` endpoint and an MCP server with 4 tools (`ast_brief` and item, entity and signal lookups). The public demo key can call the read tools but not briefs, over REST or MCP.
-- REST API under `/api/v1` with API keys; API explorer page; OpenAPI spec. Signed-in users make and revoke their own keys on `/profile` (up to 3 active; decision 007).
+- REST API under `/api/v1` with API keys; API explorer page; OpenAPI spec (`public/api/v1/openapi.json`, absolute server URL, brief documented; `src/app/api/v1/openapi.json/spec.test.ts` checks it names only existing routes). `/signals` and `/items` answer 400 for an unknown `signal_type` or a bad `limit`. Signed-in users make and revoke their own keys on `/profile` (up to 3 active; decision 007).
 - Invite-gated sign-in, access requests, and an admin tab (sources, entities, invites, pipeline). Admin > Entities edits aliases, ticker, segment and owners, and folds one entity into another.
 - Invite and password-reset email links land on `/auth/set-password`, which signs the person in and asks for a password. All of them use the implicit flow (tokens in the URL hash), so a link works in any browser, not only the one that asked for it.
 - Profile page (redesign merged as PR #201), watchlists, alerts and email digests. Settings include theme and ticker speed.
-- Discovery layer: `llms.txt` (llmstxt.org shape), MCP well-known file, OpenAPI, RSS, and site-wide Open Graph tags and JSON-LD (decision 011). No sitemap while every page needs sign-in.
+- Discovery layer: `llms.txt` (llmstxt.org shape, with a quick start for agents: first call, key, MCP setup), MCP well-known file, OpenAPI, RSS, and site-wide Open Graph tags and JSON-LD (decision 011). No sitemap while every page needs sign-in.
 - Accessibility pass (UX and a11y PRs merged through 2026-12-12) and two security passes (route auth hardening merged 2026-12-12, PR #206 review follow-ups closed 2026-12-14).
 - Live on Vercel; `main` deploys to production.
 
 ## Checks
-- `npm test`: 125 Vitest files, 1,454 tests, all pass (2026-12-16).
+- `npm test`: 134 Vitest files, 1,484 tests, all pass (2026-12-18).
 - `npm run typecheck` passes.
 - `npm run build` passes with placeholder Supabase variables (53 routes); it fails with none set.
 - `npm run lint`: not set up (no ESLint config).
@@ -33,6 +33,7 @@ As of 2026-12-18. Last merge to `main`: 2026-12-18 (automatic PR reviewer).
 ## Next up
 - Launch gate: Matt uses AST himself regularly (`docs/context.md`).
 - End-to-end `ast_brief` walkthrough.
+- Agent-first experience: a ranked proposal (public developer page, a key path for developers, MCP tool fixes, OAuth for Claude and ChatGPT connectors, rate limits, MCP registry) awaits Matt's choices.
 - Tester outreach, gated on quality.
 - Phase 2: make `AI review` a required check in `protect-main` once it has run on a few more PRs (decision 012 lists the setup). Matt's step; the cloud proxy refuses ruleset writes.
 - Set up `lint`.
