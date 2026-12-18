@@ -26,7 +26,7 @@ As of 2026-12-18. Last merge to `main`: 2026-12-18 (automatic PR reviewer).
 ## Constraints
 - Public repo. `main` is protected by ruleset `protect-main`: PR required, Code Owner review on the paths in `.github/CODEOWNERS`, Vercel check, squash only, linear history, no bypass.
 - Cloud PRs are authored as `WALTAHHH` and cannot get Code Owner approval; code-owned changes go through `waltahhh-claude` on Matt's PC.
-- Matt runs SQL on the live database. Migration files `003` to `035`, with `011` used twice; All of `030` to `035` are applied live (Matt; `035` dropped `entities.parent_id` on 2026-12-16). The next free number is `036`.
+- Matt runs SQL on the live database. Migration files `003` to `035`, with `011` used twice; all of `030` to `035` are applied live (Matt; `035` dropped `entities.parent_id` on 2026-12-16). The next free number is `036`.
 - Ingestion and signal extraction run once a day (Vercel crons at 08:00 and 08:15 UTC).
 - Supabase project ref `ekynojgesnxhjtblwbyq`.
 
