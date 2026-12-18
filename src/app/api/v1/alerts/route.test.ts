@@ -3,8 +3,8 @@ import { GET, PATCH } from './route';
 import { PATCH as PATCH_SINGLE } from './[id]/route';
 
 // --- Mock supabase-server ---
-let mockAuthGetUser = vi.fn();
-let mockFrom = vi.fn();
+const mockAuthGetUser = vi.fn();
+const mockFrom = vi.fn();
 
 vi.mock('@/lib/supabase-server', () => ({
   createAuthServerClient: vi.fn(() => ({

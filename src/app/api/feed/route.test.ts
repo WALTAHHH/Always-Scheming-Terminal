@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { GET } from "./route";
 
 // --- Mock the service-role Supabase client (data query) ---
-let mockFrom = vi.fn();
+const mockFrom = vi.fn();
 
 vi.mock("@/lib/supabase", () => ({
   createServerClient: vi.fn(() => ({ from: mockFrom })),

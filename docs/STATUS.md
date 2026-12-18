@@ -20,7 +20,7 @@ As of 2026-12-18. Last merge to `main`: 2026-12-18 (automatic PR reviewer).
 - `npm test`: 125 Vitest files, 1,454 tests, all pass (2026-12-16).
 - `npm run typecheck` passes.
 - `npm run build` passes with placeholder Supabase variables (53 routes); it fails with none set.
-- `npm run lint`: not set up (no ESLint config).
+- `npm run lint`: ESLint with Next's recommended rules (`eslint.config.mjs`, decision 013). 0 errors, 157 warnings (2026-12-18), mostly `any` types and unused variables. `next build` also runs it, so a lint error fails the Vercel check.
 - `AI review` workflow: Claude reviews each non-draft PR with read-only tools and `github-actions[bot]` posts approve or request changes; the check fails on request changes (decision 012). Live since 2026-12-18: Matt added the `CLAUDE_CODE_OAUTH_TOKEN` secret and allowed Actions to approve PRs, and its first run (on its own PR) posted an approval with counts. It is not yet a required check. No CI runs tests. The `protect-main` ruleset requires only the Vercel check.
 
 ## Constraints
@@ -35,7 +35,7 @@ As of 2026-12-18. Last merge to `main`: 2026-12-18 (automatic PR reviewer).
 - End-to-end `ast_brief` walkthrough.
 - Tester outreach, gated on quality.
 - Phase 2: make `AI review` a required check in `protect-main` once it has run on a few more PRs (decision 012 lists the setup). Matt's step; the cloud proxy refuses ruleset writes.
-- Set up `lint`.
+- Bring lint warnings down (157 on 2026-12-18), then make `no-explicit-any` an error again (decision 013).
 
 ## Parked
 - Gaming prediction markets (`docs/prediction-markets-spec.md`): waits for written permission from Polymarket or Kalshi.
