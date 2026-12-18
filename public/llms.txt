@@ -11,7 +11,7 @@ Access to the web app is by invitation, so its pages redirect signed-out visitor
 3. Call the API with `Authorization: Bearer <key>`, for example `curl -H "Authorization: Bearer $AST_API_KEY" "https://terminal.always-scheming.com/api/v1/items?limit=5"`
 4. Or connect over MCP (streamable HTTP, same key). In Claude Code: `claude mcp add --transport http ast https://terminal.always-scheming.com/api/mcp --header "Authorization: Bearer $AST_API_KEY"`. Clients that take a JSON config (Cursor and others): `{"mcpServers": {"ast": {"url": "https://terminal.always-scheming.com/api/mcp", "headers": {"Authorization": "Bearer <key>"}}}}`
 
-Errors are JSON with an `error` message: 401 for a missing or unknown key, 400 for a bad parameter, 403 when the public demo key calls a brief.
+Errors are JSON with an `error` message: 401 for a missing or unknown key (the body says where keys come from), 400 for a bad parameter, 403 when the public demo key calls a brief, 502 or 503 when the brief's language model fails.
 
 ## API
 
@@ -26,7 +26,7 @@ Errors are JSON with an `error` message: 401 for a missing or unknown key, 400 f
 
 ## MCP
 
-- [MCP discovery file](https://terminal.always-scheming.com/.well-known/mcp.json): endpoint `/api/mcp` (streamable HTTP, API key needed) with four tools: `ast_get_signals`, `ast_get_items`, `ast_get_entities`, `ast_brief`
+- [MCP discovery file](https://terminal.always-scheming.com/.well-known/mcp.json): endpoint `/api/mcp` (streamable HTTP, API key needed) with five read-only tools: `ast_get_company` (one company: profile, owners, holdings, recent signals; by name, alias or ticker), `ast_get_signals` (filter by type, company, date), `ast_get_items`, `ast_get_entities`, `ast_brief`
 
 ## Feeds
 

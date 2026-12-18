@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ owner: 'public', embed: vi.fn(async () => [] as number[]) }));
+const mocks = vi.hoisted(() => ({
+  owner: 'public',
+  embed: vi.fn(async () => [] as number[]),
+  rows: [] as unknown[],
+}));
 
 vi.mock('@/lib/api-auth', () => ({
   requireApiKey: vi.fn(async () => ({ ok: true, keyId: 'k', owner: mocks.owner })),
@@ -16,7 +20,7 @@ vi.mock('@supabase/supabase-js', () => ({
         gte: () => chain,
         in: () => chain,
         eq: () => chain,
-        then: (resolve: (v: unknown) => void) => resolve({ data: [], error: null }),
+        then: (resolve: (v: unknown) => void) => resolve({ data: mocks.rows, error: null }),
       };
       return chain;
     },
@@ -30,6 +34,7 @@ const ask = () =>
 
 beforeEach(() => {
   mocks.embed.mockClear();
+  mocks.rows = [];
   delete process.env.GOOGLE_AI_API_KEY;
 });
 
@@ -46,5 +51,40 @@ describe('POST /api/v1/brief', () => {
     const res = await ask();
     expect(res.status).toBe(200);
     expect(mocks.embed).toHaveBeenCalledTimes(1);
+  });
+
+  it('says plainly when no items match, without a model call', async () => {
+    mocks.owner = 'user:11111111-1111-1111-1111-111111111111';
+    const res = await ask();
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.brief).toMatch(/no items that match/);
+    expect(json.sources).toEqual([]);
+  });
+
+  it('returns an error status, not an error dressed as a brief, when the model is unavailable', async () => {
+    mocks.owner = 'user:11111111-1111-1111-1111-111111111111';
+    mocks.rows = [{ id: 'c1', title: 'Roblox raises guidance', body: 'x', url: 'https://e.com', published_at: null, signals: [] }];
+    const res = await ask();
+    expect(res.status).toBe(503);
+    const json = await res.json();
+    expect(json).not.toHaveProperty('brief');
+    expect(json.error).toMatch(/unavailable/);
+  });
+
+  it('explains the expected body when query is missing', async () => {
+    mocks.owner = 'user:11111111-1111-1111-1111-111111111111';
+    const res = await POST(new Request('http://x/api/v1/brief', { method: 'POST', body: '{}' }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toContain('{"query":');
+  });
+
+  it('answers 400 for a limit that is not a whole number of at least 1', async () => {
+    mocks.owner = 'user:11111111-1111-1111-1111-111111111111';
+    for (const limit of [0, -2, 2.5, 'ten']) {
+      const res = await POST(new Request('http://x/api/v1/brief', { method: 'POST', body: JSON.stringify({ query: 'q', limit }) }));
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toMatch(/limit must be a whole number/);
+    }
   });
 });

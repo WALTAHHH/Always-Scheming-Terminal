@@ -10,7 +10,7 @@
         "header": "Authorization",
         "scheme": "Bearer"
       },
-      "tools": ["ast_get_signals", "ast_get_items", "ast_get_entities", "ast_brief"]
+      "tools": ["ast_get_company", "ast_get_signals", "ast_get_items", "ast_get_entities", "ast_brief"]
     }
   ]
 }

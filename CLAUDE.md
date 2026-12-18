@@ -10,7 +10,7 @@ An investment-intelligence layer for the gaming industry: a free news feed, a pa
 - Supabase Postgres and Supabase Auth through `@supabase/ssr`. Server code uses the service-role key, which bypasses row-level security, so each API route names its own auth check. `src/middleware.ts` skips `/api/*`.
 - Scheduled and chained routes authenticate with `CRON_SECRET` through `src/lib/cron-auth.ts` (decision 006). Admin checks go through `requireAdmin()` in `src/lib/admin-auth.ts`.
 - Gemini tags and scores ingested items. Resend sends digest and alert email.
-- MCP server in `mcp-server/` (4 tools) and the HTTP MCP route in `src/app/api/mcp/`. Public discovery files in `public/` (`llms.txt`, `.well-known/`) and `src/app/openapi.json`.
+- HTTP MCP route in `src/app/api/mcp/` (5 tools; the live one) and an older local stdio server in `mcp-server/` (4 tools, not packaged). Public discovery files in `public/` (`llms.txt`, `.well-known/`) and `src/app/openapi.json`.
 - Hosted on Vercel. Crons in `vercel.json`: ingest daily 08:00 UTC, signal extraction daily 08:15 UTC.
 
 ## The four commands
