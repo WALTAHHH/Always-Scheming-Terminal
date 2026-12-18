@@ -24,5 +24,6 @@ The factory merge policy needs a separate review before merge, recorded with cou
 ## Consequences
 - Every non-draft PR uses one review run, again on each push. `concurrency` cancels a run when a newer push arrives.
 - The workflow lives in `.github/`, a code-owned path, so changes to it need Matt.
+- The pinned action bundles a fixed Claude Code version, and a newer model can refuse an older one (`claude_code_version_too_old`; `claude-opus-5-5` needs 2.1.280 or newer). When changing the model, bump the action pin to a release whose bundled version supports it.
 - The reviewer is one more opinion, not a replacement for Matt's Code Owner review on sensitive paths.
 - Text in a PR can still try to sway the verdict. Its only reach is the verdict and the review text.
