@@ -2,10 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { GET, POST, DELETE } from './route';
 
 // --- Mock supabase-server (auth-scoped client: watchlists rows) ---
-let mockAuthGetSession = vi.fn();
-let mockFrom = vi.fn();
+const mockAuthGetSession = vi.fn();
+const mockFrom = vi.fn();
 // --- Mock supabase (service-role client: the `entities` existence probe) ---
-let mockServiceFrom = vi.fn();
+const mockServiceFrom = vi.fn();
 
 vi.mock('@/lib/supabase-server', () => ({
   createAuthServerClient: vi.fn(() => ({
