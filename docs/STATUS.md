@@ -1,6 +1,6 @@
 # Status
 
-As of 2026-12-16. Last commit on `main`: 2026-12-16 (shared stock quotes).
+As of 2026-12-17. Last commit on `main`: 2026-12-16 (shared stock quotes).
 
 ## Built
 - Ingestion from RSS sources (19 per Matt), with Gemini tagging and importance scoring. Pipeline: ingest, extract signals, retag (decision 003). Ingest stores a Gemini embedding for each new item; `scripts/backfill-embeddings.ts` fills older gaps.
@@ -21,7 +21,7 @@ As of 2026-12-16. Last commit on `main`: 2026-12-16 (shared stock quotes).
 - `npm run typecheck` passes.
 - `npm run build` passes with placeholder Supabase variables (53 routes); it fails with none set.
 - `npm run lint`: not set up (no ESLint config).
-- No CI workflow. The `protect-main` ruleset requires the Vercel check on every PR.
+- `AI review` workflow: Claude reviews each non-draft PR with read-only tools and `github-actions[bot]` posts approve or request changes; the check fails on request changes (decision 012). It needs the `CLAUDE_CODE_OAUTH_TOKEN` secret. No CI runs tests. The `protect-main` ruleset requires the Vercel check on every PR.
 
 ## Constraints
 - Public repo. `main` is protected by ruleset `protect-main`: PR required, Code Owner review on the paths in `.github/CODEOWNERS`, Vercel check, squash only, linear history, no bypass.
@@ -34,7 +34,7 @@ As of 2026-12-16. Last commit on `main`: 2026-12-16 (shared stock quotes).
 - Launch gate: Matt uses AST himself regularly (`docs/context.md`).
 - End-to-end `ast_brief` walkthrough.
 - Tester outreach, gated on quality.
-- Phase 2 reviewer GitHub Action, due 2027-01-15 or after 10 merged factory PRs, whichever is first (`web-factory/framework/agreements.md`).
+- Phase 2: make `AI review` a required check in `protect-main` once it has run on a few PRs (decision 012 lists the setup).
 - Set up `lint`.
 
 ## Parked
