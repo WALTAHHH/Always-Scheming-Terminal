@@ -4,6 +4,15 @@
 
 Access to the web app is by invitation, so its pages redirect signed-out visitors to the sign-in page. The discovery files below, the public API endpoints and the RSS feed need no sign-in. Most API endpoints need an API key (`Authorization: Bearer <key>`); signed-in users create keys on their profile page.
 
+## Quick start for agents
+
+1. Try it with no key: `curl "https://terminal.always-scheming.com/api/v1/signals?limit=5&signal_type=acquisition"`
+2. Get a key: API keys are tied to an account, and accounts are by invitation. Request access on the [sign-in page](https://terminal.always-scheming.com/auth/login); once in, create a key on your profile page (Plan & API). The key is shown once.
+3. Call the API with `Authorization: Bearer <key>`, for example `curl -H "Authorization: Bearer $AST_API_KEY" "https://terminal.always-scheming.com/api/v1/items?limit=5"`
+4. Or connect over MCP (streamable HTTP, same key). In Claude Code: `claude mcp add --transport http ast https://terminal.always-scheming.com/api/mcp --header "Authorization: Bearer $AST_API_KEY"`. Clients that take a JSON config (Cursor and others): `{"mcpServers": {"ast": {"url": "https://terminal.always-scheming.com/api/mcp", "headers": {"Authorization": "Bearer <key>"}}}}`
+
+Errors are JSON with an `error` message: 401 for a missing or unknown key, 400 for a bad parameter, 403 when the public demo key calls a brief.
+
 ## API
 
 - [OpenAPI specification](https://terminal.always-scheming.com/api/v1/openapi.json): the REST API under `/api/v1`, with request and response schemas
@@ -13,7 +22,7 @@ Access to the web app is by invitation, so its pages redirect signed-out visitor
 - Items: `GET /api/v1/items`, key needed. News items with source, date, tags and scores
 - Entities: `GET /api/v1/entities`, key needed. Gaming companies with tickers, segments, aliases and ownership
 - Sources: `GET /api/v1/sources`, key needed. The news sources AST ingests
-- Brief: `POST /api/v1/brief`, key needed. Answers a question in plain language from recent gaming news (retrieval-augmented generation), with the source items it used
+- Brief: `POST /api/v1/brief` with JSON `{"query": "..."}`, key needed. Answers a question in plain language from recent gaming news (retrieval-augmented generation), with the source items it used
 
 ## MCP
 

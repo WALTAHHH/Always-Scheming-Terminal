@@ -3,12 +3,12 @@
   "info": {
     "title": "Always Scheming Terminal API",
     "version": "1.0.0",
-    "description": "OpenAPI specification for AST API v1 endpoints. Last verified: 2026-07-24"
+    "description": "REST API for Always Scheming Terminal (AST): gaming-industry news, investment signals, companies and briefs. Signals, signal by id and health need no key. Other endpoints need an API key sent as `Authorization: Bearer <key>`; signed-in users create keys on their profile page (Plan & API). The same data is available over MCP at /api/mcp (see /.well-known/mcp.json). Errors are JSON objects with an `error` message. Last verified: 2026-12-18"
   },
   "servers": [
     {
-      "url": "/api/v1",
-      "description": "Relative to base URL"
+      "url": "https://terminal.always-scheming.com/api/v1",
+      "description": "Production"
     }
   ],
   "paths": {
@@ -54,7 +54,7 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Maximum number of signals to return (max 200)",
+            "description": "Page size, 1 to 200; larger values are capped",
             "required": false,
             "schema": {
               "type": "integer",
@@ -77,10 +77,21 @@
           {
             "name": "signal_type",
             "in": "query",
-            "description": "Filter by signal type (e.g. fundraising, layoffs, acquisition, product_launch, earnings, partnership)",
+            "description": "Filter by signal type. Unknown values get a 400 listing the known types",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "acquisition",
+                "fundraising",
+                "earnings",
+                "layoffs",
+                "leadership",
+                "product_launch",
+                "regulatory",
+                "platform_change",
+                "macro"
+              ]
             }
           },
           {
@@ -141,6 +152,16 @@
           },
           "500": {
             "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad query parameter (unknown signal_type, or limit that is not a whole number)",
             "content": {
               "application/json": {
                 "schema": {
@@ -351,10 +372,21 @@
           {
             "name": "signal_type",
             "in": "query",
-            "description": "Filter by signal type",
+            "description": "Filter by signal type. Unknown values get a 400 listing the known types",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "acquisition",
+                "fundraising",
+                "earnings",
+                "layoffs",
+                "leadership",
+                "product_launch",
+                "regulatory",
+                "platform_change",
+                "macro"
+              ]
             }
           },
           {
@@ -380,12 +412,13 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Page size",
+            "description": "Page size, 1 to 100; larger values are capped",
             "required": false,
             "schema": {
               "type": "integer",
               "default": 50,
-              "minimum": 1
+              "minimum": 1,
+              "maximum": 100
             }
           },
           {
@@ -449,9 +482,18 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad query parameter (unknown signal_type, or limit that is not a whole number)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
-        },
-        "operationId": "list_items"
+        }
       }
     },
     "/entity-aliases": {
@@ -519,8 +561,7 @@
               }
             }
           }
-        },
-        "operationId": "get_entity_aliases"
+        }
       },
       "post": {
         "summary": "Create a new entity alias (admin)",
@@ -629,8 +670,7 @@
               }
             }
           }
-        },
-        "operationId": "create_entity_alias"
+        }
       }
     },
     "/signals/{id}": {
@@ -655,6 +695,147 @@
           },
           "404": {
             "description": "Signal not found"
+          }
+        }
+      }
+    },
+    "/brief": {
+      "post": {
+        "summary": "Answer a question from recent gaming news",
+        "description": "Retrieval-augmented brief: finds the most relevant recent AST items for the question and writes a 2 to 3 paragraph answer that cites them as [1], [2]. The public demo key cannot call this endpoint.",
+        "operationId": "create_brief",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "query"
+                ],
+                "properties": {
+                  "query": {
+                    "type": "string",
+                    "description": "Question in plain language",
+                    "example": "What M&A happened in mobile gaming this month?"
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 20,
+                    "default": 5,
+                    "description": "Source items to retrieve"
+                  },
+                  "date_from": {
+                    "type": "string",
+                    "format": "date",
+                    "description": "Only use items published on or after this date"
+                  },
+                  "entity": {
+                    "type": "string",
+                    "description": "Company name to focus on, as AST tags it, e.g. Roblox"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Brief and the source items it used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "brief",
+                    "sources",
+                    "model"
+                  ],
+                  "properties": {
+                    "brief": {
+                      "type": "string",
+                      "description": "Answer text with [n] citations into sources"
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "type": "string",
+                            "format": "uri"
+                          },
+                          "published_at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          },
+                          "signal_type": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "summary": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "model": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body is not JSON or has no query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The demo key cannot run briefs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -704,12 +885,39 @@
             "nullable": true,
             "description": "The ratings the relevance score is computed from (null for signals scored before rubric v2, introduced 2026-12-16). Score = 0.05 + 0.55 x listed_impact/3 + 0.25 x scale/3 + 0.15 x certainty/2; roundups and commentary are capped at 0.35.",
             "properties": {
-              "listed_impact": { "type": "integer", "minimum": 0, "maximum": 3, "description": "How much the news could move a listed company's share price." },
-              "scale": { "type": "integer", "minimum": 0, "maximum": 3, "description": "Who is involved: one small company (0) to the whole sector (3)." },
-              "certainty": { "type": "integer", "minimum": 0, "maximum": 2, "description": "Rumour (0), reported (1) or confirmed (2)." },
-              "format": { "type": "string", "enum": ["news", "roundup", "commentary"] }
+              "listed_impact": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3,
+                "description": "How much the news could move a listed company's share price."
+              },
+              "scale": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3,
+                "description": "Who is involved: one small company (0) to the whole sector (3)."
+              },
+              "certainty": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2,
+                "description": "Rumour (0), reported (1) or confirmed (2)."
+              },
+              "format": {
+                "type": "string",
+                "enum": [
+                  "news",
+                  "roundup",
+                  "commentary"
+                ]
+              }
             },
-            "required": ["listed_impact", "scale", "certainty", "format"]
+            "required": [
+              "listed_impact",
+              "scale",
+              "certainty",
+              "format"
+            ]
           },
           "companies": {
             "type": "array",
