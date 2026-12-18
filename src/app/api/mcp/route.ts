@@ -63,7 +63,11 @@ function buildMcpServer(keyOwner: string) {
         min_score: z.number().min(0).max(1).optional().describe("Min investment relevance 0-1 (default 0.3)"),
         signal_type: SIGNAL_TYPE_ENUM.optional().describe("Filter to one signal type"),
         company: z.string().optional().describe("Company name, alias or ticker, e.g. 'Take-Two' or 'TTWO'"),
-        since: z.string().optional().describe("Only stories published on or after this ISO date, e.g. 2026-12-01"),
+        since: z
+          .string()
+          .refine((v) => !Number.isNaN(Date.parse(v)), { message: "since must be an ISO date, e.g. 2026-12-01" })
+          .optional()
+          .describe("Only stories published on or after this ISO date, e.g. 2026-12-01"),
       },
       annotations: { title: "Investment signals", ...READ_ONLY },
     },
@@ -112,33 +116,34 @@ function buildMcpServer(keyOwner: string) {
     },
     async ({ limit = 20, date_from, date_to, min_importance, entity }) => {
       const sb = makeSupabase();
-      let contentIds: string[] | null = null;
+      let entityId: string | null = null;
       if (entity) {
         const found = await resolveCompany(sb, entity);
         if (!found) return errorResult(companyNotFound(entity));
-        const { data: tags, error: tagError } = await sb
-          .from("content_tags")
-          .select("content_id")
-          .eq("dimension", "company")
-          .eq("entity_id", found.id)
-          .limit(500);
-        if (tagError) throw new Error(tagError.message);
-        contentIds = [...new Set((tags ?? []).map((t) => t.content_id).filter((id): id is string => !!id))];
-        if (contentIds.length === 0) return textResult([]);
+        entityId = found.id;
       }
-      let q = sb
+      // With a company, a second, inner-joined embed of the tags keeps only
+      // items tagged with it. The filter runs in the database, so the newest
+      // items come back however much coverage the company has.
+      const select = entityId
+        ? "id, title, url, published_at, importance_score, content_tags(dimension, value), company_tag:content_tags!inner(entity_id)"
+        : "id, title, url, published_at, importance_score, content_tags(dimension, value)";
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let q = (sb as any)
         .from("content")
-        .select("id, title, url, published_at, importance_score, content_tags(dimension, value)")
+        .select(select)
         .order("published_at", { ascending: false, nullsFirst: false })
         .limit(limit);
-      if (contentIds) q = q.in("id", contentIds);
+      if (entityId) q = q.eq("company_tag.entity_id", entityId);
       if (date_from) q = q.gte("published_at", date_from);
       if (date_to) q = q.lte("published_at", date_to);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       if (min_importance != null) q = (q as any).gte("importance_score", min_importance);
       const { data, error } = await q;
       if (error) throw new Error(error.message);
-      return textResult(data ?? []);
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const items = ((data ?? []) as Array<Record<string, unknown>>).map(({ company_tag, ...item }) => item);
+      return textResult(items);
     }
   );
 

@@ -84,7 +84,7 @@ describe('POST /api/v1/brief', () => {
     for (const limit of [0, -2, 2.5, 'ten']) {
       const res = await POST(new Request('http://x/api/v1/brief', { method: 'POST', body: JSON.stringify({ query: 'q', limit }) }));
       expect(res.status).toBe(400);
-      expect((await res.json()).error).toMatch(/limit must be a whole number/);
+      expect((await res.json()).error).toMatch(/limit must be a whole number of at least 1/);
     }
   });
 });

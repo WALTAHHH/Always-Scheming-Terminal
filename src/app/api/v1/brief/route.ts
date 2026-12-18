@@ -33,7 +33,7 @@ export async function POST(request: Request) {
   }
 
   if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1) {
-    return NextResponse.json({ error: `limit must be a whole number from 1 to 20; got ${JSON.stringify(limit)}` }, { status: 400 });
+    return NextResponse.json({ error: `limit must be a whole number of at least 1 (values above 20 are capped); got ${JSON.stringify(limit)}` }, { status: 400 });
   }
 
   const supabase = createClient<Database>(supabaseUrl, supabaseKey);

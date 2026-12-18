@@ -18,7 +18,7 @@ As of 2026-12-18. Last merge to `main`: 2026-12-18 (automatic PR reviewer).
 - Live on Vercel; `main` deploys to production.
 
 ## Checks
-- `npm test`: 137 Vitest files, 1,509 tests, all pass (2026-12-18).
+- `npm test`: 137 Vitest files, 1,510 tests, all pass (2026-12-18).
 - `npm run typecheck` passes.
 - `npm run build` passes with placeholder Supabase variables (53 routes); it fails with none set.
 - `npm run lint`: not set up (no ESLint config).

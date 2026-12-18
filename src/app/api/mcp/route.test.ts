@@ -99,17 +99,31 @@ describe("MCP ast_get_items", () => {
         { content_id: "c1", dimension: "company", entity_id: "rb" },
         { content_id: "c2", dimension: "company", entity_id: "other" },
       ],
-      content: [{ id: "c1", title: "Roblox raises guidance" }],
+      content: [{ id: "c1", title: "Roblox raises guidance", company_tag: [{ entity_id: "rb" }] }],
     };
     const result = await callTool("ast_get_items", { entity: "rblx" });
     expect(result.isError).toBeFalsy();
-    expect(mocks.calls).toContainEqual(["content", "in", "id", ["c1"]]);
+    // Filtered in the database through an inner-joined tag embed, not a long id list.
+    expect(mocks.calls).toContainEqual(["content", "eq", "company_tag.entity_id", "rb"]);
+    expect(mocks.calls.some(([t, n]) => t === "content" && n === "in")).toBe(false);
+    const select = mocks.calls.find(([t, n]) => t === "content" && n === "select")?.[2];
+    expect(select).toContain("company_tag:content_tags!inner(entity_id)");
+    // The helper embed is not passed on to the agent.
+    expect(JSON.parse(result.content[0].text)[0]).not.toHaveProperty("company_tag");
   });
 
   it("says so, and how to recover, when the company is unknown", async () => {
     const result = await callTool("ast_get_items", { entity: "Nintendo" });
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toMatch(/No tracked company matches "Nintendo".*ast_get_entities/);
+  });
+});
+
+describe("MCP ast_get_signals", () => {
+  it("rejects a since that is not a date instead of returning an empty list", async () => {
+    const result = await callTool("ast_get_signals", { since: "last week" });
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toMatch(/since must be an ISO date/);
   });
 });
 
