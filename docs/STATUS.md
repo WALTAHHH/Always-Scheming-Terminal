@@ -1,13 +1,13 @@
 # Status
 
-As of 2026-12-18. Last merge to `main`: 2026-12-18 (automatic PR reviewer).
+As of 2026-12-19. Last merge to `main`: 2026-12-18 (ESLint setup).
 
 ## Built
 - Ingestion from RSS sources (19 per Matt), with Gemini tagging and importance scoring. Pipeline: ingest, extract signals, retag (decision 003). Ingest stores a Gemini embedding for each new item; `scripts/backfill-embeddings.ts` fills older gaps.
 - Feed beside a Signals briefing ranked by impact (Top 3, also notable, the rest collapsed; decision 009). Relevance scores come from a rubric of AI ratings shared by ingest and the daily extraction (decision 010); the admin page can preview scoring changes side by side. A company drawer covers about 75 companies and shows who owns a company and what it owns (decision 008).
 - Markets view: a `/companies` page (the header's Markets link) with a sortable table on wide screens, and the same dense list as the phone Markets tab. Lists: My list (the watchlist), All and segments. Benchmarks (My list equal weight, S&P 500, Nasdaq 100, and the gaming ETFs ESPO, HERO, METV, GAMR, NERD) with a compare chart; the AS Primitives Index is one line that opens its detail. Quotes in the browser go through `src/lib/stock-client.ts`, shared by the header ticker and the Markets list: answers kept 2 to 5 minutes, at most 6 requests at once, a pause after a rate-limit answer. `/api/stock` allows 120 requests a minute per visitor.
 - PWA and mobile support.
-- RAG `/api/v1/brief` endpoint and an HTTP MCP server (`/api/mcp`) with 5 read-only tools: `ast_get_company` (name, alias or ticker to profile, owners, holdings, recent signals), signals (by type, company, date), items (by company, date), entities, and `ast_brief`. The server sends instructions on initialize. Company lookups match name, alias or ticker exactly, never a substring (decision 014). The public demo key can call the read tools but not briefs, over REST or MCP. A brief's model failure is an error (REST 502 or 503, MCP tool error), never answer text; no matching items gives a plain answer with no model call. The brief prompt carries today's date and each article's publish date, and sources are deduplicated by item, URL and title.
+- RAG `/api/v1/brief` endpoint and an HTTP MCP server (`/api/mcp`) with 5 read-only tools: `ast_get_company` (name, alias or ticker to profile, owners, holdings, recent signals), signals (by type, company, date), items (by company, date), entities, and `ast_brief`. The server sends instructions on initialize. Company lookups match name, alias or ticker exactly, never a substring (decision 014). The public demo key can call the read tools but not briefs, over REST or MCP. A brief's model failure is an error (REST 502 or 503, MCP tool error), never answer text; no matching items gives a plain answer with no model call. The brief prompt carries today's date and each article's publish date, and sources are deduplicated by item, URL and title. End-to-end walkthrough on the live site (2026-12-19, a real user key): 7 REST briefs and 1 MCP `ast_brief` call answered with cited, dated sources in 1.6 to 3.5 s; `entity` and `date_from` filters narrow the sources; `limit` above 20 is capped at 20; a missing query gets a 400.
 - A 401 says how to send the key, where keys come from, and links `llms.txt`, with a `WWW-Authenticate: Bearer` header.
 - REST API under `/api/v1` with API keys; API explorer page; OpenAPI spec (`public/api/v1/openapi.json`, absolute server URL, brief documented; `src/app/api/v1/openapi.json/spec.test.ts` checks it names only existing routes). `/signals` and `/items` answer 400 for an unknown `signal_type` or a bad `limit`. Signed-in users make and revoke their own keys on `/profile` (up to 3 active; decision 007).
 - Invite-gated sign-in, access requests, and an admin tab (sources, entities, invites, pipeline). Admin > Entities edits aliases, ticker, segment and owners, and folds one entity into another.
@@ -33,7 +33,7 @@ As of 2026-12-18. Last merge to `main`: 2026-12-18 (automatic PR reviewer).
 
 ## Next up
 - Launch gate: Matt uses AST himself regularly (`docs/context.md`).
-- End-to-end `ast_brief` walkthrough.
+- Brief quality: skip the model call when nothing relevant matches. `match_content` has no similarity floor and returns one row per signal; fixing it needs a migration Matt runs.
 - Agent-first review (2026-12-18): MCP tool fixes and clearer errors are built (decision 014). Still proposed, waiting on Matt: a public developer page, a key path for developers, per-key rate limits, OAuth on MCP for Claude.ai and ChatGPT, MCP registry listing, and tidying the local `mcp-server/` (no `package.json`, still 4 tools).
 - Tester outreach, gated on quality.
 - Phase 2: make `AI review` a required check in `protect-main` once it has run on a few more PRs (decision 012 lists the setup). Matt's step; the cloud proxy refuses ruleset writes.
