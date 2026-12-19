@@ -702,7 +702,7 @@
     "/brief": {
       "post": {
         "summary": "Answer a question from recent gaming news",
-        "description": "Retrieval-augmented brief: finds the most relevant recent AST items for the question and writes a 2 to 3 paragraph answer that cites them as [1], [2]. The public demo key cannot call this endpoint.",
+        "description": "Retrieval-augmented brief: finds the most relevant recent AST items for the question and writes a 2 to 3 paragraph answer that cites them as [1], [2]. The public demo key cannot call this endpoint. When no items match, `brief` says so and `sources` is empty.",
         "operationId": "create_brief",
         "security": [
           {
@@ -808,7 +808,7 @@
             }
           },
           "400": {
-            "description": "Body is not JSON or has no query",
+            "description": "Body is not JSON, has no query, or limit is not a whole number of at least 1",
             "content": {
               "application/json": {
                 "schema": {
@@ -829,6 +829,26 @@
           },
           "403": {
             "description": "The demo key cannot run briefs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The language model failed; try again shortly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Briefs are unavailable (language model not configured)",
             "content": {
               "application/json": {
                 "schema": {
