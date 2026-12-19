@@ -17,7 +17,7 @@ An investment-intelligence layer for the gaming industry: a free news feed, a pa
 | Name | Command | Covers |
 |---|---|---|
 | test | `npm test` | Vitest, `src/**/*.test.{ts,tsx}`, no network or database needed |
-| lint | not set up | `npm run lint` runs `next lint`, which finds no ESLint config and stops at an interactive prompt |
+| lint | `npm run lint` | ESLint (`eslint.config.mjs`), Next's recommended rules; `any` and unescaped entities warn (decision 013) |
 | typecheck | `npm run typecheck` | `tsc --noEmit` over the repo |
 | build | `npm run build` | `next build`. Needs `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` set; placeholder values are enough (`https://example.supabase.co`, `x`, `x`) |
 
