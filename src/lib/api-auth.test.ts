@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "crypto";
 
-const m = vi.hoisted(() => ({ hashes: new Set<string>(), lookedUp: [] as string[] }));
+const m = vi.hoisted(() => ({ hashes: new Set<string>(), lookedUp: [] as string[], touched: [] as string[] }));
 
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
@@ -9,7 +9,10 @@ vi.mock("@supabase/supabase-js", () => ({
       let hash = "";
       const b = {
         select: () => b,
-        update: () => b,
+        update: (v: { last_used_at?: string }) => {
+          if (v.last_used_at) m.touched.push(v.last_used_at);
+          return b;
+        },
         is: () => b,
         eq: (col: string, v: string) => {
           if (col === "key_hash") {
@@ -39,6 +42,7 @@ const call = (authorization?: string) =>
 beforeEach(() => {
   m.hashes = new Set([sha("ast_good")]);
   m.lookedUp = [];
+  m.touched = [];
 });
 
 describe("requireApiKey", () => {
@@ -47,6 +51,8 @@ describe("requireApiKey", () => {
       const r = await call(h);
       expect(r).toMatchObject({ ok: true, keyId: "k1", owner: "user:1" });
     }
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(m.touched).toHaveLength(3);
   });
 
   it("answers a missing key with a 401 that says how to send one and where keys come from", async () => {

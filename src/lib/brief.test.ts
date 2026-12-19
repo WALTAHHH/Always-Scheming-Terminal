@@ -44,3 +44,35 @@ describe("synthesizeBrief", () => {
     });
   });
 });
+
+import { briefPrompt, dedupeArticles } from "./brief";
+
+describe("briefPrompt", () => {
+  it("tells the model today's date and each article's publish date", () => {
+    const p = briefPrompt(
+      "What happened this month?",
+      [
+        { title: "GTA VI trailer", body: "x", published_at: "2026-12-06T10:00:00Z" },
+        { title: "Old news", body: null, published_at: null },
+      ],
+      new Date("2026-12-19T03:00:00Z")
+    );
+    expect(p).toContain("Today is 2026-12-19.");
+    expect(p).toContain("[1] (published 2026-12-06) GTA VI trailer");
+    expect(p).toContain("[2] (published date unknown) Old news");
+    expect(p).toMatch(/use only articles published in that period/);
+  });
+});
+
+describe("dedupeArticles", () => {
+  it("keeps the first of each story by id, url or normalised title", () => {
+    const rows = [
+      { id: "a", url: "https://x.com/1", title: "GTA VI: new trailer!" },
+      { id: "a", url: "https://x.com/1", title: "GTA VI: new trailer!" }, // same item, second signal
+      { id: "b", url: "https://y.com/9", title: "GTA VI new trailer" }, // syndicated copy
+      { id: "c", url: "https://x.com/1?ref=feed", title: "Roblox creator program" },
+      { id: "d", url: "https://z.com/2", title: "Roblox creator program" },
+    ];
+    expect(dedupeArticles(rows).map((r) => r.id)).toEqual(["a", "c"]);
+  });
+});

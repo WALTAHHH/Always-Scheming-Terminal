@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "./database.types";
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { createHash } from "crypto";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -68,15 +68,27 @@ export async function requireApiKey(
     return NextResponse.json({ error: "Auth service unavailable" }, { status: 503 });
   }
 
-  // Fire-and-forget last_used_at (best effort)
-  void (async () => {
+  // Record last_used_at after the response is sent. A bare un-awaited
+  // promise was dropped when the serverless function froze, so the column
+  // stayed empty (ast_brief walkthrough, 2026-12-19). after() keeps the
+  // function alive until it finishes.
+  const keyId = apiKey.id;
+  const touch = async () => {
     try {
       await createClient<Database>(supabaseUrl, supabaseKey)
         .from("api_keys")
         .update({ last_used_at: new Date().toISOString() } as never)
-        .eq("id", apiKey!.id);
-    } catch { /* ignore */ }
-  })();
+        .eq("id", keyId);
+    } catch {
+      /* best effort */
+    }
+  };
+  try {
+    after(touch);
+  } catch {
+    // Outside a request (scripts, tests): run it now.
+    void touch();
+  }
 
   return { ok: true, keyId: apiKey.id, owner: apiKey.owner };
 }
