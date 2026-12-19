@@ -434,6 +434,35 @@ export function renderDigestSubject(alertCount: number): string {
   return `Your weekly watchlist digest — ${n}`;
 }
 
+// ── agent call to action ───────────────────────────────────────────────────
+
+/**
+ * Closing card that points readers at the Terminal's MCP server: the digest is a
+ * sample, the agent can dig into the same data on demand. The example
+ * question uses a company from this digest so it reads as theirs.
+ */
+export interface DigestAgentCta {
+  heading: string;
+  body: string;
+  example: string;
+  mcpUrl: string;
+  keyUrl: string;
+  guideUrl: string;
+}
+
+export function digestAgentCta(site: string, companyNames: string[]): DigestAgentCta {
+  const base = site.replace(/\/+$/, "");
+  const company = companyNames.find((n) => n.trim().length > 0) ?? "Take-Two";
+  return {
+    heading: "Want to dig deeper? Point your agent here.",
+    body: "Connect Claude, Cursor or any MCP client to the Terminal and ask about these companies whenever you like. Answers cite their sources.",
+    example: `What's going on with ${company} this month?`,
+    mcpUrl: `${base}/api/mcp`,
+    keyUrl: `${base}/profile#plan`,
+    guideUrl: `${base}/llms.txt`,
+  };
+}
+
 /** Plain-text alternative part (deliverability + text-only clients). */
 export function renderDigestText(input: DigestRenderInput): string {
   const site = (input.siteUrl ?? getSiteUrl()).replace(/\/+$/, "");
@@ -467,6 +496,14 @@ export function renderDigestText(input: DigestRenderInput): string {
     }
     out.push("");
   }
+  const agent = digestAgentCta(site, companyNames);
+  out.push(agent.heading);
+  out.push(agent.body);
+  out.push(`  Ask: "${agent.example}"`);
+  out.push(`  MCP server: ${agent.mcpUrl}`);
+  out.push(`  Get an API key: ${agent.keyUrl}`);
+  out.push(`  Setup guide: ${agent.guideUrl}`);
+  out.push("");
   out.push("—");
   const textSegments = Array.from(
     new Set(
@@ -992,6 +1029,22 @@ export function renderDigestHtml(input: DigestRenderInput): string {
         `<a href="${ctaHref}" class="c-acc" style="color:#77c4d9;text-decoration:none;-webkit-text-decoration:none;">See all ${total} updates &rarr;</a></td></tr>`
       : "";
 
+  // ── agent call to action ─────────────────────────────────────────────────
+  const agent = digestAgentCta(site, companyNames);
+  const agentCard =
+    `<tr><td class="px c-page" bgcolor="#0a0a0f" style="padding:24px 24px 0;background:#0a0a0f;">` +
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#1e1e1e" class="c-card c-brd" style="background:#1e1e1e;border:1px solid #2a2a2a;border-radius:8px;">` +
+    `<tr><td style="padding:14px 16px 16px;">` +
+    `<p style="margin:0;font-size:15px;font-weight:700;line-height:21px;">${escapeHtml(agent.heading)}</p>` +
+    `<p class="c-mut" style="margin:6px 0 0;font-size:13px;line-height:19px;color:#9ca3af;">${escapeHtml(agent.body)}</p>` +
+    `<p class="c-mut" style="margin:10px 0 0;font-size:13px;line-height:19px;color:#9ca3af;">Try: &ldquo;${escapeHtml(agent.example)}&rdquo;</p>` +
+    `<p style="margin:10px 0 0;font-size:12px;line-height:18px;"><span class="c-page c-brd" style="display:inline-block;padding:4px 8px;background:#0a0a0f;border:1px solid #2a2a2a;border-radius:4px;">${escapeHtml(agent.mcpUrl)}</span></p>` +
+    `<p style="margin:12px 0 0;font-size:13px;line-height:18px;">` +
+    `<a href="${escapeHtml(agent.keyUrl)}" class="c-acc" style="color:#77c4d9;text-decoration:none;-webkit-text-decoration:none;">Get your API key &rarr;</a>` +
+    `<span class="c-mut" style="color:#9ca3af;"> &middot; </span>` +
+    `<a href="${escapeHtml(agent.guideUrl)}" class="c-acc" style="color:#77c4d9;text-decoration:none;-webkit-text-decoration:none;">Setup guide</a></p>` +
+    `</td></tr></table></td></tr>`;
+
   // ── footer ────────────────────────────────────────────────────────────────
   // State every reason a reader might be receiving this: watchlisted companies
   // and/or followed segments. Segment display strings may contain `&`, so they
@@ -1064,6 +1117,7 @@ ${hero}
 ${cta}
 ${listSection}
 ${seeAll}
+${agentCard}
 ${footer}
 </table>
 </td></tr>

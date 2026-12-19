@@ -12,13 +12,13 @@ As of 2026-12-19. Last merge to `main`: 2026-12-18 (ESLint setup).
 - REST API under `/api/v1` with API keys; API explorer page; OpenAPI spec (`public/api/v1/openapi.json`, absolute server URL, brief documented; `src/app/api/v1/openapi.json/spec.test.ts` checks it names only existing routes). `/signals` and `/items` answer 400 for an unknown `signal_type` or a bad `limit`. Signed-in users make and revoke their own keys on `/profile` (up to 3 active; decision 007).
 - Invite-gated sign-in, access requests, and an admin tab (sources, entities, invites, pipeline). Admin > Entities edits aliases, ticker, segment and owners, and folds one entity into another.
 - Invite and password-reset email links land on `/auth/set-password`, which signs the person in and asks for a password. All of them use the implicit flow (tokens in the URL hash), so a link works in any browser, not only the one that asked for it.
-- Profile page (redesign merged as PR #201), watchlists, alerts and email digests. Settings include theme and ticker speed.
+- Profile page (redesign merged as PR #201), watchlists, alerts and email digests. Settings include theme and ticker speed. The weekly digest ends with a card that invites readers to connect an agent over MCP (server URL, a link to make an API key, the setup guide), with an example question about a company from that digest.
 - Discovery layer: `llms.txt` (llmstxt.org shape, with a quick start for agents: first call, key, MCP setup), MCP well-known file, OpenAPI, RSS, and site-wide Open Graph tags and JSON-LD (decision 011). No sitemap while every page needs sign-in.
 - Accessibility pass (UX and a11y PRs merged through 2026-12-12) and two security passes (route auth hardening merged 2026-12-12, PR #206 review follow-ups closed 2026-12-14).
 - Live on Vercel; `main` deploys to production.
 
 ## Checks
-- `npm test`: 137 Vitest files, 1,512 tests, all pass (2026-12-19).
+- `npm test`: 137 Vitest files, 1,515 tests, all pass (2026-12-19).
 - `npm run typecheck` passes.
 - `npm run build` passes with placeholder Supabase variables (53 routes); it fails with none set.
 - `npm run lint`: ESLint with Next's recommended rules (`eslint.config.mjs`, decision 013). 0 errors, 157 warnings (2026-12-18), mostly `any` types and unused variables. `next build` also runs it, so a lint error fails the Vercel check.
