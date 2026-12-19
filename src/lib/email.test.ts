@@ -1498,3 +1498,41 @@ describe('segment-aware digest integration (t_890dd507)', () => {
     expect(html).toContain('Because you follow Major Western Publishers');
   });
 });
+
+describe('digest agent call to action', () => {
+  const alerts = buildSampleDigestAlerts('https://example.com');
+  const input: DigestRenderInput = {
+    alerts,
+    unsubscribeUrl: 'https://terminal.example.com/unsubscribe?token=t',
+    siteUrl: 'https://terminal.example.com',
+  };
+
+  it('closes the HTML digest with a card pointing at the MCP server, a key and the setup guide, before the footer', () => {
+    const html = renderDigestHtml(input);
+    expect(html).toContain('Want to dig deeper? Point your agent here.');
+    expect(html).toContain('https://terminal.example.com/api/mcp');
+    expect(html).toContain('href="https://terminal.example.com/profile#plan"');
+    expect(html).toContain('href="https://terminal.example.com/llms.txt"');
+    expect(html.indexOf('Point your agent here')).toBeLessThan(html.indexOf('Manage watchlist'));
+  });
+
+  it('uses a company from this digest in the example question, escaped', () => {
+    const html = renderDigestHtml(input);
+    const first = [...new Set(alerts.map((a) => a.entityName))].sort((a, b) => a.localeCompare(b))[0];
+    expect(html).toContain(`going on with ${first} this month?`);
+    const tricky = renderDigestHtml({
+      ...input,
+      alerts: [{ ...alerts[0], entityName: '<b>Evil & Co</b>' }],
+    });
+    expect(tricky).not.toContain('<b>Evil');
+    expect(tricky).toContain('&lt;b&gt;Evil &amp; Co&lt;/b&gt;');
+  });
+
+  it('carries the same call to action in the plain-text part', () => {
+    const text = renderDigestText(input);
+    expect(text).toContain('Want to dig deeper? Point your agent here.');
+    expect(text).toContain('MCP server: https://terminal.example.com/api/mcp');
+    expect(text).toContain('Get an API key: https://terminal.example.com/profile#plan');
+    expect(text.indexOf('Point your agent here')).toBeLessThan(text.indexOf('Unsubscribe:'));
+  });
+});
