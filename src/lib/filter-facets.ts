@@ -49,3 +49,16 @@ export function dedupeFacets(entries: FacetEntry[]): FacetEntry[] {
   }
   return Array.from(byKey.values());
 }
+
+/**
+ * Sort facet entries A to Z by display name, ignoring case and accents, with
+ * numbers in natural order ("Item 2" before "Item 10"). Every Filters tray
+ * section uses this so a list is easy to scan. Sorting by count made the order
+ * look random, because counts only reflect the items loaded so far.
+ * Returns a new array; the input is not changed.
+ */
+export function sortFacetsAlphabetically<T extends FacetEntry>(entries: T[]): T[] {
+  return [...entries].sort((a, b) =>
+    a.value.localeCompare(b.value, "en", { sensitivity: "base", numeric: true })
+  );
+}

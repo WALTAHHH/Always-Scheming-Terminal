@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import { ALL_CATEGORIES, ALL_PLATFORMS, ALL_THEMES } from "@/lib/tagger";
 import { SEGMENT_LABELS } from "@/lib/segment-filter";
-import { dedupeFacets } from "@/lib/filter-facets";
+import { dedupeFacets, sortFacetsAlphabetically } from "@/lib/filter-facets";
 
 interface TagOption {
   value: string;
@@ -86,7 +86,7 @@ function FilterSection({
 
       {open && (
         <div className="pb-2 max-h-[240px] overflow-y-auto">
-          {options.map((opt) => (
+          {sortFacetsAlphabetically(options).map((opt) => (
             <button
               key={opt.value}
               onClick={() => onToggleValue(opt.value)}
@@ -202,33 +202,33 @@ export function FilterBar({
     onFilterChange(EMPTY_FILTERS);
   };
 
-  // Build options
+  // Build options. FilterSection lists every section A to Z
+  // (sortFacetsAlphabetically), so no ordering is applied here.
   const toOptions = (dim: string): TagOption[] =>
     Object.entries(tagCounts[dim] || {})
-      .map(([value, count]) => ({ value, count }))
-      .sort((a, b) => b.count - a.count);
+      .map(([value, count]) => ({ value, count }));
 
   const categoryOptions: TagOption[] = ALL_CATEGORIES.map((cat) => ({
     value: cat,
     count: tagCounts.category?.[cat] || 0,
-  })).sort((a, b) => b.count - a.count);
+  }));
 
   const platformOptions: TagOption[] = ALL_PLATFORMS.map((plat) => ({
     value: plat,
     count: tagCounts.platform?.[plat] || 0,
-  })).sort((a, b) => b.count - a.count);
+  }));
 
   const themeOptions: TagOption[] = ALL_THEMES.map((theme) => ({
     value: theme,
     count: tagCounts.theme?.[theme] || 0,
-  })).sort((a, b) => b.count - a.count);
+  }));
 
   // Collapse duplicate publisher rows (same normalized name) into one entry
   // with the summed count, so the SOURCE facet never lists the same source
   // twice even if duplicate `sources` rows recur. See filter-facets.ts.
   const sourceOptions: TagOption[] = dedupeFacets(
     sources.map((s) => ({ value: s.name, count: tagCounts._sources?.[s.name] || 0 }))
-  ).sort((a, b) => b.count - a.count);
+  );
 
   const companyOptions = toOptions("company");
 
