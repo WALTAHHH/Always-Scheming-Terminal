@@ -8,6 +8,7 @@ import {
   itemsCursorFilter,
   parseItemsCursor,
   parseMinImportance,
+  parseTheme,
   unknownItemsParam,
 } from "@/lib/items-api";
 
@@ -36,12 +37,15 @@ export async function GET(request: Request) {
   if (!typeParam.ok) return badRequest(typeParam.error);
   const importanceParam = parseMinImportance(searchParams.get("min_importance"));
   if (!importanceParam.ok) return badRequest(importanceParam.error);
+  const themeParam = parseTheme(searchParams.get("theme"));
+  if (!themeParam.ok) return badRequest(themeParam.error);
   const cursorParam = parseItemsCursor(searchParams.get("cursor"));
   if (!cursorParam.ok) return badRequest(cursorParam.error);
   const limit = limitParam.value;
   const signalType = typeParam.value;
   const minImportance = importanceParam.value;
   const cursor = cursorParam.value;
+  const theme = themeParam.value;
   const dateFrom = searchParams.get("date_from");
   const dateTo = searchParams.get("date_to");
 
@@ -65,6 +69,7 @@ export async function GET(request: Request) {
       sources (name, url, source_type),
       content_tags (dimension, value, entity_id),
       ${signalsEmbed} (id, signal_type, summary, investment_relevance_score, created_at)
+      ${theme ? ", theme_tag:content_tags!inner(value)" : ""}
     `;
 
   // The filters every page shares. `total` counts them without the cursor,
@@ -76,6 +81,8 @@ export async function GET(request: Request) {
     if (dateTo) query = query.lte("published_at", dateTo);
     if (signalType) query = query.eq("signals.signal_type", signalType);
     if (minImportance !== null) query = query.gte("importance_score", minImportance);
+    // A second, inner-joined embed of the tags keeps only items with the theme.
+    if (theme) query = query.eq("theme_tag.dimension", "theme").eq("theme_tag.value", theme);
     return query;
   };
 
@@ -96,7 +103,12 @@ export async function GET(request: Request) {
   const totalQuery = applyFilters(
     supabase
       .from("content")
-      .select(signalType ? "id, signals!inner(signal_type)" : "id", { count: "exact", head: true })
+      .select(
+        ["id", signalType ? "signals!inner(signal_type)" : "", theme ? "theme_tag:content_tags!inner(value)" : ""]
+          .filter(Boolean)
+          .join(", "),
+        { count: "exact", head: true }
+      )
   );
 
   const [page, totalResult] = await Promise.all([pageQuery, totalQuery]);
@@ -108,7 +120,11 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: totalResult.error.message }, { status: 500 });
   }
 
-  const data = (page.data ?? []) as Array<{ id: string; published_at: string | null }>;
+  // The theme embed only filters; it is not part of the item.
+  const data = ((page.data ?? []) as Array<{ id: string; published_at: string | null; theme_tag?: unknown }>).map(
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    ({ theme_tag, ...item }) => item
+  );
   const last = data[data.length - 1];
   const nextCursor =
     data.length === limit && last ? encodeItemsCursor({ publishedAt: last.published_at, id: last.id }) : null;
