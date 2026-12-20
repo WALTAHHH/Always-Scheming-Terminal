@@ -422,13 +422,23 @@
             }
           },
           {
-            "name": "cursor",
+            "name": "min_importance",
             "in": "query",
-            "description": "Pagination cursor (published_at)",
+            "description": "Only items with importance_score at or above this value (0 to 1; 0.45 and above is high)",
             "required": false,
             "schema": {
-              "type": "string",
-              "format": "date-time"
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Opaque paging cursor: pass next_cursor from the previous page unchanged. It holds the last row's published_at and id, so rows that share a timestamp are not skipped. Offset paging is not supported.",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -447,16 +457,25 @@
                       }
                     },
                     "count": {
-                      "type": "integer"
+                      "type": "integer",
+                      "description": "Rows on this page"
                     },
                     "next_cursor": {
-                      "type": "string",
-                      "format": "date-time"
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Cursor for the next page, or null on the last page"
+                    },
+                    "total": {
+                      "type": "integer",
+                      "description": "Rows that match the filters across all pages (the same on every page)"
                     }
                   },
                   "required": [
                     "data",
                     "count",
+                    "total",
                     "next_cursor"
                   ]
                 }
@@ -484,7 +503,7 @@
             }
           },
           "400": {
-            "description": "Bad query parameter (unknown signal_type, or limit that is not a whole number)",
+            "description": "Bad query parameter: unknown parameter (offset included), unknown signal_type, bad limit, min_importance outside 0 to 1, or a cursor this API did not issue",
             "content": {
               "application/json": {
                 "schema": {
@@ -1181,6 +1200,15 @@
             "items": {
               "$ref": "#/components/schemas/ItemSignal"
             }
+          },
+          "importance_score": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1,
+            "description": "How much the story matters, 0 to 1 (0.45 and above is high, 0.65 and above critical)"
           }
         },
         "required": [

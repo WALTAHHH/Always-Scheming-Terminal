@@ -3,28 +3,47 @@ import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { requireApiKey } from "@/lib/api-auth";
 import { parseLimit, parseSignalType } from "@/lib/api-params";
+import {
+  encodeItemsCursor,
+  itemsCursorFilter,
+  parseItemsCursor,
+  parseMinImportance,
+  unknownItemsParam,
+} from "@/lib/items-api";
 
 export const runtime = "nodejs";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 
+const badRequest = (error: string) => NextResponse.json({ error }, { status: 400 });
+
 export async function GET(request: Request) {
   const auth = await requireApiKey(request);
   if (auth instanceof NextResponse) return auth;
 
   const { searchParams } = new URL(request.url);
-  
+
+  // A parameter this route does not know (offset, a typo) would otherwise be
+  // ignored silently, and a caller would page through the same rows.
+  const unknown = unknownItemsParam(searchParams);
+  if (unknown) return badRequest(unknown);
+
   const sourceId = searchParams.get("source_id");
   const limitParam = parseLimit(searchParams.get("limit"), 50, 100);
-  if (!limitParam.ok) return NextResponse.json({ error: limitParam.error }, { status: 400 });
+  if (!limitParam.ok) return badRequest(limitParam.error);
   const typeParam = parseSignalType(searchParams.get("signal_type"));
-  if (!typeParam.ok) return NextResponse.json({ error: typeParam.error }, { status: 400 });
+  if (!typeParam.ok) return badRequest(typeParam.error);
+  const importanceParam = parseMinImportance(searchParams.get("min_importance"));
+  if (!importanceParam.ok) return badRequest(importanceParam.error);
+  const cursorParam = parseItemsCursor(searchParams.get("cursor"));
+  if (!cursorParam.ok) return badRequest(cursorParam.error);
   const limit = limitParam.value;
   const signalType = typeParam.value;
+  const minImportance = importanceParam.value;
+  const cursor = cursorParam.value;
   const dateFrom = searchParams.get("date_from");
   const dateTo = searchParams.get("date_to");
-  const cursor = searchParams.get("cursor");
 
   const supabase = createClient<Database>(supabaseUrl, supabaseKey);
 
@@ -33,9 +52,7 @@ export async function GET(request: Request) {
   // filter the embedded signals but still return every item.
   const signalsEmbed = signalType ? "signals!inner" : "signals";
 
-  let query = supabase
-    .from("content")
-    .select(`
+  const select = `
       id,
       title,
       url,
@@ -43,45 +60,64 @@ export async function GET(request: Request) {
       author,
       published_at,
       ingested_at,
+      importance_score,
       source_id,
       sources (name, url, source_type),
       content_tags (dimension, value, entity_id),
       ${signalsEmbed} (id, signal_type, summary, investment_relevance_score, created_at)
-    `)
-    .order("published_at", { ascending: false, nullsFirst: false })
-    .limit(limit);
+    `;
 
-  if (cursor) {
-    query = query.lt("published_at", cursor);
+  // The filters every page shares. `total` counts them without the cursor,
+  // so it is the same on every page of one listing.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const applyFilters = (query: any) => {
+    if (sourceId) query = query.eq("source_id", sourceId);
+    if (dateFrom) query = query.gte("published_at", dateFrom);
+    if (dateTo) query = query.lte("published_at", dateTo);
+    if (signalType) query = query.eq("signals.signal_type", signalType);
+    if (minImportance !== null) query = query.gte("importance_score", minImportance);
+    return query;
+  };
+
+  let pageQuery = applyFilters(
+    supabase
+      .from("content")
+      .select(select)
+      .order("published_at", { ascending: false, nullsFirst: false })
+      .order("id", { ascending: false })
+      .limit(limit)
+  );
+  if (cursor && "legacyPublishedAt" in cursor) {
+    pageQuery = pageQuery.lt("published_at", cursor.legacyPublishedAt);
+  } else if (cursor) {
+    pageQuery = pageQuery.or(itemsCursorFilter(cursor));
   }
 
-  if (sourceId) {
-    query = query.eq("source_id", sourceId);
+  const totalQuery = applyFilters(
+    supabase
+      .from("content")
+      .select(signalType ? "id, signals!inner(signal_type)" : "id", { count: "exact", head: true })
+  );
+
+  const [page, totalResult] = await Promise.all([pageQuery, totalQuery]);
+
+  if (page.error) {
+    return NextResponse.json({ error: page.error.message }, { status: 500 });
+  }
+  if (totalResult.error) {
+    return NextResponse.json({ error: totalResult.error.message }, { status: 500 });
   }
 
-  if (dateFrom) {
-    query = query.gte("published_at", dateFrom);
-  }
-
-  if (dateTo) {
-    query = query.lte("published_at", dateTo);
-  }
-
-  if (signalType) {
-    query = query.eq("signals.signal_type", signalType);
-  }
-
-  const { data, error } = await query;
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-
-  const nextCursor = data && data.length === limit ? (data[data.length - 1] as any).published_at : null;
+  const data = (page.data ?? []) as Array<{ id: string; published_at: string | null }>;
+  const last = data[data.length - 1];
+  const nextCursor =
+    data.length === limit && last ? encodeItemsCursor({ publishedAt: last.published_at, id: last.id }) : null;
 
   return NextResponse.json({
-    data: data || [],
-    count: data?.length || 0,
+    data,
+    // Rows on this page. `total` is every row that matches the filters.
+    count: data.length,
+    total: totalResult.count ?? 0,
     next_cursor: nextCursor,
   });
 }
