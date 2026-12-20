@@ -23,10 +23,10 @@ vi.mock("@supabase/supabase-js", () => ({
         mocks.calls.push([table, name, ...args]);
         return chain;
       };
-      for (const name of ["select", "order", "limit", "gte", "lte", "in", "or"]) chain[name] = record(name);
+      for (const name of ["select", "order", "limit", "gte", "lte", "in", "or", "range"]) chain[name] = record(name);
       chain.eq = (col: string, v: unknown) => {
         mocks.calls.push([table, "eq", col, v]);
-        if (table === "entities" || table === "content_tags") rows = rows.filter((r) => r[col] === v);
+        if (table === "entities" || table === "content_tags" || table === "saved_filters") rows = rows.filter((r) => r[col] === v);
         return chain;
       };
       chain.ilike = (col: string, v: string) => {
@@ -78,16 +78,84 @@ describe("MCP server", () => {
     expect(result.instructions).toMatch(/ast_get_company/);
   });
 
-  it("lists five tools, all marked read-only", async () => {
+  it("lists seven tools, all marked read-only", async () => {
     const { tools } = await rpc("tools/list");
     expect(tools.map((t: { name: string }) => t.name).sort()).toEqual([
       "ast_brief",
       "ast_get_company",
       "ast_get_entities",
       "ast_get_items",
+      "ast_get_saved_filters",
       "ast_get_signals",
+      "ast_run_saved_filter",
     ]);
     for (const t of tools) expect(t.annotations.readOnlyHint).toBe(true);
+  });
+});
+
+const USER_ID = "11111111-1111-1111-1111-111111111111";
+const OTHER_ID = "22222222-2222-2222-2222-222222222222";
+const savedRows = [
+  { id: "f1", user_id: USER_ID, name: "Tencent deals", filters: { companies: ["Tencent"], categories: ["M&A"], mode: "and" }, created_at: null, updated_at: null },
+  { id: "f2", user_id: OTHER_ID, name: "Someone else's", filters: { themes: ["ai"] }, created_at: null, updated_at: null },
+];
+const item = (id: string, tags: Record<string, string[]>) => ({
+  id,
+  title: `Story ${id}`,
+  url: `https://e.com/${id}`,
+  body: "",
+  published_at: "2026-12-10T00:00:00Z",
+  importance_score: 0.5,
+  tags,
+  sources: { name: "GamesIndustry.biz", active: true },
+});
+
+describe("MCP saved filters", () => {
+  it("lists only the key owner's saved filters, with a description", async () => {
+    mocks.tables = { saved_filters: savedRows };
+    const result = await callTool("ast_get_saved_filters", {});
+    expect(result.isError).toBeFalsy();
+    const body = JSON.parse(result.content[0].text);
+    expect(body.saved_filters.map((f: { name: string }) => f.name)).toEqual(["Tencent deals"]);
+    expect(body.saved_filters[0].description).toBe("Category: M&A · Company: Tencent · matches all");
+    expect(mocks.calls).toContainEqual(["saved_filters", "eq", "user_id", USER_ID]);
+  });
+
+  it("gives the demo key an empty list without querying the table", async () => {
+    mocks.owner = "public";
+    mocks.tables = { saved_filters: savedRows };
+    const body = JSON.parse((await callTool("ast_get_saved_filters", {})).content[0].text);
+    expect(body.saved_filters).toEqual([]);
+    expect(body.note).toMatch(/no user account/);
+    expect(mocks.calls.some(([t]) => t === "saved_filters")).toBe(false);
+  });
+
+  it("runs a saved filter by name, any case, with the feed's match rule", async () => {
+    mocks.tables = {
+      saved_filters: savedRows,
+      content: [
+        item("c1", { company: ["Tencent"], category: ["M&A"] }),
+        item("c2", { company: ["Tencent"], category: ["Earnings"] }),
+        item("c3", { company: ["Roblox"], category: ["M&A"] }),
+      ],
+    };
+    const result = await callTool("ast_run_saved_filter", { filter: "tencent DEALS" });
+    expect(result.isError).toBeFalsy();
+    const body = JSON.parse(result.content[0].text);
+    expect(body.saved_filter.name).toBe("Tencent deals");
+    expect(body.data.map((i: { id: string }) => i.id)).toEqual(["c1"]);
+    expect(body).toMatchObject({ count: 1, scanned: 3, scan_complete: true });
+    expect(body.data[0]).not.toHaveProperty("body");
+    // Active sources only, like the feed.
+    expect(mocks.calls).toContainEqual(["content", "eq", "sources.active", true]);
+  });
+
+  it("cannot run another user's filter, and lists the owner's names instead", async () => {
+    mocks.tables = { saved_filters: savedRows, content: [item("c1", { theme: ["ai"] })] };
+    const result = await callTool("ast_run_saved_filter", { filter: "Someone else's" });
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toMatch(/No saved filter "Someone else's".*Tencent deals/);
+    expect(mocks.calls.some(([t]) => t === "content")).toBe(false);
   });
 });
 

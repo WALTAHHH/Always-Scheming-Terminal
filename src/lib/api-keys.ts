@@ -29,6 +29,17 @@ export function ownerForUser(userId: string): string {
   return `user:${userId}`;
 }
 
+const USER_OWNER_RE = /^user:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+/**
+ * The user id behind a key's owner, for a key a user made themselves
+ * (ownerForUser). Admin-made keys (free-text owners) and the public demo key
+ * belong to no account, so they give null.
+ */
+export function userIdFromKeyOwner(owner: string): string | null {
+  return USER_OWNER_RE.exec(owner)?.[1] ?? null;
+}
+
 export function validateLabel(input: unknown): { ok: true; label: string } | { ok: false; error: string } {
   if (typeof input !== "string") return { ok: false, error: "Give the key a name." };
   const label = input.trim().replace(/\s+/g, " ");

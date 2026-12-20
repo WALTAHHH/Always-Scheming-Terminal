@@ -8,6 +8,8 @@ import { isDemoKeyOwner } from "@/lib/api-keys-shared";
 import { BRIEF_MODEL, briefSources, retrieveBriefArticles, synthesizeBrief } from "@/lib/brief";
 import { companyNotFound, resolveCompany, rowsTaggedWith } from "@/lib/company-lookup";
 import { loadOwnership } from "@/lib/ownership-server";
+import { findSavedFilter, listSavedFilters, runSavedFilter } from "@/lib/saved-filters-server";
+import { userIdFromKeyOwner } from "@/lib/api-keys";
 import { SIGNAL_TYPES } from "@/lib/signal-prompt";
 import { z } from "zod";
 import { shapeSignals, SIGNAL_SELECT, type RawSignalRow } from "@/lib/signals-api";
@@ -27,6 +29,9 @@ function makeSupabase() {
 const DEMO_KEY_BRIEF_ERROR =
   "The demo key cannot run briefs. Sign in and create your own key under Profile, Plan & API.";
 
+const NO_ACCOUNT_NOTE =
+  "This key belongs to no user account (the public demo key or an admin-made key), so it has no saved filters. A key the user makes on their AST profile sees their saved filters.";
+
 const SIGNAL_TYPE_ENUM = z.enum(SIGNAL_TYPES);
 
 /** Sent to clients on initialize; tells the model which tool answers which question. */
@@ -35,6 +40,7 @@ const SERVER_INSTRUCTIONS = `Always Scheming Terminal (AST) covers the gaming in
 - Deals, earnings, layoffs and other events across the industry: ast_get_signals, filtered by signal_type, company or since.
 - Raw news items: ast_get_items, filtered by company and dates.
 - A written answer with citations: ast_brief (costs more; not available to the public demo key).
+- The user's own saved feed filters ("my Tencent filter", "what's new in my saved searches?"): ast_get_saved_filters lists them; ast_run_saved_filter returns the newest items one matches, the same items the user sees in their feed.
 Scores run 0 to 1; 0.5 and above is notable. Dates are ISO 8601. Each signal and item carries a source URL to cite.`;
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
@@ -50,7 +56,9 @@ function errorResult(message: string) {
 // ── Build MCP server with tools ───────────────────────────────────────────────
 
 function buildMcpServer(keyOwner: string) {
-  const server = new McpServer({ name: "ast", version: "1.1.0" }, { instructions: SERVER_INSTRUCTIONS });
+  // Saved filters belong to an account; only a key a user made has one.
+  const ownerUserId = userIdFromKeyOwner(keyOwner);
+  const server = new McpServer({ name: "ast", version: "1.2.0" }, { instructions: SERVER_INSTRUCTIONS });
 
   server.registerTool(
     "ast_get_signals",
@@ -239,6 +247,66 @@ function buildMcpServer(keyOwner: string) {
       const synthesis = await synthesizeBrief(query, articles);
       if (!synthesis.ok) return errorResult(synthesis.error);
       return textResult({ brief: synthesis.text, sources: briefSources(articles), model: BRIEF_MODEL });
+    }
+  );
+
+  server.registerTool(
+    "ast_get_saved_filters",
+    {
+      title: "Saved filters",
+      description:
+        "List the feed filter sets the user saved in AST: each has an id, a name, its filters (sources, categories, platforms, themes, companies, segments, search text, and whether items must match any or all of them) and a one-line description. Run one with ast_run_saved_filter. The user saves and deletes sets in AST's filter drawer; this tool only reads them.",
+      inputSchema: {},
+      annotations: { title: "Saved filters", ...READ_ONLY },
+    },
+    async () => {
+      if (!ownerUserId) {
+        return textResult({ saved_filters: [], note: NO_ACCOUNT_NOTE });
+      }
+      const saved = await listSavedFilters(makeSupabase(), ownerUserId);
+      return textResult({
+        saved_filters: saved,
+        ...(saved.length === 0 ? { note: "The user has not saved any filters yet. They save them from the Filter drawer on the AST feed." } : {}),
+      });
+    }
+  );
+
+  server.registerTool(
+    "ast_run_saved_filter",
+    {
+      title: "Run a saved filter",
+      description:
+        "Get the newest news items that match one of the user's saved filter sets, by the same rule as the AST feed, newest first. Each item has its title, source URL, source name, publish date, importance score and tags. The answer also says how many items were read (scanned), how far back (scanned_back_to) and whether that covered the whole date range (scan_complete).",
+      inputSchema: {
+        filter: z.string().min(1).describe("The saved filter's name (any case) or id, from ast_get_saved_filters"),
+        limit: z.number().int().min(1).max(100).optional().describe("Max items (default 20)"),
+        date_from: z
+          .string()
+          .refine((v) => !Number.isNaN(Date.parse(v)), { message: "date_from must be an ISO date, e.g. 2026-12-01" })
+          .optional()
+          .describe("Only items published on or after this ISO date"),
+        date_to: z
+          .string()
+          .refine((v) => !Number.isNaN(Date.parse(v)), { message: "date_to must be an ISO date, e.g. 2026-12-01" })
+          .optional()
+          .describe("Only items published on or before this ISO date"),
+      },
+      annotations: { title: "Run a saved filter", ...READ_ONLY },
+    },
+    async ({ filter, limit = 20, date_from, date_to }) => {
+      if (!ownerUserId) return errorResult(NO_ACCOUNT_NOTE);
+      const sb = makeSupabase();
+      const saved = await findSavedFilter(sb, ownerUserId, filter);
+      if (!saved) {
+        const names = (await listSavedFilters(sb, ownerUserId)).map((f) => f.name);
+        return errorResult(
+          names.length > 0
+            ? `No saved filter "${filter}". The user's saved filters: ${names.join(", ")}.`
+            : `No saved filter "${filter}". The user has not saved any filters yet.`
+        );
+      }
+      const result = await runSavedFilter(sb, saved.filters, { limit, dateFrom: date_from, dateTo: date_to });
+      return textResult({ saved_filter: { id: saved.id, name: saved.name, description: saved.description }, ...result });
     }
   );
 

@@ -5,6 +5,10 @@ import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import type { FeedItem } from "@/lib/database.types";
 import type { FilterState } from "./FilterBar";
 import { FilterBar, EMPTY_FILTERS } from "./FilterBar";
+import { buildCompanySegmentMap, matchesFilter } from "@/lib/feed-filters";
+
+// Shared with the saved-filter API, so an agent gets the same matches as the feed.
+export { matchesFilter };
 import { ClusterRow } from "./ClusterRow";
 import { clusterItems } from "@/lib/cluster";
 import { scoreCluster } from "@/lib/importance";
@@ -166,69 +170,6 @@ export function oldestLoadedDate(items: FeedItem[]): string | null {
   return new Date(min).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-export function matchesFilter(
-  item: FeedItem,
-  filters: FilterState,
-  companySegments?: Map<string, string>
-): boolean {
-  const tags = (item.tags as Record<string, string[]>) || {};
-  const sourceName = item.sources?.name || "";
-
-  const checks: boolean[] = [];
-
-  for (const s of filters.sources) {
-    checks.push(sourceName === s);
-  }
-
-  const itemCats = tags.category || [];
-  for (const c of filters.categories) {
-    checks.push(itemCats.includes(c));
-  }
-
-  const itemPlats = tags.platform || [];
-  for (const p of filters.platforms) {
-    checks.push(itemPlats.includes(p));
-  }
-
-  const itemThemes = tags.theme || [];
-  for (const t of filters.themes) {
-    checks.push(itemThemes.includes(t));
-  }
-
-  const itemCompanies = tags.company || [];
-  for (const c of filters.companies) {
-    checks.push(itemCompanies.includes(c));
-  }
-
-  // Segment filter: an item matches a segment when any of its company tags
-  // resolves (via the company→segment map) to that segment. Skipped entirely
-  // when the map isn't loaded yet, so no constraint is applied until it is.
-  if (filters.segments.length > 0 && companySegments && companySegments.size > 0) {
-    const itemSegments = new Set<string>();
-    for (const company of itemCompanies) {
-      const segment = companySegments.get(company.toLowerCase());
-      if (segment) itemSegments.add(segment);
-    }
-    for (const segment of filters.segments) {
-      checks.push(itemSegments.has(segment));
-    }
-  }
-
-  if (filters.search) {
-    const q = filters.search.toLowerCase();
-    checks.push(
-      item.title.toLowerCase().includes(q) ||
-        (item.body || "").toLowerCase().includes(q)
-    );
-  }
-
-  if (checks.length === 0) return true;
-
-  return filters.mode === "and"
-    ? checks.every(Boolean)
-    : checks.some(Boolean);
-}
-
 function DateGroupHeader({
   label,
   storyCount,
@@ -303,19 +244,7 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
         if (aliases || segments) {
           // Resolve both alias→segment (via canonical) and canonical→segment so
           // a company tag matches whichever form the tagger stored.
-          const map = new Map<string, string>();
-          if (aliases) {
-            for (const [aliasLower, canonical] of Object.entries(aliases)) {
-              const segment = segments?.[canonical];
-              if (segment) map.set(aliasLower, segment);
-            }
-          }
-          if (segments) {
-            for (const [canonical, segment] of Object.entries(segments)) {
-              map.set(canonical.toLowerCase(), segment);
-            }
-          }
-          setCompanySegmentMap(map);
+          setCompanySegmentMap(buildCompanySegmentMap(aliases, segments));
         }
       })
       .catch(() => {});

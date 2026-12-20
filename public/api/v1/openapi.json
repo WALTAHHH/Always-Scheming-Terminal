@@ -878,6 +878,249 @@
           }
         }
       }
+    },
+    "/saved-filters": {
+      "get": {
+        "summary": "List the key owner's saved feed filters",
+        "description": "The filter sets the person who made this key saved in the AST feed's filter drawer. Read-only: sets are saved and deleted in the web app. The public demo key and admin-made keys belong to no account and get an empty list.",
+        "operationId": "list_saved_filters",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Saved filter sets, by name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SavedFilter"
+                      }
+                    },
+                    "count": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "count"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/saved-filters/{filter}/items": {
+      "get": {
+        "summary": "Run a saved filter",
+        "description": "The newest feed items that match one of the key owner's saved filter sets, by the same rule as the feed (active sources only). Items are read newest first, at most 2,000 per call; `scanned`, `scanned_back_to` and `scan_complete` say how far the read went.",
+        "operationId": "run_saved_filter",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "filter",
+            "in": "path",
+            "required": true,
+            "description": "The saved filter's id, or its name in any case (URL-encoded)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Max items (values above 100 are capped)",
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "description": "Only items published on or after this ISO date",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "description": "Only items published on or before this ISO date",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching items, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "saved_filter": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "description": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "source": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "published_at": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "importance_score": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "tags": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "count": {
+                      "type": "integer"
+                    },
+                    "scanned": {
+                      "type": "integer",
+                      "description": "Items read to find these matches"
+                    },
+                    "scan_complete": {
+                      "type": "boolean",
+                      "description": "True when every item in the date range was read"
+                    },
+                    "scanned_back_to": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Publish date of the oldest item read"
+                    }
+                  },
+                  "required": [
+                    "saved_filter",
+                    "data",
+                    "count",
+                    "scanned",
+                    "scan_complete",
+                    "scanned_back_to"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown parameter, or a bad limit or date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No saved filter with that id or name for this key's account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1223,6 +1466,107 @@
           "sources",
           "content_tags",
           "signals"
+        ]
+      },
+      "FilterSet": {
+        "type": "object",
+        "description": "A feed filter set. Each selected value is one check; mode \"or\" matches items that meet any check, \"and\" items that meet all.",
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Source names"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "platforms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "themes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "companies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Company tags as AST stores them, e.g. Tencent"
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Company segments, matched through each item's company tags"
+          },
+          "search": {
+            "type": "string",
+            "description": "Text matched in the title or body, ignoring case"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "or",
+              "and"
+            ]
+          }
+        },
+        "required": [
+          "sources",
+          "categories",
+          "platforms",
+          "themes",
+          "companies",
+          "segments",
+          "search",
+          "mode"
+        ]
+      },
+      "SavedFilter": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "filters": {
+            "$ref": "#/components/schemas/FilterSet"
+          },
+          "description": {
+            "type": "string",
+            "description": "One readable line, e.g. \"Company: Tencent · Category: M&A · matches all\""
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "filters",
+          "description"
         ]
       }
     },
