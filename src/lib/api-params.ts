@@ -26,3 +26,12 @@ export function parseSignalType(raw: string | null): ParamResult<string | null> 
   }
   return { ok: true, value: raw };
 }
+
+/** An ISO date or timestamp, e.g. 2026-12-01. Missing means no bound; anything Date cannot read is an error. */
+export function parseIsoDate(name: string, raw: string | null): ParamResult<string | null> {
+  if (raw === null || raw === "") return { ok: true, value: null };
+  if (Number.isNaN(Date.parse(raw))) {
+    return { ok: false, error: `${name} must be an ISO date, e.g. 2026-12-01; got "${raw}"` };
+  }
+  return { ok: true, value: raw };
+}

@@ -5,34 +5,16 @@ import { createPortal } from "react-dom";
 import { ALL_CATEGORIES, ALL_PLATFORMS, ALL_THEMES } from "@/lib/tagger";
 import { SEGMENT_LABELS } from "@/lib/segment-filter";
 import { dedupeFacets, sortFacetsAlphabetically } from "@/lib/filter-facets";
+import { EMPTY_FILTERS, type FilterState } from "@/lib/feed-filters";
+import { SavedFiltersSection } from "./SavedFilters";
 
 interface TagOption {
   value: string;
   count: number;
 }
 
-export interface FilterState {
-  sources: string[];
-  categories: string[];
-  platforms: string[];
-  themes: string[];
-  companies: string[];
-  /** entities.segment values (see src/lib/segment-filter.ts). */
-  segments: string[];
-  search: string;
-  mode: "and" | "or";
-}
-
-export const EMPTY_FILTERS: FilterState = {
-  sources: [],
-  categories: [],
-  platforms: [],
-  themes: [],
-  companies: [],
-  segments: [],
-  search: "",
-  mode: "or",
-};
+export type { FilterState } from "@/lib/feed-filters";
+export { EMPTY_FILTERS } from "@/lib/feed-filters";
 
 interface FilterBarProps {
   sources: { name: string }[];
@@ -289,6 +271,13 @@ export function FilterBar({
                   </button>
                 </div>
               </div>
+
+              {/* Saved filter sets: one tap to run a set again */}
+              <SavedFiltersSection
+                filters={filters}
+                open={drawerOpen}
+                onApply={(saved) => updateFilters({ ...saved })}
+              />
 
               {/* Search */}
               <div className="px-4 py-3 border-b border-ast-border/50">
