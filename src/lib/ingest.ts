@@ -8,6 +8,7 @@ import { embedContentRows } from "./embeddings";
 import { aiTagItems, sweepUntaggedItems } from "./ai-tagging";
 import { feedItemExcerpt, fillMissingBodies } from "./feed-text";
 import { cleanTitle, rawTitlesByExternalId } from "./title-clean";
+import { keepForSource } from "./source-filters";
 
 const parser = new Parser({
   timeout: 8000, // Reduced from 15s for faster failure on stale feeds
@@ -153,7 +154,8 @@ async function ingestSource(source: SourceRow, aiDeadline: number): Promise<Inge
         const pub = new Date(row.published_at);
         if (pub > maxFuture) return false;
       }
-      return true;
+      // Broad feeds keep only items that match their keyword allowlist.
+      return keepForSource(source.feed_url, row.title, row.body);
     });
 
     result.filtered = rows.length - filteredRows.length;
