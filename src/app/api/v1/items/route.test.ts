@@ -10,14 +10,15 @@ vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
     from: () => {
       const b: Record<string, unknown> = {};
-      for (const name of ["order", "limit", "lt", "eq", "gte", "lte"]) {
+      for (const name of ["order", "limit", "lt", "eq", "gte", "lte", "or"]) {
         b[name] = (...args: unknown[]) => {
           m.calls.push([name, ...args]);
           return b;
         };
       }
-      b.select = (s: string) => {
-        m.select = s;
+      b.select = (s: string, opts?: { head?: boolean }) => {
+        // The count query (head: true) is not the page select.
+        if (!opts?.head) m.select = s;
         return b;
       };
       b.then = (resolve: (v: unknown) => void) => resolve({ data: [], error: null });
@@ -59,5 +60,24 @@ describe("GET /api/v1/items", () => {
     expect(bad.status).toBe(400);
     expect((await bad.json()).error).toContain("Use one of: acquisition");
     expect((await get("?limit=abc")).status).toBe(400);
+  });
+
+  it("returns importance_score and filters on min_importance", async () => {
+    const res = await get("?min_importance=0.45");
+    expect(res.status).toBe(200);
+    expect(m.select).toContain("importance_score");
+    expect(m.calls).toContainEqual(["gte", "importance_score", 0.45]);
+    expect((await get("?min_importance=2")).status).toBe(400);
+  });
+
+  it("answers 400 for offset and other unknown parameters", async () => {
+    const res = await get("?offset=100");
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toContain("cursor");
+    expect((await get("?limt=5")).status).toBe(400);
+  });
+
+  it("answers 400 for a cursor it did not issue", async () => {
+    expect((await get("?cursor=garbage")).status).toBe(400);
   });
 });
