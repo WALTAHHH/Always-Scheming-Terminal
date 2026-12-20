@@ -69,7 +69,7 @@ export async function GET(request: Request) {
       sources (name, url, source_type),
       content_tags (dimension, value, entity_id),
       ${signalsEmbed} (id, signal_type, summary, investment_relevance_score, created_at)
-      ${theme ? ", theme_tag:content_tags!inner(value)" : ""}
+      ${theme ? ", theme_tag:content_tags!inner(dimension, value)" : ""}
     `;
 
   // The filters every page shares. `total` counts them without the cursor,
@@ -104,7 +104,7 @@ export async function GET(request: Request) {
     supabase
       .from("content")
       .select(
-        ["id", signalType ? "signals!inner(signal_type)" : "", theme ? "theme_tag:content_tags!inner(value)" : ""]
+        ["id", signalType ? "signals!inner(signal_type)" : "", theme ? "theme_tag:content_tags!inner(dimension, value)" : ""]
           .filter(Boolean)
           .join(", "),
         { count: "exact", head: true }
