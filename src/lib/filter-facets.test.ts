@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { dedupeFacets, normalizeFacetName } from "./filter-facets";
+import { dedupeFacets, normalizeFacetName, sortFacetsAlphabetically } from "./filter-facets";
 
 describe("normalizeFacetName", () => {
   it("trims, collapses whitespace and casefolds", () => {
@@ -52,5 +52,33 @@ describe("dedupeFacets", () => {
 
   it("handles the empty list", () => {
     expect(dedupeFacets([])).toEqual([]);
+  });
+});
+
+describe("sortFacetsAlphabetically", () => {
+  it("orders by name A to Z, not by count", () => {
+    const out = sortFacetsAlphabetically([
+      { value: "Ubisoft", count: 40 },
+      { value: "Activision Blizzard", count: 1 },
+      { value: "Nintendo", count: 12 },
+    ]);
+    expect(out.map((e) => e.value)).toEqual(["Activision Blizzard", "Nintendo", "Ubisoft"]);
+  });
+
+  it("ignores case and accents, and orders numbers naturally", () => {
+    const out = sortFacetsAlphabetically([
+      { value: "zynga", count: 0 },
+      { value: "Échelle", count: 0 },
+      { value: "Bandai", count: 0 },
+      { value: "Studio 10", count: 0 },
+      { value: "Studio 2", count: 0 },
+    ]);
+    expect(out.map((e) => e.value)).toEqual(["Bandai", "Échelle", "Studio 2", "Studio 10", "zynga"]);
+  });
+
+  it("does not change the input array", () => {
+    const input = [{ value: "B", count: 1 }, { value: "A", count: 2 }];
+    sortFacetsAlphabetically(input);
+    expect(input.map((e) => e.value)).toEqual(["B", "A"]);
   });
 });
