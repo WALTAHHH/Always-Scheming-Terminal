@@ -80,4 +80,18 @@ describe("GET /api/v1/items", () => {
   it("answers 400 for a cursor it did not issue", async () => {
     expect((await get("?cursor=garbage")).status).toBe(400);
   });
+
+  it("filters by theme with an inner-joined tag embed, and rejects unknown themes", async () => {
+    const res = await get("?theme=world-models");
+    expect(res.status).toBe(200);
+    expect(m.select).toMatch(/theme_tag:content_tags!inner\(dimension, value\)/);
+    expect(m.calls).toContainEqual(["eq", "theme_tag.dimension", "theme"]);
+    expect(m.calls).toContainEqual(["eq", "theme_tag.value", "world-models"]);
+    expect((await get("?theme=nope")).status).toBe(400);
+  });
+
+  it("has no theme embed without the filter", async () => {
+    await get("");
+    expect(m.select).not.toContain("theme_tag");
+  });
 });

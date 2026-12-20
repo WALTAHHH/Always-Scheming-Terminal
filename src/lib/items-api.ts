@@ -1,4 +1,5 @@
 import type { ParamResult } from "./api-params";
+import { KNOWN_THEMES } from "./tagger";
 
 /**
  * Paging and filters for GET /api/v1/items.
@@ -18,6 +19,7 @@ export const ITEMS_PARAMS = [
   "limit",
   "cursor",
   "min_importance",
+  "theme",
 ] as const;
 
 /** A 400 message for the first parameter /items does not accept, or null. */
@@ -99,4 +101,14 @@ export function parseMinImportance(raw: string | null): ParamResult<number | nul
     return { ok: false, error: `min_importance must be a number from 0 to 1; got "${raw}"` };
   }
   return { ok: true, value: n };
+}
+
+/** Theme filter: missing means no filter; unknown values are an error that lists the known ones. */
+export function parseTheme(raw: string | null): ParamResult<string | null> {
+  if (raw === null || raw === "") return { ok: true, value: null };
+  const theme = raw.trim().toLowerCase();
+  if (!KNOWN_THEMES.includes(theme)) {
+    return { ok: false, error: `Unknown theme "${raw}". Use one of: ${KNOWN_THEMES.join(", ")}` };
+  }
+  return { ok: true, value: theme };
 }

@@ -19,7 +19,7 @@ Errors are JSON with an `error` message: 401 for a missing or unknown key (the b
 - [Signals](https://terminal.always-scheming.com/api/v1/signals): `GET /api/v1/signals`, no key needed. Investment signals with type, relevance score and tagged companies; filter by `signal_type`, `company`, `min_score`, `since`, `until`
 - Signal by id: `GET /api/v1/signals/{id}`, no key needed
 - [Health](https://terminal.always-scheming.com/api/v1/health): `GET /api/v1/health`, no key needed
-- Items: `GET /api/v1/items`, key needed. News items with source, date, tags and scores. Filter with `min_importance` (0 to 1); page with `cursor` (pass `next_cursor` back); `total` is the full match count
+- Items: `GET /api/v1/items`, key needed. News items with source, date, tags and scores. Filter with `min_importance` (0 to 1) and `theme` (e.g. `world-models`); page with `cursor` (pass `next_cursor` back); `total` is the full match count
 - Entities: `GET /api/v1/entities`, key needed. Gaming companies with tickers, segments, aliases and ownership
 - Sources: `GET /api/v1/sources`, key needed. The news sources AST ingests
 - Brief: `POST /api/v1/brief` with JSON `{"query": "..."}`, key needed. Answers a question in plain language from recent gaming news (retrieval-augmented generation), with the source items it used

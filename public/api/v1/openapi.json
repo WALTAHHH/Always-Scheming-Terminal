@@ -433,6 +433,37 @@
             }
           },
           {
+            "name": "theme",
+            "in": "query",
+            "description": "Only items tagged with this theme. Frontier themes (world-models, voice-ai, smart-glasses, xr-input, ai-dev-tools, ai-game-creation, generative-npcs, patents) are set by the AI tagger from what an article is about. Unknown values get a 400 listing the known themes",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ai",
+                "ugc",
+                "live-services",
+                "cloud-gaming",
+                "vr-ar",
+                "blockchain",
+                "esports",
+                "indie",
+                "mobile-first",
+                "free-to-play",
+                "premium",
+                "subscription",
+                "world-models",
+                "voice-ai",
+                "smart-glasses",
+                "xr-input",
+                "ai-dev-tools",
+                "ai-game-creation",
+                "generative-npcs",
+                "patents"
+              ]
+            }
+          },
+          {
             "name": "cursor",
             "in": "query",
             "description": "Opaque paging cursor: pass next_cursor from the previous page unchanged. It holds the last row's published_at and id, so rows that share a timestamp are not skipped. Offset paging is not supported.",
@@ -503,7 +534,7 @@
             }
           },
           "400": {
-            "description": "Bad query parameter: unknown parameter (offset included), unknown signal_type, bad limit, min_importance outside 0 to 1, or a cursor this API did not issue",
+            "description": "Bad query parameter: unknown parameter (offset included), unknown signal_type, bad limit, min_importance outside 0 to 1, unknown theme, or a cursor this API did not issue",
             "content": {
               "application/json": {
                 "schema": {

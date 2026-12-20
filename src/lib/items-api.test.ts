@@ -4,6 +4,7 @@ import {
   itemsCursorFilter,
   parseItemsCursor,
   parseMinImportance,
+  parseTheme,
   unknownItemsParam,
 } from "./items-api";
 
@@ -56,5 +57,28 @@ describe("parseMinImportance", () => {
   });
   it("rejects anything else", () => {
     for (const bad of ["1.5", "-0.1", "abc", "0.4x"]) expect(parseMinImportance(bad).ok).toBe(false);
+  });
+});
+
+describe("parseTheme", () => {
+  it("accepts rule and frontier themes, case-insensitively", () => {
+    expect(parseTheme("world-models")).toEqual({ ok: true, value: "world-models" });
+    expect(parseTheme("ESPORTS")).toEqual({ ok: true, value: "esports" });
+    expect(parseTheme(null)).toEqual({ ok: true, value: null });
+  });
+  it("rejects an unknown theme and lists the known ones", () => {
+    const r = parseTheme("world-model");
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain("world-models");
+  });
+});
+
+describe("OpenAPI theme enum", () => {
+  it("lists exactly the themes the API accepts", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { KNOWN_THEMES } = await import("./tagger");
+    const spec = JSON.parse(readFileSync("public/api/v1/openapi.json", "utf-8"));
+    const param = spec.paths["/items"].get.parameters.find((p: { name: string }) => p.name === "theme");
+    expect([...param.schema.enum].sort()).toEqual([...KNOWN_THEMES].sort());
   });
 });
