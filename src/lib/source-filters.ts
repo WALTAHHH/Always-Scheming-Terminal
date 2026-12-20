@@ -1,5 +1,5 @@
 /**
- * Keyword allowlists for broad feeds.
+ * Keyword allowlists for broad feeds, and the age limit for stored items.
  *
  * Some frontier sources (The Verge, Android Central, Simon Willison) publish
  * far more than a games-and-frontier-tech feed wants. For a source listed
@@ -68,4 +68,18 @@ export function keepForSource(feedUrl: string, title: string, body: string | nul
   const pattern = keywordFilterFor(feedUrl);
   if (!pattern) return true;
   return pattern.test(`${title} ${body ?? ""}`);
+}
+
+/** Items published longer ago than this are not stored. */
+export const MAX_ITEM_AGE_DAYS = 30;
+
+/**
+ * Whether an item is recent enough to store. Items with no date are kept,
+ * since a missing date says nothing about age.
+ */
+export function isRecentEnough(publishedAt: string | null, now: Date, maxAgeDays = MAX_ITEM_AGE_DAYS): boolean {
+  if (!publishedAt) return true;
+  const t = Date.parse(publishedAt);
+  if (Number.isNaN(t)) return true;
+  return t >= now.getTime() - maxAgeDays * 86_400_000;
 }
