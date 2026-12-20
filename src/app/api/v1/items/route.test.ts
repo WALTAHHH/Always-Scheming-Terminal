@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({
   select: "" as string,
   calls: [] as Array<[string, ...unknown[]]>,
+  data: [] as unknown[],
 }));
 
 vi.mock("@/lib/api-auth", () => ({ requireApiKey: async () => ({ ok: true, keyId: "k", owner: "o" }) }));
@@ -21,7 +22,7 @@ vi.mock("@supabase/supabase-js", () => ({
         if (!opts?.head) m.select = s;
         return b;
       };
-      b.then = (resolve: (v: unknown) => void) => resolve({ data: [], error: null });
+      b.then = (resolve: (v: unknown) => void) => resolve({ data: m.data, error: null });
       return b;
     },
   }),
@@ -35,6 +36,18 @@ describe("GET /api/v1/items", () => {
   beforeEach(() => {
     m.select = "";
     m.calls = [];
+    m.data = [];
+  });
+
+  it("returns origin_cluster_id, and an item that repeats no story is its own origin", async () => {
+    m.data = [
+      { id: "b", title: "Echo", published_at: "2026-12-19T10:00:00Z", origin_cluster_id: "a" },
+      { id: "a", title: "First report", published_at: "2026-12-19T09:00:00Z", origin_cluster_id: null },
+    ];
+    const res = await get("");
+    expect(m.select).toContain("origin_cluster_id");
+    const body = await res.json();
+    expect(body.data.map((i: { origin_cluster_id: string }) => i.origin_cluster_id)).toEqual(["a", "a"]);
   });
 
   it("uses an inner join on signals when filtering by signal_type, so unmatched items drop out", async () => {

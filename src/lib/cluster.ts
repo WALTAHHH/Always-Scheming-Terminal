@@ -46,7 +46,7 @@ const COMPANY_ALIASES: Record<string, string> = {
  * Extract significant words from a title for comparison.
  * Normalizes company names, removes stop words, lowercases.
  */
-function extractWords(title: string): Set<string> {
+export function extractWords(title: string): Set<string> {
   const words = title
     .toLowerCase()
     .replace(/[^a-z0-9\s$%]/g, " ")
@@ -69,7 +69,7 @@ function extractWords(title: string): Set<string> {
 /**
  * Jaccard similarity: |A ∩ B| / |A ∪ B|
  */
-function jaccard(a: Set<string>, b: Set<string>): number {
+export function jaccard(a: Set<string>, b: Set<string>): number {
   let intersection = 0;
   for (const w of a) {
     if (b.has(w)) intersection++;

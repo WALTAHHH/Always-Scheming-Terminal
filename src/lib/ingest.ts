@@ -5,6 +5,7 @@ import { extractSignal } from "./signal-extractor";
 import { scoreItem } from "./importance";
 import { resolveEntitiesFromText, resolveCompanyNamesToEntityIds } from "./entity-resolver";
 import { embedContentRows } from "./embeddings";
+import { updateOriginClusters } from "./origin-clusters";
 import { aiTagItems, sweepUntaggedItems } from "./ai-tagging";
 import { feedItemExcerpt, fillMissingBodies } from "./feed-text";
 import { cleanTitle, rawTitlesByExternalId } from "./title-clean";
@@ -535,8 +536,40 @@ export async function ingestAll(): Promise<IngestResult[]> {
         }
   );
 
+  // Origins first: a few seconds of reads. The untagged sweep can use the rest.
+  results.push(await markOrigins(supabase, startedAt));
   results.push(await retryUntagged(supabase, startedAt));
   return results;
+}
+
+const ORIGINS_START_BY_MS = 45_000;
+const ORIGINS_STOP_BY_MS = 55_000;
+
+/**
+ * Links near-duplicate stories to their first report (content.origin_cluster_id)
+ * over the last 30 days. Reported as its own row in the ingest results.
+ */
+async function markOrigins(
+  supabase: ReturnType<typeof getSupabase>,
+  startedAt: number
+): Promise<IngestResult> {
+  const row: IngestResult = { source: "Origin clusters", fetched: 0, inserted: 0, filtered: 0, errors: [], notes: [] };
+  if (Date.now() - startedAt > ORIGINS_START_BY_MS) {
+    row.notes!.push("skipped: ingest used the time budget");
+    return row;
+  }
+  try {
+    const run = await updateOriginClusters(supabase, { deadline: startedAt + ORIGINS_STOP_BY_MS });
+    row.fetched = run.items;
+    row.inserted = run.updated;
+    row.notes!.push(
+      `${run.items} items checked, ${run.repeats} repeat an earlier story, ${run.updated} links written` +
+        (run.skipped > 0 ? `, ${run.skipped} groups left for the next run` : "")
+    );
+  } catch (err) {
+    row.notes!.push(`origin clusters failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  return row;
 }
 
 /** The ingest route may run 60 s; the sweep starts only with time to spare. */
