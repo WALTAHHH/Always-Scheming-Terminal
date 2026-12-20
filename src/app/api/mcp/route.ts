@@ -9,6 +9,7 @@ import { BRIEF_MODEL, briefSources, retrieveBriefArticles, synthesizeBrief } fro
 import { companyNotFound, resolveCompany, rowsTaggedWith } from "@/lib/company-lookup";
 import { loadOwnership } from "@/lib/ownership-server";
 import { SIGNAL_TYPES } from "@/lib/signal-prompt";
+import { KNOWN_THEMES } from "@/lib/tagger";
 import { z } from "zod";
 import { shapeSignals, SIGNAL_SELECT, type RawSignalRow } from "@/lib/signals-api";
 
@@ -28,12 +29,13 @@ const DEMO_KEY_BRIEF_ERROR =
   "The demo key cannot run briefs. Sign in and create your own key under Profile, Plan & API.";
 
 const SIGNAL_TYPE_ENUM = z.enum(SIGNAL_TYPES);
+const THEME_ENUM = z.enum(KNOWN_THEMES as [string, ...string[]]);
 
 /** Sent to clients on initialize; tells the model which tool answers which question. */
 const SERVER_INSTRUCTIONS = `Always Scheming Terminal (AST) covers the gaming industry for investors: news, investment signals and about 75 tracked companies.
 - One company ("what's going on with Tencent?"): call ast_get_company with its name, alias or ticker. It returns the profile, who owns it, what it owns, and its recent signals.
 - Deals, earnings, layoffs and other events across the industry: ast_get_signals, filtered by signal_type, company or since.
-- Raw news items: ast_get_items, filtered by company and dates.
+- Raw news items: ast_get_items, filtered by company, dates, importance or theme. Frontier tech (world models, smart glasses, voice AI and the like) has no signals by design; find it with ast_get_items and a theme such as world-models.
 - A written answer with citations: ast_brief (costs more; not available to the public demo key).
 Scores run 0 to 1; 0.5 and above is notable. Dates are ISO 8601. Each signal and item carries a source URL to cite.`;
 
@@ -104,17 +106,18 @@ function buildMcpServer(keyOwner: string) {
     {
       title: "News items",
       description:
-        "Get recent gaming industry news items with source URL, publish date, tags (company, platform, category, theme) and importance score, newest first.",
+        "Get recent gaming industry news items with source URL, publish date, a body excerpt from the feed (up to 1,000 characters, may be null), tags (company, platform, category, theme) and importance score, newest first. Filter by theme for frontier topics, e.g. world-models, voice-ai, smart-glasses, xr-input, ai-dev-tools, ai-game-creation, generative-npcs, patents.",
       inputSchema: {
         limit: z.number().int().min(1).max(100).optional().describe("Max items (default 20)"),
         date_from: z.string().optional().describe("ISO date, e.g. 2026-08-01"),
         date_to: z.string().optional().describe("ISO date"),
         entity: z.string().optional().describe("Company name, alias or ticker, e.g. 'Roblox' or 'RBLX'"),
         min_importance: z.number().min(0).max(1).optional().describe("Min importance score (0.4+ for high-signal only)"),
+        theme: THEME_ENUM.optional().describe("Only items tagged with this theme, e.g. 'world-models'"),
       },
       annotations: { title: "News items", ...READ_ONLY },
     },
-    async ({ limit = 20, date_from, date_to, min_importance, entity }) => {
+    async ({ limit = 20, date_from, date_to, min_importance, entity, theme }) => {
       const sb = makeSupabase();
       let entityId: string | null = null;
       if (entity) {
@@ -125,9 +128,14 @@ function buildMcpServer(keyOwner: string) {
       // With a company, a second, inner-joined embed of the tags keeps only
       // items tagged with it. The filter runs in the database, so the newest
       // items come back however much coverage the company has.
-      const select = entityId
-        ? "id, title, url, published_at, importance_score, content_tags(dimension, value), company_tag:content_tags!inner(entity_id)"
-        : "id, title, url, published_at, importance_score, content_tags(dimension, value)";
+      // A theme works the same way, through its own inner-joined embed.
+      const select = [
+        "id, title, url, body, published_at, importance_score, content_tags(dimension, value)",
+        entityId ? "company_tag:content_tags!inner(entity_id)" : "",
+        theme ? "theme_tag:content_tags!inner(dimension, value)" : "",
+      ]
+        .filter(Boolean)
+        .join(", ");
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       let q = (sb as any)
         .from("content")
@@ -135,6 +143,7 @@ function buildMcpServer(keyOwner: string) {
         .order("published_at", { ascending: false, nullsFirst: false })
         .limit(limit);
       if (entityId) q = q.eq("company_tag.entity_id", entityId);
+      if (theme) q = q.eq("theme_tag.dimension", "theme").eq("theme_tag.value", theme);
       if (date_from) q = q.gte("published_at", date_from);
       if (date_to) q = q.lte("published_at", date_to);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -142,7 +151,7 @@ function buildMcpServer(keyOwner: string) {
       const { data, error } = await q;
       if (error) throw new Error(error.message);
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const items = ((data ?? []) as Array<Record<string, unknown>>).map(({ company_tag, ...item }) => item);
+      const items = ((data ?? []) as Array<Record<string, unknown>>).map(({ company_tag, theme_tag, ...item }) => item);
       return textResult(items);
     }
   );

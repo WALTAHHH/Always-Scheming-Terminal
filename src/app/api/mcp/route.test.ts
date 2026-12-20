@@ -112,6 +112,27 @@ describe("MCP ast_get_items", () => {
     expect(JSON.parse(result.content[0].text)[0]).not.toHaveProperty("company_tag");
   });
 
+  it("filters by theme through an inner-joined tag embed and returns the body", async () => {
+    mocks.tables = {
+      content: [{ id: "c1", title: "Genie 4", body: "A world model.", theme_tag: [{ value: "world-models" }] }],
+    };
+    const result = await callTool("ast_get_items", { theme: "world-models" });
+    expect(result.isError).toBeFalsy();
+    const select = mocks.calls.find(([t, n]) => t === "content" && n === "select")?.[2];
+    expect(select).toContain("theme_tag:content_tags!inner(dimension, value)");
+    expect(select).toContain("body");
+    expect(mocks.calls).toContainEqual(["content", "eq", "theme_tag.dimension", "theme"]);
+    expect(mocks.calls).toContainEqual(["content", "eq", "theme_tag.value", "world-models"]);
+    const item = JSON.parse(result.content[0].text)[0];
+    expect(item).not.toHaveProperty("theme_tag");
+    expect(item.body).toBe("A world model.");
+  });
+
+  it("rejects a theme it does not know", async () => {
+    const result = await callTool("ast_get_items", { theme: "world-model" });
+    expect(result.isError).toBe(true);
+  });
+
   it("says so, and how to recover, when the company is unknown", async () => {
     const result = await callTool("ast_get_items", { entity: "Nintendo" });
     expect(result.isError).toBe(true);
