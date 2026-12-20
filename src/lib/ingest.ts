@@ -1,11 +1,11 @@
 import Parser from "rss-parser";
 import { createClient } from "@supabase/supabase-js";
-import { tagItem, tagItemWithAI } from "./tagger";
+import { tagItem } from "./tagger";
 import { extractSignal } from "./signal-extractor";
 import { scoreItem } from "./importance";
 import { resolveEntitiesFromText, resolveCompanyNamesToEntityIds } from "./entity-resolver";
-import { companyTagsToResolve } from "./entity-tag-link";
 import { embedContentRows } from "./embeddings";
+import { aiTagItems, sweepUntaggedItems } from "./ai-tagging";
 import { feedItemExcerpt, fillMissingBodies } from "./feed-text";
 import { cleanTitle, rawTitlesByExternalId } from "./title-clean";
 
@@ -43,7 +43,11 @@ export interface IngestResult {
   filtered: number;
   /** Rows already stored with no body that got this run's feed excerpt. */
   bodiesFilled?: number;
+  /** New items whose AI tagging call failed; they keep their rule tags. */
+  aiTagFailed?: number;
   errors: string[];
+  /** Problems that do not fail the source, e.g. AI tagging failures. */
+  notes?: string[];
 }
 
 interface SourceRow {
@@ -73,83 +77,6 @@ function getSupabase() {
     );
   }
   return _supabase;
-}
-
-/**
- * Apply AI tags asynchronously to items (fire-and-forget).
- * Augments existing rule-based tags with AI-detected companies/themes.
- * Does NOT block ingestion — failures are logged but don't propagate.
- */
-async function applyAITagsAsync(
-  supabase: ReturnType<typeof getSupabase>,
-  items: { id: string; title: string; body: string | null; tags: { category: string[]; platform: string[]; theme: string[]; company: string[] } }[],
-  sourceType: string
-): Promise<void> {
-  // Run AI tagging in parallel for all items (with 4s timeout per call)
-  const aiTagPromises = items.map(async (item) => {
-    try {
-      const aiTags = await tagItemWithAI(item.title, item.body);
-      
-      // Merge AI tags with existing rule-based tags (dedupe)
-      const mergedTags = {
-        category: item.tags.category, // AI doesn't tag category
-        platform: item.tags.platform, // AI doesn't tag platform
-        theme: [...new Set([...item.tags.theme, ...aiTags.theme])],
-        company: [...new Set([...item.tags.company, ...aiTags.company])],
-      };
-
-      // Update content.tags JSONB column
-      const { error: contentUpdateError } = await supabase.from("content").update({ tags: mergedTags }).eq("id", item.id);
-      if (contentUpdateError) {
-        console.error(`[AI tag async] Failed to update content.tags for item ${item.id}:`, { error: contentUpdateError });
-      }
-
-      // Add new AI-discovered tags to content_tags (won't duplicate existing ones)
-      const newTagRows: { content_id: string; dimension: string; value: string; manual: boolean }[] = [];
-      for (const theme of aiTags.theme) {
-        if (!item.tags.theme.includes(theme)) {
-          newTagRows.push({ content_id: item.id, dimension: "theme", value: theme, manual: false });
-        }
-      }
-      for (const company of aiTags.company) {
-        if (!item.tags.company.includes(company)) {
-          newTagRows.push({ content_id: item.id, dimension: "company", value: company, manual: false });
-        }
-      }
-
-      if (newTagRows.length > 0) {
-        const { error } = await supabase
-          .from("content_tags")
-          .upsert(newTagRows, { onConflict: "content_id,dimension,value", ignoreDuplicates: true });
-        if (error) {
-          console.error(`[AI tag async] Failed to upsert content_tags for item ${item.id}:`, { error });
-        }
-      }
-
-      // After upserting AI company tag rows — resolve entity_ids for every
-      // company tag on the item, including the ones the AI just added.
-      // (This once used only item.tags.company, so AI-added tags such as
-      // "Capcom" were never linked even when the alias existed.)
-      const aiCompanies = companyTagsToResolve(item.tags.company, aiTags.company);
-      if (aiCompanies.length > 0) {
-        const aiEntityMap = await resolveCompanyNamesToEntityIds(aiCompanies);
-        for (const [name, entityId] of aiEntityMap) {
-          await supabase.from("content_tags").update({ entity_id: entityId })
-            .eq("content_id", item.id)
-            .eq("dimension", "company")
-            .eq("value", name)
-            .is("entity_id", null);
-        }
-      }
-
-      return { id: item.id, success: true };
-    } catch (err) {
-      console.error(`[AI tag async] Failed for item ${item.id}:`, err);
-      return { id: item.id, success: false };
-    }
-  });
-
-  await Promise.allSettled(aiTagPromises);
 }
 
 /**
@@ -413,10 +340,18 @@ async function ingestSource(source: SourceRow): Promise<IngestResult> {
           }
         }
 
-        // Step 5: Apply AI tags asynchronously (fire-and-forget, won't block ingestion)
-        applyAITagsAsync(supabase, itemsWithRuleTags, source.source_type).catch((err) => {
-          console.error("[ingest] AI tagging async batch failed:", err);
-        });
+        // Step 5: AI tags, awaited. (They were fire-and-forget until Dec 2026,
+        // and Vercel stops work left running after the response, so many
+        // items never got them.) The untagged sweep in ingestAll retries
+        // items that still have no tags.
+        const aiRun = await aiTagItems(supabase, itemsWithRuleTags);
+        result.aiTagFailed = aiRun.failed;
+        if (aiRun.failed > 0) {
+          result.notes = [
+            ...(result.notes ?? []),
+            `AI tagging: ${aiRun.failed} of ${aiRun.attempted} failed (${aiRun.errors.join("; ")})`,
+          ];
+        }
       }
     }
 
@@ -468,7 +403,9 @@ async function logIngestion(
       source_id: sourceId,
       fetched: result.fetched,
       inserted: result.inserted,
-      errors: result.errors,
+      // Notes (AI tagging failures) are logged so the admin ingestion log
+      // shows them, but they do not mark the run as failed.
+      errors: [...result.errors, ...(result.notes ?? [])],
       success,
       duration_ms: Date.now() - startTime,
     });
@@ -557,12 +494,14 @@ export async function ingestAll(): Promise<IngestResult[]> {
   if (error) throw new Error(`Failed to load sources: ${error.message}`);
   if (!sources?.length) return [];
 
+  const startedAt = Date.now();
+
   // Run in parallel (sources are independent)
-  const results = await Promise.allSettled(
+  const settled = await Promise.allSettled(
     sources.map((s: SourceRow) => ingestSource(s))
   );
 
-  return results.map((r, i) =>
+  const results: IngestResult[] = settled.map((r, i) =>
     r.status === "fulfilled"
       ? r.value
       : {
@@ -573,4 +512,39 @@ export async function ingestAll(): Promise<IngestResult[]> {
           errors: [r.reason?.message || "Unknown error"],
         }
   );
+
+  results.push(await retryUntagged(supabase, startedAt));
+  return results;
+}
+
+/** The ingest route may run 60 s; the sweep starts only with time to spare. */
+const SWEEP_START_BY_MS = 30_000;
+const SWEEP_STOP_BY_MS = 50_000;
+
+/**
+ * Retries items from the last 30 days that were ingested over 2 hours ago and
+ * still have no tags. Reported as its own row in the ingest results.
+ */
+async function retryUntagged(
+  supabase: ReturnType<typeof getSupabase>,
+  startedAt: number
+): Promise<IngestResult> {
+  const row: IngestResult = { source: "Untagged retry", fetched: 0, inserted: 0, filtered: 0, errors: [], notes: [] };
+  if (Date.now() - startedAt > SWEEP_START_BY_MS) {
+    row.notes!.push("skipped: ingest used the time budget");
+    return row;
+  }
+  try {
+    const sweep = await sweepUntaggedItems(supabase, { deadline: startedAt + SWEEP_STOP_BY_MS });
+    row.fetched = sweep.untagged;
+    row.inserted = sweep.nowTagged;
+    row.aiTagFailed = sweep.failed;
+    row.notes!.push(
+      `${sweep.untagged} untagged, ${sweep.attempted} retried, ${sweep.nowTagged} now tagged` +
+        (sweep.failed > 0 ? `, ${sweep.failed} failed (${sweep.errors.join("; ")})` : "")
+    );
+  } catch (err) {
+    row.notes!.push(`sweep failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  return row;
 }

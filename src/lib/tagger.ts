@@ -278,19 +278,24 @@ function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T
   ]);
 }
 
+export interface AITagResult {
+  company: string[];
+  theme: string[];
+  /** Why the call failed (no key, HTTP error, timeout, bad JSON), or null. */
+  error: string | null;
+}
+
+const TIMED_OUT = Symbol("timeout");
+
 /**
- * AI-based tagging using Google Gemini Flash.
+ * AI-based tagging using Google Gemini Flash, saying whether the call worked.
  * Augments rule-based tags with companies/themes the rules miss.
- * Falls back to empty arrays on any failure or timeout.
  * Requires GOOGLE_AI_API_KEY in env.
  */
-export async function tagItemWithAI(
-  title: string,
-  content: string | null
-): Promise<{ company: string[]; theme: string[] }> {
+export async function tagItemWithAIDetailed(title: string, content: string | null): Promise<AITagResult> {
   const apiKey = process.env.GOOGLE_AI_API_KEY;
   if (!apiKey) {
-    return { company: [], theme: [] };
+    return { company: [], theme: [], error: "GOOGLE_AI_API_KEY is not set" };
   }
 
   const excerpt = content ? content.slice(0, 500) : "";
@@ -303,7 +308,7 @@ Only include what's clearly mentioned. Empty arrays if none found.
 Title: ${title}
 Content: ${excerpt}`;
 
-  const call = async (): Promise<{ company: string[]; theme: string[] }> => {
+  const call = async (): Promise<AITagResult> => {
     const response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${apiKey}`,
       {
@@ -318,7 +323,7 @@ Content: ${excerpt}`;
 
     if (!response.ok) {
       console.error(`Gemini API error: ${response.status}`);
-      return { company: [], theme: [] };
+      return { company: [], theme: [], error: `Gemini HTTP ${response.status}` };
     }
 
     const data = await response.json();
@@ -329,13 +334,28 @@ Content: ${excerpt}`;
     return {
       company: Array.isArray(parsed.companies) ? parsed.companies : [],
       theme: Array.isArray(parsed.themes) ? parsed.themes : [],
+      error: null,
     };
   };
 
   try {
-    return await withTimeout(call(), AI_TIMEOUT_MS, { company: [], theme: [] });
+    const result = await withTimeout<AITagResult | typeof TIMED_OUT>(call(), AI_TIMEOUT_MS, TIMED_OUT);
+    if (result === TIMED_OUT) return { company: [], theme: [], error: `timed out after ${AI_TIMEOUT_MS} ms` };
+    return result;
   } catch (err) {
     console.error("AI tagging failed:", err);
-    return { company: [], theme: [] };
+    return { company: [], theme: [], error: err instanceof Error ? err.message : String(err) };
   }
+}
+
+/**
+ * AI-based tagging using Google Gemini Flash.
+ * Falls back to empty arrays on any failure or timeout.
+ */
+export async function tagItemWithAI(
+  title: string,
+  content: string | null
+): Promise<{ company: string[]; theme: string[] }> {
+  const { company, theme } = await tagItemWithAIDetailed(title, content);
+  return { company, theme };
 }
