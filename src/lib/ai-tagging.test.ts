@@ -92,6 +92,24 @@ describe("aiTagItems", () => {
     expect(run.attempted).toBe(0);
   });
 
+  it("starts no call after the deadline, even one that waited for a slot", async () => {
+    // 30 items; each call takes 20 ms, 8 at a time, so most items wait for a
+    // slot past the 30 ms deadline and must then not call the model.
+    const { db } = fakeDb();
+    let started = 0;
+    const deadline = Date.now() + 30;
+    const tagger = async () => {
+      started++;
+      expect(Date.now()).toBeLessThanOrEqual(deadline);
+      await new Promise((r) => setTimeout(r, 20));
+      return { company: [], theme: [], error: null };
+    };
+    const items = Array.from({ length: 30 }, (_, i) => item(`i${i}`));
+    const run = await aiTagItems(db, items, { tagger, deadline, concurrency: 30 });
+    expect(started).toBe(run.attempted);
+    expect(run.attempted).toBeLessThan(30);
+  });
+
   it("counts failed calls and keeps the reason", async () => {
     const { db, calls } = fakeDb();
     const tagger = async (title: string) =>

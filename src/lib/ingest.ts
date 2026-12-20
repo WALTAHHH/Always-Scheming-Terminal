@@ -80,11 +80,6 @@ function getSupabase() {
 }
 
 /**
- * Fetch and ingest RSS items for a single source.
- * Deduplicates on (source_id, external_id).
- * Logs results to ingestion_logs and tracks errors on sources.
- */
-/**
  * Time budgets. The cron route may run 60 s and the single-source routes 30 s.
  * AI tagging stops starting new calls at the deadline so the run can still
  * write its logs; items it skips keep their rule tags.
@@ -92,6 +87,11 @@ function getSupabase() {
 const ALL_SOURCES_AI_DEADLINE_MS = 40_000;
 const ONE_SOURCE_AI_DEADLINE_MS = 20_000;
 
+/**
+ * Fetch and ingest RSS items for a single source.
+ * Deduplicates on (source_id, external_id).
+ * Logs results to ingestion_logs and tracks errors on sources.
+ */
 async function ingestSource(source: SourceRow, aiDeadline: number): Promise<IngestResult> {
   const startTime = Date.now();
   const result: IngestResult = {
