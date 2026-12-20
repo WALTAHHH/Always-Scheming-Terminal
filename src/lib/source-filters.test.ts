@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { keepForSource, keywordFilterFor } from "./source-filters";
+import { isRecentEnough, keepForSource, keywordFilterFor } from "./source-filters";
 
 const VERGE = "https://www.theverge.com/rss/index.xml";
 const AC = "https://www.androidcentral.com/feeds/all";
@@ -47,5 +47,21 @@ describe("keepForSource", () => {
   });
   it("keeps everything from a source with no filter", () => {
     expect(keepForSource("https://www.gamesindustry.biz/feed", "Senate passes a new privacy bill", null)).toBe(true);
+  });
+});
+
+describe("isRecentEnough", () => {
+  const now = new Date("2026-12-20T08:00:00Z");
+  it("keeps items from the last 30 days", () => {
+    expect(isRecentEnough("2026-12-19T08:00:00Z", now)).toBe(true);
+    expect(isRecentEnough("2026-11-20T08:00:00Z", now)).toBe(true);
+  });
+  it("drops older items", () => {
+    expect(isRecentEnough("2026-11-20T07:59:00Z", now)).toBe(false);
+    expect(isRecentEnough("2019-02-14T00:00:00Z", now)).toBe(false);
+  });
+  it("keeps items with no or unreadable date", () => {
+    expect(isRecentEnough(null, now)).toBe(true);
+    expect(isRecentEnough("not a date", now)).toBe(true);
   });
 });

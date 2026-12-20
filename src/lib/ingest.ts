@@ -8,7 +8,7 @@ import { embedContentRows } from "./embeddings";
 import { aiTagItems, sweepUntaggedItems } from "./ai-tagging";
 import { feedItemExcerpt, fillMissingBodies } from "./feed-text";
 import { cleanTitle, rawTitlesByExternalId } from "./title-clean";
-import { keepForSource } from "./source-filters";
+import { isRecentEnough, keepForSource } from "./source-filters";
 
 const parser = new Parser({
   timeout: 8000, // Reduced from 15s for faster failure on stale feeds
@@ -149,14 +149,21 @@ async function ingestSource(source: SourceRow, aiDeadline: number): Promise<Inge
     // Filter future dates (> 7 days in future)
     const now = new Date();
     const maxFuture = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
-    const filteredRows = validRows.filter((row) => {
+    const datedRows = validRows.filter((row) => {
       if (row.published_at) {
         const pub = new Date(row.published_at);
         if (pub > maxFuture) return false;
       }
-      // Broad feeds keep only items that match their keyword allowlist.
-      return keepForSource(source.feed_url, row.title, row.body);
+      return true;
     });
+    const filteredRows = datedRows.filter(
+      (row) =>
+        // A new source's first fetch can carry years of posts (OpenAI's feed
+        // has about 1,500); only recent items are stored.
+        isRecentEnough(row.published_at, now) &&
+        // Broad feeds keep only items that match their keyword allowlist.
+        keepForSource(source.feed_url, row.title, row.body)
+    );
 
     result.filtered = rows.length - filteredRows.length;
 
@@ -379,7 +386,8 @@ async function ingestSource(source: SourceRow, aiDeadline: number): Promise<Inge
       result.bodiesFilled = await fillMissingBodies(
         supabase,
         source.id,
-        filteredRows.filter((r) => !insertedExternalIds.has(r.external_id))
+        // Older rows still in the feed can be stored already; fill them too.
+        datedRows.filter((r) => !insertedExternalIds.has(r.external_id))
       );
     }
 
