@@ -84,7 +84,15 @@ function getSupabase() {
  * Deduplicates on (source_id, external_id).
  * Logs results to ingestion_logs and tracks errors on sources.
  */
-async function ingestSource(source: SourceRow): Promise<IngestResult> {
+/**
+ * Time budgets. The cron route may run 60 s and the single-source routes 30 s.
+ * AI tagging stops starting new calls at the deadline so the run can still
+ * write its logs; items it skips keep their rule tags.
+ */
+const ALL_SOURCES_AI_DEADLINE_MS = 40_000;
+const ONE_SOURCE_AI_DEADLINE_MS = 20_000;
+
+async function ingestSource(source: SourceRow, aiDeadline: number): Promise<IngestResult> {
   const startTime = Date.now();
   const result: IngestResult = {
     source: source.name,
@@ -344,13 +352,17 @@ async function ingestSource(source: SourceRow): Promise<IngestResult> {
         // and Vercel stops work left running after the response, so many
         // items never got them.) The untagged sweep in ingestAll retries
         // items that still have no tags.
-        const aiRun = await aiTagItems(supabase, itemsWithRuleTags);
+        const aiRun = await aiTagItems(supabase, itemsWithRuleTags, { deadline: aiDeadline });
         result.aiTagFailed = aiRun.failed;
         if (aiRun.failed > 0) {
           result.notes = [
             ...(result.notes ?? []),
             `AI tagging: ${aiRun.failed} of ${aiRun.attempted} failed (${aiRun.errors.join("; ")})`,
           ];
+        }
+        const skipped = itemsWithRuleTags.length - aiRun.attempted;
+        if (skipped > 0) {
+          result.notes = [...(result.notes ?? []), `AI tagging: ${skipped} skipped (time budget)`];
         }
       }
     }
@@ -478,7 +490,7 @@ export async function ingestOne(sourceId: string): Promise<IngestResult> {
     return { source: "unknown", fetched: 0, inserted: 0, filtered: 0, errors: [`Source not found: ${sourceId}`] };
   }
 
-  return ingestSource(source as SourceRow);
+  return ingestSource(source as SourceRow, Date.now() + ONE_SOURCE_AI_DEADLINE_MS);
 }
 
 /**
@@ -498,7 +510,7 @@ export async function ingestAll(): Promise<IngestResult[]> {
 
   // Run in parallel (sources are independent)
   const settled = await Promise.allSettled(
-    sources.map((s: SourceRow) => ingestSource(s))
+    sources.map((s: SourceRow) => ingestSource(s, startedAt + ALL_SOURCES_AI_DEADLINE_MS))
   );
 
   const results: IngestResult[] = settled.map((r, i) =>

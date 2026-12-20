@@ -64,7 +64,18 @@ export function tagRows(contentId: string, tags: ItemTags) {
  * to entities. `base` is what the item already has.
  */
 export async function saveTags(supabase: Db, item: TaggableItem, merged: ItemTags): Promise<void> {
-  const { error: contentError } = await supabase.from("content").update({ tags: merged }).eq("id", item.id);
+  // Keep what other steps wrote to content.tags since `item.tags` was read
+  // (ingest adds companies from entity resolution and signal extraction).
+  const { data: current } = await supabase.from("content").select("tags").eq("id", item.id).maybeSingle();
+  const stored = asItemTags(current?.tags);
+  const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];
+  const tags: ItemTags = {
+    category: union(stored.category, merged.category),
+    platform: union(stored.platform, merged.platform),
+    theme: union(stored.theme, merged.theme),
+    company: union(stored.company, merged.company),
+  };
+  const { error: contentError } = await supabase.from("content").update({ tags }).eq("id", item.id);
   if (contentError) throw new Error(`content.tags update failed: ${contentError.message}`);
 
   const rows = tagRows(item.id, merged);
