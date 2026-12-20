@@ -6,6 +6,7 @@ import { scoreItem } from "./importance";
 import { resolveEntitiesFromText, resolveCompanyNamesToEntityIds } from "./entity-resolver";
 import { companyTagsToResolve } from "./entity-tag-link";
 import { embedContentRows } from "./embeddings";
+import { feedItemExcerpt } from "./feed-text";
 
 const parser = new Parser({
   timeout: 8000, // Reduced from 15s for faster failure on stale feeds
@@ -39,6 +40,8 @@ export interface IngestResult {
   fetched: number;
   inserted: number;
   filtered: number;
+  /** Rows already stored with no body that got this run's feed excerpt. */
+  bodiesFilled?: number;
   errors: string[];
 }
 
@@ -180,7 +183,7 @@ async function ingestSource(source: SourceRow): Promise<IngestResult> {
       source_id: source.id,
       external_id: item.guid || item.link || item.title || "",
       title: item.title || "(no title)",
-      body: item.bodySnippet || item.body || null,
+      body: feedItemExcerpt(item),
       url: item.link || source.url,
       author: item.creator || item.author || null,
       published_at: item.isoDate || null,
@@ -223,12 +226,24 @@ async function ingestSource(source: SourceRow): Promise<IngestResult> {
     const { data, error } = await supabase
       .from("content")
       .upsert(filteredRows, { onConflict: "source_id,external_id", ignoreDuplicates: true })
-      .select("id, title, body");
+      .select("id, title, body, external_id");
 
     if (error) {
       result.errors.push(`DB: ${error.message}`);
     } else {
       result.inserted = data?.length ?? 0;
+
+      // Items stored while ingest wrote no body (June to Dec 2026) and still
+      // in the feed get their excerpt now. Feeds keep only recent items, so
+      // this cannot reach older rows.
+      const insertedExternalIds = new Set(
+        (data ?? []).map((d: { external_id: string }) => d.external_id)
+      );
+      result.bodiesFilled = await fillMissingBodies(
+        supabase,
+        source.id,
+        filteredRows.filter((r) => !insertedExternalIds.has(r.external_id))
+      );
 
       // Tag newly inserted items (rule-based only, AI tags applied async)
       if (data?.length) {
@@ -428,6 +443,50 @@ async function ingestSource(source: SourceRow): Promise<IngestResult> {
   }
 
   return result;
+}
+
+const FILL_CHUNK = 25;
+
+/**
+ * Sets `body` on rows of this source that are stored with a null body, using
+ * the excerpt the feed gives now. Never overwrites a body that is set.
+ * Returns how many rows were filled.
+ */
+async function fillMissingBodies(
+  supabase: ReturnType<typeof getSupabase>,
+  sourceId: string,
+  rows: { external_id: string; body: string | null }[]
+): Promise<number> {
+  const withBody = rows.filter((r) => r.body && r.external_id);
+  let filled = 0;
+  for (let i = 0; i < withBody.length; i += FILL_CHUNK) {
+    const chunk = withBody.slice(i, i + FILL_CHUNK);
+    const { data: missing, error } = await supabase
+      .from("content")
+      .select("id, external_id")
+      .eq("source_id", sourceId)
+      .is("body", null)
+      .in("external_id", chunk.map((r) => r.external_id));
+    if (error) {
+      console.error("[ingest] Failed to look up rows missing a body:", { error });
+      continue;
+    }
+    for (const row of (missing ?? []) as { id: string; external_id: string }[]) {
+      const body = chunk.find((r) => r.external_id === row.external_id)?.body;
+      if (!body) continue;
+      const { error: updateError } = await supabase
+        .from("content")
+        .update({ body })
+        .eq("id", row.id)
+        .is("body", null);
+      if (updateError) {
+        console.error(`[ingest] Failed to fill body for ${row.id}:`, { error: updateError });
+      } else {
+        filled++;
+      }
+    }
+  }
+  return filled;
 }
 
 /**
