@@ -41,9 +41,12 @@ describe('LiveFeed desktop layout', () => {
     expect(html).not.toMatch(/aria-pressed="(true|false)" class="flex-1/);
   });
 
-  it('offers a Hide button on the signals column in the default view', () => {
+  it('offers Hide on both columns and Swap on signals in the default view', () => {
     const html = renderToString(<LiveFeed {...mockProps} />);
     expect(html).toContain('Hide signals (feed only)');
+    expect(html).toContain('Hide feed (signals only)');
+    expect(html).toContain('aria-label="Swap sides with the feed"');
+    expect(html).not.toContain('aria-label="Show feed"');
     expect(html).not.toContain('aria-label="Show signals"');
   });
 
@@ -54,8 +57,9 @@ describe('LiveFeed desktop layout', () => {
 });
 
 describe('LiveFeed layout state model', () => {
-  it('parseLayout accepts feed and split; anything else, old signal included, is split', () => {
+  it('parseLayout accepts feed, signals and split; anything else, old signal included, is split', () => {
     expect(parseLayout('feed')).toBe('feed');
+    expect(parseLayout('signals')).toBe('signals');
     expect(parseLayout('signal')).toBe('split');
     expect(parseLayout('split')).toBe('split');
     expect(parseLayout(null)).toBe('split');
@@ -67,6 +71,7 @@ describe('LiveFeed layout state model', () => {
   it('layoutToPanels maps each state to pane visibility', () => {
     expect(layoutToPanels('feed')).toEqual({ feed: true, signal: false });
     expect(layoutToPanels('split')).toEqual({ feed: true, signal: true });
+    expect(layoutToPanels('signals')).toEqual({ feed: false, signal: true });
   });
 
   it('migrateLegacyLayout maps the legacy ast-panel-visibility blob', () => {
@@ -113,13 +118,14 @@ describe('LiveFeed default layout', () => {
     );
     // Both panes render at 50% and the draggable divider between them exists —
     // i.e. the split view, not a single full-width pane.
-    const halves = html.match(/style="width:50%"/g) ?? [];
+    const halves = html.match(/style="width:50%;order:\d"/g) ?? [];
     expect(halves).toHaveLength(2);
     expect(html).toContain('cursor-col-resize');
   });
 
   it('honours a saved preference instead of the default', () => {
     expect(resolveInitialLayout({ ...freshUser, savedLayout: 'feed' })).toBe('feed');
+    expect(resolveInitialLayout({ ...freshUser, savedLayout: 'signals' })).toBe('signals');
     expect(resolveInitialLayout({ ...freshUser, savedLayout: 'signal' })).toBe('split');
     expect(resolveInitialLayout({ ...freshUser, savedLayout: 'split' })).toBe('split');
     // A corrupt/unknown saved value never traps the user off the default.

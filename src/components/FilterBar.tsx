@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import { ALL_CATEGORIES, ALL_PLATFORMS, ALL_THEMES } from "@/lib/tagger";
 import { SEGMENT_LABELS } from "@/lib/segment-filter";
-import { dedupeFacets } from "@/lib/filter-facets";
+import { dedupeFacets, sortFacetsAlphabetically } from "@/lib/filter-facets";
 import { EMPTY_FILTERS, type FilterState } from "@/lib/feed-filters";
 import { SavedFiltersSection } from "./SavedFilters";
 
@@ -29,6 +29,12 @@ interface FilterBarProps {
   /** Controlled open state, so the feed toolbar's Filter button can open it. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /**
+   * Show the closed drawer's pull tab on the screen's left edge (desktop).
+   * Off when the feed sits on the right, where the tab would cover the signals
+   * column; the feed toolbar's Filter button still opens the drawer.
+   */
+  showEdgeTab?: boolean;
 }
 
 // ── Inline filter section inside the drawer ────────────────────────────────
@@ -68,7 +74,7 @@ function FilterSection({
 
       {open && (
         <div className="pb-2 max-h-[240px] overflow-y-auto">
-          {options.map((opt) => (
+          {sortFacetsAlphabetically(options).map((opt) => (
             <button
               key={opt.value}
               onClick={() => onToggleValue(opt.value)}
@@ -108,6 +114,7 @@ export function FilterBar({
   filters: controlledFilters,
   open: controlledOpen,
   onOpenChange,
+  showEdgeTab = true,
 }: FilterBarProps) {
   const [internalFilters, setInternalFilters] = useState<FilterState>(EMPTY_FILTERS);
   const filters = controlledFilters ?? internalFilters;
@@ -184,33 +191,33 @@ export function FilterBar({
     onFilterChange(EMPTY_FILTERS);
   };
 
-  // Build options
+  // Build options. FilterSection lists every section A to Z
+  // (sortFacetsAlphabetically), so no ordering is applied here.
   const toOptions = (dim: string): TagOption[] =>
     Object.entries(tagCounts[dim] || {})
-      .map(([value, count]) => ({ value, count }))
-      .sort((a, b) => b.count - a.count);
+      .map(([value, count]) => ({ value, count }));
 
   const categoryOptions: TagOption[] = ALL_CATEGORIES.map((cat) => ({
     value: cat,
     count: tagCounts.category?.[cat] || 0,
-  })).sort((a, b) => b.count - a.count);
+  }));
 
   const platformOptions: TagOption[] = ALL_PLATFORMS.map((plat) => ({
     value: plat,
     count: tagCounts.platform?.[plat] || 0,
-  })).sort((a, b) => b.count - a.count);
+  }));
 
   const themeOptions: TagOption[] = ALL_THEMES.map((theme) => ({
     value: theme,
     count: tagCounts.theme?.[theme] || 0,
-  })).sort((a, b) => b.count - a.count);
+  }));
 
   // Collapse duplicate publisher rows (same normalized name) into one entry
   // with the summed count, so the SOURCE facet never lists the same source
   // twice even if duplicate `sources` rows recur. See filter-facets.ts.
   const sourceOptions: TagOption[] = dedupeFacets(
     sources.map((s) => ({ value: s.name, count: tagCounts._sources?.[s.name] || 0 }))
-  ).sort((a, b) => b.count - a.count);
+  );
 
   const companyOptions = toOptions("company");
 
@@ -353,7 +360,9 @@ export function FilterBar({
               </div>
             </div>
 
-            {/* Pull tab — attached to right edge of drawer, always visible */}
+            {/* Pull tab — attached to right edge of drawer. While closed it
+                peeks from the left edge, unless the edge tab is turned off. */}
+            {(showEdgeTab || drawerOpen) && (
             <button
               onClick={() => setDrawerOpen((o) => !o)}
               className={`absolute top-1/2 -translate-y-1/2 left-72 flex flex-col items-center justify-center gap-1.5
@@ -373,10 +382,11 @@ export function FilterBar({
                 {activeFilterCount > 0 ? `${activeFilterCount}` : "filter"}
               </span>
             </button>
+            )}
           </div>
 
           {/* Tab visible when drawer is CLOSED — fixed to left edge */}
-          {!drawerOpen && (
+          {!drawerOpen && showEdgeTab && (
             <button
               onClick={() => setDrawerOpen(true)}
               className={`fixed top-1/2 -translate-y-1/2 left-0 z-[9985] flex flex-col items-center justify-center gap-1.5

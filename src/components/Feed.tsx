@@ -71,6 +71,13 @@ interface FeedProps {
   interestsDefaultApplied?: boolean;
   /** Clears the interests default and remembers the choice for the session. */
   onClearInterestsDefault?: () => void;
+  /** Desktop only: hides the feed column (signals take the full width). */
+  onHide?: () => void;
+  /**
+   * Which screen edge the feed column sits on: sets the Hide arrow, and the
+   * filter drawer's edge tab shows only on the left.
+   */
+  hideEdge?: "left" | "right";
 }
 
 /** "Mon 9:58 PM" for the watchlist's "new since" line, in the viewer's time zone. */
@@ -206,7 +213,7 @@ function DateGroupHeader({
   );
 }
 
-export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLoadMore, onRetry, filters: externalFilters, onFiltersChange, segmentsDefaultApplied, onClearSegmentsDefault, interestsDefaultApplied, onClearInterestsDefault }: FeedProps) {
+export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLoadMore, onRetry, filters: externalFilters, onFiltersChange, segmentsDefaultApplied, onClearSegmentsDefault, interestsDefaultApplied, onClearInterestsDefault, onHide, hideEdge = "left" }: FeedProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -507,6 +514,7 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
         onFilterChange={setFilters}
         open={filterDrawerOpen}
         onOpenChange={setFilterDrawerOpen}
+        showEdgeTab={hideEdge === "left"}
       />
       <div className="max-w-5xl mx-auto px-3 sm:px-4 py-2">
         {/* Stats bar */}
@@ -579,6 +587,18 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
               LATEST
             </button>
           </div>
+          {onHide && (
+            <button
+              type="button"
+              onClick={onHide}
+              title="Hide feed (signals only)"
+              aria-label="Hide feed"
+              data-testid="feed-hide-button"
+              className="hidden sm:inline-flex items-center gap-1 text-[10px] text-ast-muted hover:text-ast-text px-2 py-1 rounded border border-transparent hover:border-ast-border transition-colors flex-shrink-0"
+            >
+              {hideEdge === "left" ? "⇤ Hide" : "Hide ⇥"}
+            </button>
+          )}
         </div>
 
         {/* Active filters — one removable chip per value. Defaults that came

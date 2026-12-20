@@ -1,4 +1,4 @@
-# 015: Saved feed filters, shared with the user's agent
+# 016: Saved feed filters, shared with the user's agent
 
 Date: 2026-12-20. Matt asked for saved filter sets for repeatable searches, visible to the user's agent too.
 
@@ -18,4 +18,4 @@ The feed's filters (source, category, platform, theme, company, segment, search 
 
 ## Consequences
 - A run reads up to 2,000 rows; a rare filter over a long date range can come back incomplete, which the answer says.
-- Until Matt runs 036, the Saved block shows "Could not load saved filters" and the agent tools return errors.
+- Migration 036 was applied by Matt on 2026-12-20, before the merge.

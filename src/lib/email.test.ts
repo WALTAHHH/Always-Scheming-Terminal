@@ -1509,17 +1509,17 @@ describe('digest agent call to action', () => {
 
   it('closes the HTML digest with a card pointing at the MCP server, a key and the setup guide, before the footer', () => {
     const html = renderDigestHtml(input);
-    expect(html).toContain('Want to dig deeper? Point your agent here.');
+    expect(html).toContain('Dig deeper: point your agent here.');
     expect(html).toContain('https://terminal.example.com/api/mcp');
     expect(html).toContain('href="https://terminal.example.com/profile#plan"');
     expect(html).toContain('href="https://terminal.example.com/llms.txt"');
-    expect(html.indexOf('Point your agent here')).toBeLessThan(html.indexOf('Manage watchlist'));
+    expect(html.indexOf('point your agent here')).toBeLessThan(html.indexOf('Manage watchlist'));
   });
 
   it('uses a company from this digest in the example question, escaped', () => {
     const html = renderDigestHtml(input);
     const first = [...new Set(alerts.map((a) => a.entityName))].sort((a, b) => a.localeCompare(b))[0];
-    expect(html).toContain(`going on with ${first} this month?`);
+    expect(html).toContain(`going on with ${first}?`);
     const tricky = renderDigestHtml({
       ...input,
       alerts: [{ ...alerts[0], entityName: '<b>Evil & Co</b>' }],
@@ -1530,9 +1530,9 @@ describe('digest agent call to action', () => {
 
   it('carries the same call to action in the plain-text part', () => {
     const text = renderDigestText(input);
-    expect(text).toContain('Want to dig deeper? Point your agent here.');
+    expect(text).toContain('Dig deeper: point your agent here.');
     expect(text).toContain('MCP server: https://terminal.example.com/api/mcp');
-    expect(text).toContain('Get an API key: https://terminal.example.com/profile#plan');
-    expect(text.indexOf('Point your agent here')).toBeLessThan(text.indexOf('Unsubscribe:'));
+    expect(text).toContain('API key: https://terminal.example.com/profile#plan');
+    expect(text.indexOf('point your agent here')).toBeLessThan(text.indexOf('Unsubscribe:'));
   });
 });

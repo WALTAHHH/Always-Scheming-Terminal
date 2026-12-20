@@ -42,4 +42,11 @@ describe('FilterBar UX improvements', () => {
       expect(hasPinkClass).toBe(true)
     })
   })
+
+  describe('Option order', () => {
+    it('every tray section lists its options A to Z, not by count', () => {
+      expect(source).toContain('sortFacetsAlphabetically(options).map(')
+      expect(source).not.toMatch(/b\.count\s*-\s*a\.count/)
+    })
+  })
 })
