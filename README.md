@@ -57,7 +57,7 @@ This is the launch list, kept for history. The live list is in Admin > Sources (
 
 ### Signals are investment-only
 
-The `signals` table holds investment signals only, by design: acquisition, fundraising, earnings, layoffs, leadership, product_launch, regulatory, platform_change and macro (`SIGNAL_TYPES` in `src/lib/signal-prompt.ts`). Stories outside those types, such as frontier tech (world models, smart glasses, voice AI), get no signal. They are found through item tags instead: the AI tagger's frontier themes (`FRONTIER_THEMES` in `src/lib/tagger.ts`) and the `theme` filter on `GET /api/v1/items`, ranked by `importance_score`.
+The `signals` table holds investment signals only, by design: acquisition, fundraising, earnings, layoffs, leadership, product_launch, regulatory, platform_change and macro (`SIGNAL_TYPES` in `src/lib/signal-prompt.ts`). Stories outside those types, such as frontier tech (world models, smart glasses, voice AI), get no signal. They are found through item tags instead: the AI tagger's frontier themes (`FRONTIER_THEMES` in `src/lib/tagger.ts`) and the `theme` filter on `GET /api/v1/items`, which can be narrowed with `min_importance` (results are newest first).
 
 ### Content Tagging
 
