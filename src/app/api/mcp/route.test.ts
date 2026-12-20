@@ -196,6 +196,20 @@ describe("MCP ast_get_items", () => {
     expect(item.body).toBe("A world model.");
   });
 
+  it("returns origin_cluster_id, falling back to the item's own id", async () => {
+    mocks.tables = {
+      content: [
+        { id: "c2", title: "Echo", origin_cluster_id: "c1" },
+        { id: "c1", title: "First", origin_cluster_id: null },
+      ],
+    };
+    const result = await callTool("ast_get_items", {});
+    const select = mocks.calls.find(([t, n]) => t === "content" && n === "select")?.[2];
+    expect(select).toContain("origin_cluster_id");
+    const items = JSON.parse(result.content[0].text);
+    expect(items.map((i: { origin_cluster_id: string }) => i.origin_cluster_id)).toEqual(["c1", "c1"]);
+  });
+
   it("rejects a theme it does not know", async () => {
     const result = await callTool("ast_get_items", { theme: "world-model" });
     expect(result.isError).toBe(true);

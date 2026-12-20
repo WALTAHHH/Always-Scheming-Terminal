@@ -19,7 +19,7 @@ Errors are JSON with an `error` message: 401 for a missing or unknown key (the b
 - [Signals](https://terminal.always-scheming.com/api/v1/signals): `GET /api/v1/signals`, no key needed. Investment signals with type, relevance score and tagged companies; filter by `signal_type`, `company`, `min_score`, `since`, `until`
 - Signal by id: `GET /api/v1/signals/{id}`, no key needed
 - [Health](https://terminal.always-scheming.com/api/v1/health): `GET /api/v1/health`, no key needed
-- Items: `GET /api/v1/items`, key needed. News items with source, date, tags and scores. Filter with `min_importance` (0 to 1) and `theme` (e.g. `world-models`); page with `cursor` (pass `next_cursor` back); `total` is the full match count
+- Items: `GET /api/v1/items`, key needed. News items with source, date, tags and scores. Filter with `min_importance` (0 to 1) and `theme` (e.g. `world-models`); page with `cursor` (pass `next_cursor` back); `total` is the full match count; items with the same `origin_cluster_id` report the same story
 - Entities: `GET /api/v1/entities`, key needed. Gaming companies with tickers, segments, aliases and ownership
 - Sources: `GET /api/v1/sources`, key needed. The news sources AST ingests
 - Saved filters: `GET /api/v1/saved-filters`, key needed. The feed filter sets the key's owner saved in the web app (read-only). Run one with `GET /api/v1/saved-filters/{id or name}/items`: the newest items it matches, the same ones the owner sees in their feed

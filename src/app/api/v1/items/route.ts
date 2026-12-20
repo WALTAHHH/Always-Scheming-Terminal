@@ -65,6 +65,7 @@ export async function GET(request: Request) {
       published_at,
       ingested_at,
       importance_score,
+      origin_cluster_id,
       source_id,
       sources (name, url, source_type),
       content_tags (dimension, value, entity_id),
@@ -120,10 +121,18 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: totalResult.error.message }, { status: 500 });
   }
 
-  // The theme embed only filters; it is not part of the item.
-  const data = ((page.data ?? []) as Array<{ id: string; published_at: string | null; theme_tag?: unknown }>).map(
+  // The theme embed only filters; it is not part of the item. An item that
+  // repeats no earlier story is its own origin.
+  const data = (
+    (page.data ?? []) as Array<{
+      id: string;
+      published_at: string | null;
+      origin_cluster_id?: string | null;
+      theme_tag?: unknown;
+    }>
+  ).map(
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    ({ theme_tag, ...item }) => item
+    ({ theme_tag, ...item }) => ({ ...item, origin_cluster_id: item.origin_cluster_id ?? item.id })
   );
   const last = data[data.length - 1];
   const nextCursor =

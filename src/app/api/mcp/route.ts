@@ -114,7 +114,7 @@ function buildMcpServer(keyOwner: string) {
     {
       title: "News items",
       description:
-        "Get recent gaming industry news items with source URL, publish date, a body excerpt from the feed (up to 1,000 characters, may be null), tags (company, platform, category, theme) and importance score, newest first. Filter by theme for frontier topics, e.g. world-models, voice-ai, smart-glasses, xr-input, ai-dev-tools, ai-game-creation, generative-npcs, patents.",
+        "Get recent gaming industry news items with source URL, publish date, a body excerpt from the feed (up to 1,000 characters, may be null), tags (company, platform, category, theme), importance score and origin_cluster_id, newest first. Items that share an origin_cluster_id report the same story; count distinct values to count independent origins. Filter by theme for frontier topics, e.g. world-models, voice-ai, smart-glasses, xr-input, ai-dev-tools, ai-game-creation, generative-npcs, patents.",
       inputSchema: {
         limit: z.number().int().min(1).max(100).optional().describe("Max items (default 20)"),
         date_from: z.string().optional().describe("ISO date, e.g. 2026-08-01"),
@@ -138,7 +138,7 @@ function buildMcpServer(keyOwner: string) {
       // items come back however much coverage the company has.
       // A theme works the same way, through its own inner-joined embed.
       const select = [
-        "id, title, url, body, published_at, importance_score, content_tags(dimension, value)",
+        "id, title, url, body, published_at, importance_score, origin_cluster_id, content_tags(dimension, value)",
         entityId ? "company_tag:content_tags!inner(entity_id)" : "",
         theme ? "theme_tag:content_tags!inner(dimension, value)" : "",
       ]
@@ -159,7 +159,11 @@ function buildMcpServer(keyOwner: string) {
       const { data, error } = await q;
       if (error) throw new Error(error.message);
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const items = ((data ?? []) as Array<Record<string, unknown>>).map(({ company_tag, theme_tag, ...item }) => item);
+      const items = ((data ?? []) as Array<Record<string, unknown>>).map(({ company_tag, theme_tag, ...item }) => ({
+        ...item,
+        // An item that repeats no earlier story is its own origin.
+        origin_cluster_id: item.origin_cluster_id ?? item.id,
+      }));
       return textResult(items);
     }
   );
