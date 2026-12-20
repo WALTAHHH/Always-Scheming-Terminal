@@ -7,6 +7,7 @@ import { resolveEntitiesFromText, resolveCompanyNamesToEntityIds } from "./entit
 import { companyTagsToResolve } from "./entity-tag-link";
 import { embedContentRows } from "./embeddings";
 import { feedItemExcerpt, fillMissingBodies } from "./feed-text";
+import { cleanTitle } from "./title-clean";
 
 const parser = new Parser({
   timeout: 8000, // Reduced from 15s for faster failure on stale feeds
@@ -182,7 +183,7 @@ async function ingestSource(source: SourceRow): Promise<IngestResult> {
     const rows = feed.items.map((item) => ({
       source_id: source.id,
       external_id: item.guid || item.link || item.title || "",
-      title: item.title || "(no title)",
+      title: cleanTitle(item.title || "(no title)"),
       body: feedItemExcerpt(item),
       url: item.link || source.url,
       author: item.creator || item.author || null,
@@ -222,6 +223,12 @@ async function ingestSource(source: SourceRow): Promise<IngestResult> {
 
     result.filtered = rows.length - filteredRows.length;
 
+    // Rule tags read the feed's own title: suffixes such as "| Opinion" are
+    // cut from the stored title but still say what kind of piece it is.
+    const rawTitleByExternalId = new Map(
+      feed.items.map((item) => [item.guid || item.link || item.title || "", item.title || ""])
+    );
+
     // Upsert — on conflict (source_id, external_id) do nothing
     const { data, error } = await supabase
       .from("content")
@@ -236,8 +243,9 @@ async function ingestSource(source: SourceRow): Promise<IngestResult> {
       // Tag newly inserted items (rule-based only, AI tags applied async)
       if (data?.length) {
         // Step 1: Apply rule-based tags immediately (no AI blocking)
-        const itemsWithRuleTags = data.map((item: { id: string; title: string; body: string | null }) => {
-          const ruleTags = tagItem(item.title, item.body, source.source_type);
+        const itemsWithRuleTags = data.map((item: { id: string; title: string; body: string | null; external_id: string }) => {
+          const tagTitle = rawTitleByExternalId.get(item.external_id) || item.title;
+          const ruleTags = tagItem(tagTitle, item.body, source.source_type);
           return {
             id: item.id,
             title: item.title,
