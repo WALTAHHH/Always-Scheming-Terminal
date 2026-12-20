@@ -28,6 +28,10 @@ interface SignalPanelProps {
   initialFilter?: SourceFilter;
   /** Desktop only: hides the signals column (the feed takes the full width). */
   onHide?: () => void;
+  /** Which screen edge the column folds toward when hidden (sets the arrow). */
+  hideEdge?: "left" | "right";
+  /** Desktop only: swaps which side the feed and signals sit on. */
+  onSwapSides?: () => void;
 }
 
 interface TopStory {
@@ -203,7 +207,7 @@ export function HowRanked() {
   );
 }
 
-export function SignalPanel({ items, initialFilter = "all", onHide }: SignalPanelProps) {
+export function SignalPanel({ items, initialFilter = "all", onHide, hideEdge = "right", onSwapSides }: SignalPanelProps) {
   const [expandedStory] = useState<string | null>(null); // kept for future use
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>(initialFilter);
   const [briefWindow, setBriefWindow] = useState<BriefWindow>("week");
@@ -414,16 +418,31 @@ export function SignalPanel({ items, initialFilter = "all", onHide }: SignalPane
                 </button>
               );
             })}
-            {onHide && (
-              <button
-                type="button"
-                onClick={onHide}
-                title="Hide signals (feed only)"
-                aria-label="Hide signals"
-                className="ml-auto hidden sm:inline-flex items-center gap-1 text-[10px] text-ast-muted hover:text-ast-text px-2 py-0.5 rounded border border-transparent hover:border-ast-border transition-colors"
-              >
-                Hide ⇥
-              </button>
+            {(onSwapSides || onHide) && (
+              <span className="ml-auto hidden sm:inline-flex items-center gap-1">
+                {onSwapSides && (
+                  <button
+                    type="button"
+                    onClick={onSwapSides}
+                    title={hideEdge === "right" ? "Move signals to the left" : "Move signals to the right"}
+                    aria-label="Swap sides with the feed"
+                    className="inline-flex items-center gap-1 text-[10px] text-ast-muted hover:text-ast-text px-2 py-0.5 rounded border border-transparent hover:border-ast-border transition-colors"
+                  >
+                    ⇄ Swap
+                  </button>
+                )}
+                {onHide && (
+                  <button
+                    type="button"
+                    onClick={onHide}
+                    title="Hide signals (feed only)"
+                    aria-label="Hide signals"
+                    className="inline-flex items-center gap-1 text-[10px] text-ast-muted hover:text-ast-text px-2 py-0.5 rounded border border-transparent hover:border-ast-border transition-colors"
+                  >
+                    {hideEdge === "right" ? "Hide ⇥" : "⇤ Hide"}
+                  </button>
+                )}
+              </span>
             )}
           </div>
 
