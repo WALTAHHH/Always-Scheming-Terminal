@@ -47,6 +47,12 @@ interface FilterBarProps {
   /** Controlled open state, so the feed toolbar's Filter button can open it. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /**
+   * Show the closed drawer's pull tab on the screen's left edge (desktop).
+   * Off when the feed sits on the right, where the tab would cover the signals
+   * column; the feed toolbar's Filter button still opens the drawer.
+   */
+  showEdgeTab?: boolean;
 }
 
 // ── Inline filter section inside the drawer ────────────────────────────────
@@ -126,6 +132,7 @@ export function FilterBar({
   filters: controlledFilters,
   open: controlledOpen,
   onOpenChange,
+  showEdgeTab = true,
 }: FilterBarProps) {
   const [internalFilters, setInternalFilters] = useState<FilterState>(EMPTY_FILTERS);
   const filters = controlledFilters ?? internalFilters;
@@ -364,7 +371,9 @@ export function FilterBar({
               </div>
             </div>
 
-            {/* Pull tab — attached to right edge of drawer, always visible */}
+            {/* Pull tab — attached to right edge of drawer. While closed it
+                peeks from the left edge, unless the edge tab is turned off. */}
+            {(showEdgeTab || drawerOpen) && (
             <button
               onClick={() => setDrawerOpen((o) => !o)}
               className={`absolute top-1/2 -translate-y-1/2 left-72 flex flex-col items-center justify-center gap-1.5
@@ -384,10 +393,11 @@ export function FilterBar({
                 {activeFilterCount > 0 ? `${activeFilterCount}` : "filter"}
               </span>
             </button>
+            )}
           </div>
 
           {/* Tab visible when drawer is CLOSED — fixed to left edge */}
-          {!drawerOpen && (
+          {!drawerOpen && showEdgeTab && (
             <button
               onClick={() => setDrawerOpen(true)}
               className={`fixed top-1/2 -translate-y-1/2 left-0 z-[9985] flex flex-col items-center justify-center gap-1.5

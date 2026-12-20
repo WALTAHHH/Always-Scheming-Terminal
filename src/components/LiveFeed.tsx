@@ -12,6 +12,13 @@ import { CompanyDrawerPortal, setGlobalItems } from "./CompanyDrawer";
 import { clusterItems } from "@/lib/cluster";
 import { MobileSwipeView } from "./MobileSwipeView";
 import {
+  type PanelSide,
+  DEFAULT_PANEL_SIDE,
+  otherSide,
+  readPanelSide,
+  writePanelSide,
+} from "@/lib/panel-side";
+import {
   hasExplicitFilterParams,
   resolveDefaultSegments,
   SEGMENTS_DEFAULT_DISMISSED_KEY,
@@ -39,17 +46,20 @@ interface PanelVisibility {
   signal: boolean;
 }
 
-// Desktop layout is two states: `split` (feed and signals side by side, the
-// default) and `feed` (signals hidden with the column's Hide button). There is
-// no tab bar and no signals-only view: the old `signal` value, saved or in a
-// link, opens the split view so signals are on screen.
-export type LayoutMode = "feed" | "split";
+// Desktop layout is three states: `split` (feed and signals side by side, the
+// default), `feed` (signals hidden with their column's Hide button) and
+// `signals` (feed hidden with its Hide button). There is no tab bar. Which side
+// each column sits on is a separate choice (`PanelSide`, src/lib/panel-side.ts).
+// The old saved `signal` value, from the removed tab bar, opens the split view.
+export type LayoutMode = "feed" | "split" | "signals";
 export const LAYOUT_STORAGE_KEY = "ast.layout";
 export const DEFAULT_LAYOUT: LayoutMode = "split";
 
 // Coerce a persisted value into a valid LayoutMode (anything unknown → default).
 export function parseLayout(value: string | null): LayoutMode {
-  return value === "feed" ? "feed" : DEFAULT_LAYOUT;
+  if (value === "feed") return "feed";
+  if (value === "signals") return "signals";
+  return DEFAULT_LAYOUT;
 }
 
 // ── deep-link query params ──────────────────────────────────────────────────
@@ -77,7 +87,7 @@ export function parseFilterParam(value: string | null): SourceFilter | null {
 // Derive which panes are visible for a given layout. Kept pure so it can be
 // unit-tested without a DOM.
 export function layoutToPanels(layout: LayoutMode): PanelVisibility {
-  return { feed: true, signal: layout !== "feed" };
+  return { feed: layout !== "signals", signal: layout !== "feed" };
 }
 
 // Map the legacy `ast-panel-visibility` blob ({feed,signal}) onto the new
@@ -186,6 +196,10 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
   // single source of truth.
   const [layout, setLayout] = useState<LayoutMode>(requestedView ?? DEFAULT_LAYOUT);
   const { feed: showFeed, signal: showSignal } = layoutToPanels(layout);
+  // Which side the feed is on. The saved split width is the left column's
+  // width, whichever column that is.
+  const [side, setSide] = useState<PanelSide>(DEFAULT_PANEL_SIDE);
+  const feedLeft = side === "feed-left";
   
   const containerRef = useRef<HTMLDivElement>(null);
   const rightPaneRef = useRef<HTMLDivElement>(null);
@@ -211,6 +225,8 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
         setTopHeight(parsed);
       }
     }
+
+    setSide(readPanelSide());
 
     // A deep link wins over the remembered layout; only fall back to storage
     // when the URL did not request a valid view. With neither, this resolves to
@@ -289,7 +305,16 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
 
   
 
-  // Hide or show the signals column and persist the choice.
+  // Swap which side the feed and signals sit on, and persist the choice.
+  const swapSides = useCallback(() => {
+    setSide((prev) => {
+      const next = otherSide(prev);
+      writePanelSide(next);
+      return next;
+    });
+  }, []);
+
+  // Hide or show a column and persist the choice.
   const selectLayout = useCallback((next: LayoutMode) => {
     setLayout(next);
     try {
@@ -510,10 +535,14 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
   // Calculate layout. Panes are derived from the single `layout` state above.
   const showBothRight = false;
   
-  // If only feed is visible, it takes full width.
-  // If feed is hidden, the right pane takes full width.
-  const effectiveLeftWidth = !showFeed ? 0 : !showSignal ? 100 : leftWidth;
-  const effectiveRightWidth = !showSignal ? 0 : !showFeed ? 100 : (100 - leftWidth);
+  // A lone column takes the full width. In the split, `leftWidth` is the left
+  // column's share, so the feed's share depends on which side it is on.
+  const feedSplitWidth = feedLeft ? leftWidth : 100 - leftWidth;
+  const feedWidth = !showFeed ? 0 : !showSignal ? 100 : feedSplitWidth;
+  const signalWidth = !showSignal ? 0 : !showFeed ? 100 : 100 - feedSplitWidth;
+  // Flex order: the feed and signals swap sides; the divider stays between.
+  const feedOrder = feedLeft ? 0 : 2;
+  const signalOrder = feedLeft ? 2 : 0;
 
   // Global stats
   const stats = useMemo(() => {
@@ -594,90 +623,92 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
         ref={containerRef}
         className={`flex h-[calc(100vh-6.5rem)] sm:h-[calc(100vh-4.75rem)] ${isDraggingH || isDraggingV ? "select-none" : ""}`}
       >
-        {/* Left pane: Feed */}
+        {/* Feed column. Its side comes from `order`, so swapping sides
+            does not remount it (scroll position and loaded pages stay). */}
         {showFeed && (
-          <>
-            <div 
-              className="overflow-y-auto"
-              style={{ width: isMobile ? "100%" : `${effectiveLeftWidth}%` }}
-            >
-              <Feed
-                items={items}
-                sources={sources}
-                hasMore={hasMore}
-                loadingMore={loadingMore}
-                loadMoreError={loadMoreError}
-                onLoadMore={loadMore}
-                onRetry={retryLoad}
-                filters={filters}
-                onFiltersChange={handleFiltersChange}
-                segmentsDefaultApplied={segmentsDefaultApplied}
-                onClearSegmentsDefault={dismissSegmentsDefault}
-                interestsDefaultApplied={interestsDefaultApplied}
-                onClearInterestsDefault={dismissInterestsDefault}
-              />
-            </div>
-            
-            {/* Horizontal divider (desktop only) */}
-            {showSignal && !isMobile && (
-              <div
-                onMouseDown={handleMouseDownH}
-                className={`w-1 flex-shrink-0 cursor-col-resize border-x border-ast-border hover:bg-ast-accent/30 transition-colors ${
-                  isDraggingH ? "bg-ast-accent/50" : "bg-ast-surface"
-                }`}
-              />
-            )}
-          </>
-        )}
-        
-        {/* Right pane: Signal + Companies */}
-        {showSignal && (
-          <div 
-            ref={rightPaneRef}
-            className="flex flex-col"
-            style={{ width: isMobile ? "100%" : `${effectiveRightWidth}%` }}
+          <div
+            className="overflow-y-auto"
+            data-testid="feed-column"
+            style={{ width: `${feedWidth}%`, order: feedOrder }}
           >
-            {/* Top: Signal */}
-            {showSignal && (
-              <>
-                <div 
-                  className="overflow-y-auto"
-                  style={{ height: showBothRight ? `${topHeight}%` : "100%" }}
-                >
-                  <SignalPanel
-                    items={items}
-                    initialFilter={requestedFilter ?? "all"}
-                    onHide={() => selectLayout("feed")}
-                  />
-                </div>
-                
-                {/* Vertical divider (desktop only) */}
-                {showBothRight && !isMobile && (
-                  <div
-                    onMouseDown={handleMouseDownV}
-                    className={`h-1 flex-shrink-0 cursor-row-resize border-y border-ast-border hover:bg-ast-mint/30 transition-colors ${
-                      isDraggingV ? "bg-ast-mint/50" : "bg-ast-surface"
-                    }`}
-                  />
-                )}
-              </>
-            )}
-            
-            {/* Companies panel removed — now accessible via header Markets icon as modal */}
+            <Feed
+              items={items}
+              sources={sources}
+              hasMore={hasMore}
+              loadingMore={loadingMore}
+              loadMoreError={loadMoreError}
+              onLoadMore={loadMore}
+              onRetry={retryLoad}
+              filters={filters}
+              onFiltersChange={handleFiltersChange}
+              segmentsDefaultApplied={segmentsDefaultApplied}
+              onClearSegmentsDefault={dismissSegmentsDefault}
+              interestsDefaultApplied={interestsDefaultApplied}
+              onClearInterestsDefault={dismissInterestsDefault}
+              onHide={showSignal ? () => selectLayout("signals") : undefined}
+              hideEdge={feedLeft ? "left" : "right"}
+            />
           </div>
         )}
 
-        {/* Signals hidden: a slim edge button brings the column back. */}
-        {!showSignal && (
-          <button
-            type="button"
-            onClick={() => selectLayout("split")}
-            aria-label="Show signals"
-            title="Show signals"
-            className="w-8 flex-shrink-0 border-l border-ast-border bg-ast-surface/40 hover:bg-ast-accent/10 text-ast-accent text-[11px] font-semibold tracking-widest uppercase flex items-center justify-center"
+        {/* Divider between the two columns (drag to resize) */}
+        {showFeed && showSignal && (
+          <div
+            onMouseDown={handleMouseDownH}
+            style={{ order: 1 }}
+            className={`w-1 flex-shrink-0 cursor-col-resize border-x border-ast-border hover:bg-ast-accent/30 transition-colors ${
+              isDraggingH ? "bg-ast-accent/50" : "bg-ast-surface"
+            }`}
+          />
+        )}
+
+        {/* Signals column */}
+        {showSignal && (
+          <div
+            ref={rightPaneRef}
+            className="flex flex-col"
+            data-testid="signals-column"
+            style={{ width: `${signalWidth}%`, order: signalOrder }}
           >
-            <span className="[writing-mode:vertical-rl] py-3">⇤ Signals</span>
-          </button>
+            <div
+              className="overflow-y-auto"
+              style={{ height: showBothRight ? `${topHeight}%` : "100%" }}
+            >
+              <SignalPanel
+                items={items}
+                initialFilter={requestedFilter ?? "all"}
+                onHide={showFeed ? () => selectLayout("feed") : undefined}
+                hideEdge={feedLeft ? "right" : "left"}
+                onSwapSides={showFeed ? swapSides : undefined}
+              />
+            </div>
+
+            {showBothRight && (
+              <div
+                onMouseDown={handleMouseDownV}
+                className={`h-1 flex-shrink-0 cursor-row-resize border-y border-ast-border hover:bg-ast-mint/30 transition-colors ${
+                  isDraggingV ? "bg-ast-mint/50" : "bg-ast-surface"
+                }`}
+              />
+            )}
+          </div>
+        )}
+
+        {/* A hidden column leaves a slim edge button on its side that brings
+            it back. */}
+        {!showSignal && (
+          <HiddenColumnTab
+            label="Signals"
+            edge={feedLeft ? "right" : "left"}
+            onShow={() => selectLayout("split")}
+          />
+        )}
+        {!showFeed && (
+          <HiddenColumnTab
+            label="Feed"
+            edge={feedLeft ? "left" : "right"}
+            onShow={() => selectLayout("split")}
+          />
         )}
       </div>
       
@@ -695,5 +726,34 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
       <CompanyDrawerPortal />
 
     </>
+  );
+}
+
+// The slim tab a hidden column leaves at the screen edge. Its arrow points into
+// the page, the way the column will come back.
+function HiddenColumnTab({
+  label,
+  edge,
+  onShow,
+}: {
+  label: string;
+  edge: "left" | "right";
+  onShow: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onShow}
+      aria-label={`Show ${label.toLowerCase()}`}
+      title={`Show ${label.toLowerCase()}`}
+      style={{ order: edge === "left" ? -1 : 3 }}
+      className={`w-8 flex-shrink-0 ${
+        edge === "left" ? "border-r" : "border-l"
+      } border-ast-border bg-ast-surface/40 hover:bg-ast-accent/10 text-ast-accent text-[11px] font-semibold tracking-widest uppercase flex items-center justify-center`}
+    >
+      <span className="[writing-mode:vertical-rl] py-3">
+        {edge === "left" ? `${label} ⇥` : `⇤ ${label}`}
+      </span>
+    </button>
   );
 }
