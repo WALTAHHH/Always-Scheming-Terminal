@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // A small in-memory stand-in for the PostgREST query builder: it applies the
 // filters, ordering, limit, exact count and the cursor `or` filter the route
@@ -121,7 +121,7 @@ async function pageAll(qs: string) {
 }
 
 describe("GET /api/v1/items paging", () => {
-  it("returns every row once when many rows share a timestamp", async () => {
+  beforeEach(() => {
     // 230 rows over 7 timestamps, so every page boundary falls inside a tie,
     // plus 5 rows with no published_at.
     db.rows = Array.from({ length: 235 }, (_, i) => ({
@@ -129,6 +129,9 @@ describe("GET /api/v1/items paging", () => {
       published_at: i < 230 ? `2026-12-${String(10 + (i % 7)).padStart(2, "0")}T08:00:00+00:00` : null,
       importance_score: (i % 10) / 10,
     }));
+  });
+
+  it("returns every row once when many rows share a timestamp", async () => {
     const { seen, totals } = await pageAll("limit=20");
     expect(seen).toHaveLength(235);
     expect(new Set(seen).size).toBe(235);
@@ -138,8 +141,9 @@ describe("GET /api/v1/items paging", () => {
   it("pages a min_importance listing to its exact total", async () => {
     const { seen, totals } = await pageAll("limit=7&min_importance=0.5");
     const expected = db.rows.filter((r) => r.importance_score >= 0.5).length;
+    expect(expected).toBe(115);
     expect(seen).toHaveLength(expected);
     expect(new Set(seen).size).toBe(expected);
-    expect(totals[0]).toBe(expected);
+    expect(new Set(totals)).toEqual(new Set([expected]));
   });
 });
