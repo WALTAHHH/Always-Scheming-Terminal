@@ -64,7 +64,18 @@ export function tagRows(contentId: string, tags: ItemTags) {
  * to entities. `base` is what the item already has.
  */
 export async function saveTags(supabase: Db, item: TaggableItem, merged: ItemTags): Promise<void> {
-  const { error: contentError } = await supabase.from("content").update({ tags: merged }).eq("id", item.id);
+  // Keep what other steps wrote to content.tags since `item.tags` was read
+  // (ingest adds companies from entity resolution and signal extraction).
+  const { data: current } = await supabase.from("content").select("tags").eq("id", item.id).maybeSingle();
+  const stored = asItemTags(current?.tags);
+  const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];
+  const tags: ItemTags = {
+    category: union(stored.category, merged.category),
+    platform: union(stored.platform, merged.platform),
+    theme: union(stored.theme, merged.theme),
+    company: union(stored.company, merged.company),
+  };
+  const { error: contentError } = await supabase.from("content").update({ tags }).eq("id", item.id);
   if (contentError) throw new Error(`content.tags update failed: ${contentError.message}`);
 
   const rows = tagRows(item.id, merged);
@@ -115,6 +126,25 @@ export function createLimiter(max: number) {
 /** At most 8 Gemini tagging calls in flight in one function instance. */
 const aiCallLimit = createLimiter(8);
 
+const PAST_DEADLINE = Symbol("past deadline");
+
+/**
+ * One AI call through the shared limiter. The deadline is checked again once
+ * a slot is free: a call can wait a long time for a slot when every source
+ * ingests at once, and must not start after the deadline.
+ */
+function limitedAICall(
+  tagger: AITagger,
+  title: string,
+  body: string | null,
+  deadline: number | undefined
+): Promise<AITagResult | typeof PAST_DEADLINE> {
+  return aiCallLimit(async () => {
+    if (deadline && Date.now() > deadline) return PAST_DEADLINE;
+    return tagger(title, body);
+  });
+}
+
 /** Runs `fn` over `items`, at most `concurrency` at a time. */
 export async function mapPool<T, R>(items: T[], concurrency: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
@@ -154,8 +184,9 @@ export async function aiTagItems(
   };
   await mapPool(items, opts.concurrency ?? 4, async (item) => {
     if (opts.deadline && Date.now() > opts.deadline) return;
+    const ai = await limitedAICall(tagger, item.title, item.body, opts.deadline);
+    if (ai === PAST_DEADLINE) return;
     run.attempted++;
-    const ai = await aiCallLimit(() => tagger(item.title, item.body));
     if (ai.error) {
       run.failed++;
       note(ai.error);
@@ -254,6 +285,8 @@ export async function sweepUntaggedItems(
 
   await mapPool(untagged, opts.concurrency ?? 4, async (row) => {
     if (opts.deadline && Date.now() > opts.deadline) return;
+    const ai = await limitedAICall(tagger, row.title, row.body, opts.deadline);
+    if (ai === PAST_DEADLINE) return;
     result.attempted++;
     const stored = asItemTags(row.tags);
     const rules = tagItem(row.title, row.body, row.sources?.source_type ?? "news");
@@ -263,7 +296,6 @@ export async function sweepUntaggedItems(
       theme: [...new Set([...stored.theme, ...rules.theme])],
       company: stored.company,
     };
-    const ai = await aiCallLimit(() => tagger(row.title, row.body));
     if (ai.error) {
       result.failed++;
       note(ai.error);

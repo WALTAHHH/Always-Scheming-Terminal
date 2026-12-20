@@ -10,8 +10,8 @@ import { tagItemWithAIDetailed } from "./tagger";
 
 type Call = { table: string; op: string; args: unknown[] };
 
-/** Records writes; `content` select pages return `pages` in order. */
-function fakeDb(pages: unknown[][] = []) {
+/** Records writes; `content` select pages return `pages` in order; `stored` is content.tags by id. */
+function fakeDb(pages: unknown[][] = [], stored: Record<string, unknown> = {}) {
   const calls: Call[] = [];
   let page = 0;
   const builder = (table: string) => {
@@ -21,6 +21,11 @@ function fakeDb(pages: unknown[][] = []) {
       return b;
     };
     for (const op of ["select", "gte", "lte", "order", "eq", "is", "update", "upsert"]) b[op] = rec(op);
+    b.maybeSingle = () => {
+      const idCall = [...calls].reverse().find((c) => c.table === table && c.op === "eq" && c.args[0] === "id");
+      const id = idCall?.args[1] as string;
+      return Promise.resolve({ data: id in stored ? { tags: stored[id] } : null, error: null });
+    };
     b.range = (...args: unknown[]) => {
       calls.push({ table, op: "range", args });
       const data = pages[page++] ?? [];
@@ -72,6 +77,37 @@ describe("aiTagItems", () => {
     const upsert = calls.find((c) => c.op === "upsert");
     expect((upsert?.args[0] as unknown[]).length).toBe(3);
     expect(calls).toContainEqual({ table: "content_tags", op: "update", args: [{ entity_id: "ent-capcom" }] });
+  });
+
+  it("keeps companies already in content.tags that other steps wrote", async () => {
+    const { db, calls } = fakeDb([], { a: { category: [], platform: [], theme: [], company: ["Sony"] } });
+    await aiTagItems(db, [item("a")], { tagger: ok(["Capcom"]) });
+    const update = calls.find((c) => c.table === "content" && c.op === "update");
+    expect((update?.args[0] as { tags: { company: string[] } }).tags.company).toEqual(["Sony", "Capcom"]);
+  });
+
+  it("starts no calls after the deadline", async () => {
+    const { db } = fakeDb();
+    const run = await aiTagItems(db, [item("a"), item("b")], { tagger: ok(), deadline: Date.now() - 1 });
+    expect(run.attempted).toBe(0);
+  });
+
+  it("starts no call after the deadline, even one that waited for a slot", async () => {
+    // 30 items; each call takes 20 ms, 8 at a time, so most items wait for a
+    // slot past the 30 ms deadline and must then not call the model.
+    const { db } = fakeDb();
+    let started = 0;
+    const deadline = Date.now() + 30;
+    const tagger = async () => {
+      started++;
+      expect(Date.now()).toBeLessThanOrEqual(deadline);
+      await new Promise((r) => setTimeout(r, 20));
+      return { company: [], theme: [], error: null };
+    };
+    const items = Array.from({ length: 30 }, (_, i) => item(`i${i}`));
+    const run = await aiTagItems(db, items, { tagger, deadline, concurrency: 30 });
+    expect(started).toBe(run.attempted);
+    expect(run.attempted).toBeLessThan(30);
   });
 
   it("counts failed calls and keeps the reason", async () => {
