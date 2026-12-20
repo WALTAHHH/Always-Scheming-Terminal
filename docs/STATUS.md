@@ -1,9 +1,9 @@
 # Status
 
-As of 2026-12-19. Last merge to `main`: 2026-12-18 (ESLint setup).
+As of 2026-12-20. Last merge to `main`: 2026-12-19 (digest MCP card).
 
 ## Built
-- Ingestion from RSS sources (19 per Matt), with Gemini tagging and importance scoring. Pipeline: ingest, extract signals, retag (decision 003). Ingest stores a Gemini embedding for each new item; `scripts/backfill-embeddings.ts` fills older gaps.
+- Ingestion from RSS sources (19 per Matt), with Gemini tagging and importance scoring. Pipeline: ingest, extract signals, retag (decision 003). Ingest stores a Gemini embedding for each new item; `scripts/backfill-embeddings.ts` fills older gaps. Each item's `body` is a plain-text excerpt (at most 1,000 characters) of the text the feed itself gives (`src/lib/feed-text.ts`); ingest never fetches the article page. From 2026-06-06 to the fix in Dec 2026 ingest stored no body at all (a June rename made it read fields rss-parser does not set). Each run fills the body of stored rows that are still in their feed; older rows of that period stay empty, because feeds keep only their latest items.
 - Feed beside a Signals briefing ranked by impact (Top 3, also notable, the rest collapsed; decision 009). Relevance scores come from a rubric of AI ratings shared by ingest and the daily extraction (decision 010); the admin page can preview scoring changes side by side. A company drawer covers about 75 companies and shows who owns a company and what it owns (decision 008).
 - Markets view: a `/companies` page (the header's Markets link) with a sortable table on wide screens, and the same dense list as the phone Markets tab. Lists: My list (the watchlist), All and segments. Benchmarks (My list equal weight, S&P 500, Nasdaq 100, and the gaming ETFs ESPO, HERO, METV, GAMR, NERD) with a compare chart; the AS Primitives Index is one line that opens its detail. Quotes in the browser go through `src/lib/stock-client.ts`, shared by the header ticker and the Markets list: answers kept 2 to 5 minutes, at most 6 requests at once, a pause after a rate-limit answer. `/api/stock` allows 120 requests a minute per visitor.
 - PWA and mobile support.
@@ -18,10 +18,10 @@ As of 2026-12-19. Last merge to `main`: 2026-12-18 (ESLint setup).
 - Live on Vercel; `main` deploys to production.
 
 ## Checks
-- `npm test`: 137 Vitest files, 1,515 tests, all pass (2026-12-19).
+- `npm test`: 138 Vitest files, 1,528 tests, all pass (2026-12-20).
 - `npm run typecheck` passes.
 - `npm run build` passes with placeholder Supabase variables (53 routes); it fails with none set.
-- `npm run lint`: ESLint with Next's recommended rules (`eslint.config.mjs`, decision 013). 0 errors, 157 warnings (2026-12-18), mostly `any` types and unused variables. `next build` also runs it, so a lint error fails the Vercel check.
+- `npm run lint`: ESLint with Next's recommended rules (`eslint.config.mjs`, decision 013). 0 errors, 155 warnings (2026-12-20), mostly `any` types and unused variables. `next build` also runs it, so a lint error fails the Vercel check.
 - `AI review` workflow: Claude reviews each non-draft PR with read-only tools and `github-actions[bot]` posts approve or request changes; the check fails on request changes (decision 012). Live since 2026-12-18: Matt added the `CLAUDE_CODE_OAUTH_TOKEN` secret and allowed Actions to approve PRs, and its first run (on its own PR) posted an approval with counts. It is not yet a required check. No CI runs tests. The `protect-main` ruleset requires only the Vercel check.
 
 ## Constraints

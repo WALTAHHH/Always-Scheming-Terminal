@@ -6,6 +6,7 @@ import { scoreItem } from "./importance";
 import { resolveEntitiesFromText, resolveCompanyNamesToEntityIds } from "./entity-resolver";
 import { companyTagsToResolve } from "./entity-tag-link";
 import { embedContentRows } from "./embeddings";
+import { feedItemExcerpt, fillMissingBodies } from "./feed-text";
 
 const parser = new Parser({
   timeout: 8000, // Reduced from 15s for faster failure on stale feeds
@@ -39,6 +40,8 @@ export interface IngestResult {
   fetched: number;
   inserted: number;
   filtered: number;
+  /** Rows already stored with no body that got this run's feed excerpt. */
+  bodiesFilled?: number;
   errors: string[];
 }
 
@@ -180,7 +183,7 @@ async function ingestSource(source: SourceRow): Promise<IngestResult> {
       source_id: source.id,
       external_id: item.guid || item.link || item.title || "",
       title: item.title || "(no title)",
-      body: item.bodySnippet || item.body || null,
+      body: feedItemExcerpt(item),
       url: item.link || source.url,
       author: item.creator || item.author || null,
       published_at: item.isoDate || null,
@@ -223,7 +226,7 @@ async function ingestSource(source: SourceRow): Promise<IngestResult> {
     const { data, error } = await supabase
       .from("content")
       .upsert(filteredRows, { onConflict: "source_id,external_id", ignoreDuplicates: true })
-      .select("id, title, body");
+      .select("id, title, body, external_id");
 
     if (error) {
       result.errors.push(`DB: ${error.message}`);
@@ -409,6 +412,20 @@ async function ingestSource(source: SourceRow): Promise<IngestResult> {
           console.error("[ingest] AI tagging async batch failed:", err);
         });
       }
+    }
+
+    if (!error) {
+      // Rows stored while ingest wrote no body (June to Dec 2026) and still in
+      // the feed get their excerpt now, after the new rows are tagged. Feeds
+      // keep only recent items, so this cannot reach older rows.
+      const insertedExternalIds = new Set(
+        (data ?? []).map((d: { external_id: string }) => d.external_id)
+      );
+      result.bodiesFilled = await fillMissingBodies(
+        supabase,
+        source.id,
+        filteredRows.filter((r) => !insertedExternalIds.has(r.external_id))
+      );
     }
 
     // Update last_fetched_at
