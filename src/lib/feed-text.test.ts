@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import Parser from "rss-parser";
-import { feedItemExcerpt, htmlToText, truncateExcerpt, BODY_EXCERPT_MAX } from "./feed-text";
+import { feedItemExcerpt, fillMissingBodies, htmlToText, truncateExcerpt, BODY_EXCERPT_MAX } from "./feed-text";
 
 const parser = new Parser();
 
@@ -91,5 +91,62 @@ describe("truncateExcerpt", () => {
   it("cuts text with no spaces at the limit", () => {
     const out = truncateExcerpt("x".repeat(2000));
     expect(out.length).toBe(BODY_EXCERPT_MAX);
+  });
+});
+
+describe("fillMissingBodies", () => {
+  // A stand-in for the Supabase client: `stored` maps external_id to the body
+  // in the database. It records every select and update.
+  function fakeClient(stored: Map<string, string | null>) {
+    const selects: string[][] = [];
+    const updates: { id: string; body: string; guardedOnNull: boolean }[] = [];
+    const client = {
+      from: () => ({
+        select: () => {
+          const q = {
+            eq: () => q,
+            is: () => q,
+            in: (_col: string, ids: string[]) => {
+              selects.push(ids);
+              const data = ids.filter((id) => stored.has(id) && stored.get(id) === null).map((id) => ({ id, external_id: id }));
+              return Promise.resolve({ data, error: null });
+            },
+          };
+          return q;
+        },
+        update: ({ body }: { body: string }) => ({
+          eq: (_col: string, id: string) => ({
+            is: (col: string, value: null) => {
+              updates.push({ id, body, guardedOnNull: col === "body" && value === null });
+              return Promise.resolve({ error: null });
+            },
+          }),
+        }),
+      }),
+    };
+    return { client, selects, updates };
+  }
+
+  it("fills only rows stored with a null body, guarded on null", async () => {
+    const stored = new Map<string, string | null>([
+      ["a", null],
+      ["b", "already set"],
+    ]);
+    const { client, updates } = fakeClient(stored);
+    const filled = await fillMissingBodies(client, "src", [
+      { external_id: "a", body: "new a" },
+      { external_id: "b", body: "new b" },
+      { external_id: "c", body: "not stored" },
+    ]);
+    expect(filled).toBe(1);
+    expect(updates).toEqual([{ id: "a", body: "new a", guardedOnNull: true }]);
+  });
+
+  it("skips feed rows with no excerpt and queries in chunks of 25", async () => {
+    const rows = Array.from({ length: 60 }, (_, i) => ({ external_id: `x${i}`, body: i === 0 ? null : "t" }));
+    const { client, selects } = fakeClient(new Map());
+    await fillMissingBodies(client, "src", rows);
+    expect(selects.map((s) => s.length)).toEqual([25, 25, 9]);
+    expect(selects.flat()).not.toContain("x0");
   });
 });

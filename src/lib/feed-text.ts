@@ -1,5 +1,6 @@
 /**
- * Turns the text a feed gives us into what we store.
+ * Turns the text a feed gives us into what we store, and fills the body of
+ * stored rows that have none.
  *
  * Only the feed's own text is used. Nothing here fetches the article page,
  * so a paywalled source stores its title and teaser and nothing more.
@@ -88,4 +89,51 @@ export function feedItemExcerpt(item: FeedItemText, max = BODY_EXCERPT_MAX): str
     if (text) return truncateExcerpt(text, max);
   }
   return null;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type BodyFillClient = { from: (table: string) => any };
+
+const FILL_CHUNK = 25;
+
+/**
+ * Sets `body` on rows of this source that are stored with a null body, using
+ * the excerpt the feed gives now. Never overwrites a body that is set.
+ * Returns how many rows were filled.
+ */
+export async function fillMissingBodies(
+  supabase: BodyFillClient,
+  sourceId: string,
+  rows: { external_id: string; body: string | null }[]
+): Promise<number> {
+  const withBody = rows.filter((r) => r.body && r.external_id);
+  let filled = 0;
+  for (let i = 0; i < withBody.length; i += FILL_CHUNK) {
+    const chunk = withBody.slice(i, i + FILL_CHUNK);
+    const { data: missing, error } = await supabase
+      .from("content")
+      .select("id, external_id")
+      .eq("source_id", sourceId)
+      .is("body", null)
+      .in("external_id", chunk.map((r) => r.external_id));
+    if (error) {
+      console.error("[ingest] Failed to look up rows missing a body:", { error });
+      continue;
+    }
+    for (const row of (missing ?? []) as { id: string; external_id: string }[]) {
+      const body = chunk.find((r) => r.external_id === row.external_id)?.body;
+      if (!body) continue;
+      const { error: updateError } = await supabase
+        .from("content")
+        .update({ body })
+        .eq("id", row.id)
+        .is("body", null);
+      if (updateError) {
+        console.error(`[ingest] Failed to fill body for ${row.id}:`, { error: updateError });
+      } else {
+        filled++;
+      }
+    }
+  }
+  return filled;
 }
