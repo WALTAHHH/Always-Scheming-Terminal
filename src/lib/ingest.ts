@@ -7,7 +7,7 @@ import { resolveEntitiesFromText, resolveCompanyNamesToEntityIds } from "./entit
 import { companyTagsToResolve } from "./entity-tag-link";
 import { embedContentRows } from "./embeddings";
 import { feedItemExcerpt, fillMissingBodies } from "./feed-text";
-import { cleanTitle } from "./title-clean";
+import { cleanTitle, rawTitlesByExternalId } from "./title-clean";
 
 const parser = new Parser({
   timeout: 8000, // Reduced from 15s for faster failure on stale feeds
@@ -225,9 +225,7 @@ async function ingestSource(source: SourceRow): Promise<IngestResult> {
 
     // Rule tags read the feed's own title: suffixes such as "| Opinion" are
     // cut from the stored title but still say what kind of piece it is.
-    const rawTitleByExternalId = new Map(
-      feed.items.map((item) => [item.guid || item.link || item.title || "", item.title || ""])
-    );
+    const rawTitleByExternalId = rawTitlesByExternalId(feed.items);
 
     // Upsert — on conflict (source_id, external_id) do nothing
     const { data, error } = await supabase
