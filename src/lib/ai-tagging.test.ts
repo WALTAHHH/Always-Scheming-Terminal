@@ -5,7 +5,7 @@ vi.mock("./entity-resolver", () => ({
     new Map(names.filter((n) => n === "Capcom").map((n) => [n, "ent-capcom"])),
 }));
 
-import { aiTagItems, createLimiter, sweepUntaggedItems, mergeAITags } from "./ai-tagging";
+import { aiTagItems, createLimiter, sampleUpTo, sweepUntaggedItems, mergeAITags } from "./ai-tagging";
 import { tagItemWithAIDetailed } from "./tagger";
 
 type Call = { table: string; op: string; args: unknown[] };
@@ -128,6 +128,23 @@ describe("sweepUntaggedItems", () => {
     const res = await sweepUntaggedItems(db, { tagger: ok() });
     expect(res.untagged).toBe(1);
     expect(calls.filter((c) => c.op === "range").map((c) => c.args)).toEqual([[0, 999], [1000, 1999]]);
+  });
+});
+
+describe("sampleUpTo", () => {
+  it("returns everything when there are no more than n", () => {
+    expect(sampleUpTo([1, 2, 3], 5)).toEqual([1, 2, 3]);
+  });
+  it("picks n distinct items, and different runs reach different items", () => {
+    const items = Array.from({ length: 100 }, (_, i) => i);
+    const seen = new Set<number>();
+    for (let run = 0; run < 20; run++) {
+      const pick = sampleUpTo(items, 10);
+      expect(new Set(pick).size).toBe(10);
+      pick.forEach((x) => seen.add(x));
+    }
+    // Newest-first would only ever reach items 0 to 9.
+    expect(seen.size).toBeGreaterThan(50);
   });
 });
 

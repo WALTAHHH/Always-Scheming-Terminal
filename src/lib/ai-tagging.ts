@@ -183,6 +183,17 @@ export interface SweepResult {
 
 const PAGE = 1000;
 
+/** Up to `n` items picked at random (partial Fisher-Yates), all of them when there are fewer. */
+export function sampleUpTo<T>(items: T[], n: number, random: () => number = Math.random): T[] {
+  if (items.length <= n) return [...items];
+  const a = [...items];
+  for (let i = 0; i < n; i++) {
+    const j = i + Math.floor(random() * (a.length - i));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a.slice(0, n);
+}
+
 /**
  * Retries items with no content_tags at all: published in the last
  * `sinceDays` days and ingested more than `minAgeMs` ago. Each gets rule tags
@@ -198,6 +209,8 @@ export async function sweepUntaggedItems(
     concurrency?: number;
     tagger?: AITagger;
     now?: number;
+    /** Random source for picking which untagged items to retry (tests pass their own). */
+    random?: () => number;
   } = {}
 ): Promise<SweepResult> {
   const now = opts.now ?? Date.now();
@@ -214,8 +227,9 @@ export async function sweepUntaggedItems(
     sources: { source_type: string } | null;
     content_tags: { dimension: string }[] | null;
   };
-  const untagged: Row[] = [];
-  let untaggedCount = 0;
+  // Every untagged row in the window; a random `max` of them are retried, so
+  // items that can never be tagged do not take the same slots every run.
+  const untaggedAll: Row[] = [];
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await supabase
       .from("content")
@@ -227,15 +241,13 @@ export async function sweepUntaggedItems(
     if (error) throw new Error(`untagged lookup failed: ${error.message}`);
     const rows = (data ?? []) as Row[];
     for (const row of rows) {
-      if (!row.content_tags || row.content_tags.length === 0) {
-        untaggedCount++;
-        if (untagged.length < max) untagged.push(row);
-      }
+      if (!row.content_tags || row.content_tags.length === 0) untaggedAll.push(row);
     }
     if (rows.length < PAGE) break;
   }
 
-  const result: SweepResult = { untagged: untaggedCount, attempted: 0, nowTagged: 0, failed: 0, errors: [] };
+  const untagged = sampleUpTo(untaggedAll, max, opts.random ?? Math.random);
+  const result: SweepResult = { untagged: untaggedAll.length, attempted: 0, nowTagged: 0, failed: 0, errors: [] };
   const note = (msg: string) => {
     if (result.errors.length < 5 && !result.errors.includes(msg)) result.errors.push(msg);
   };
