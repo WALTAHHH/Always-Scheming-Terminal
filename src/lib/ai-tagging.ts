@@ -208,6 +208,8 @@ export interface SweepResult {
   attempted: number;
   /** Items that have at least one tag after the sweep. */
   nowTagged: number;
+  /** Items the AI answered for, where neither it nor the rules found a tag. */
+  noTagsFound: number;
   failed: number;
   errors: string[];
 }
@@ -278,7 +280,7 @@ export async function sweepUntaggedItems(
   }
 
   const untagged = sampleUpTo(untaggedAll, max, opts.random ?? Math.random);
-  const result: SweepResult = { untagged: untaggedAll.length, attempted: 0, nowTagged: 0, failed: 0, errors: [] };
+  const result: SweepResult = { untagged: untaggedAll.length, attempted: 0, nowTagged: 0, noTagsFound: 0, failed: 0, errors: [] };
   const note = (msg: string) => {
     if (result.errors.length < 5 && !result.errors.includes(msg)) result.errors.push(msg);
   };
@@ -301,7 +303,10 @@ export async function sweepUntaggedItems(
       note(ai.error);
     }
     const merged = ai.error ? base : mergeAITags(base, ai);
-    if (tagRows(row.id, merged).length === 0) return;
+    if (tagRows(row.id, merged).length === 0) {
+      if (!ai.error) result.noTagsFound++;
+      return;
+    }
     try {
       await saveTags(supabase, { id: row.id, title: row.title, body: row.body, tags: EMPTY_TAGS }, merged);
       result.nowTagged++;

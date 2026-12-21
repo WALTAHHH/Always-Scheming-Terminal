@@ -147,15 +147,23 @@ describe("sweepUntaggedItems", () => {
     const res = await sweepUntaggedItems(db, {
       tagger: async () => ({ company: [], theme: [], error: "timed out after 4000 ms" }),
     });
-    expect(res).toMatchObject({ untagged: 1, attempted: 1, nowTagged: 1, failed: 1, errors: ["timed out after 4000 ms"] });
+    expect(res).toMatchObject({ untagged: 1, attempted: 1, nowTagged: 1, noTagsFound: 0, failed: 1, errors: ["timed out after 4000 ms"] });
     expect(calls.some((c) => c.op === "upsert")).toBe(true);
   });
 
   it("writes nothing when neither rules nor AI find a tag", async () => {
     const { db, calls } = fakeDb([[{ ...row("a", 0), title: "Hello", body: null }]]);
     const res = await sweepUntaggedItems(db, { tagger: ok() });
-    expect(res).toMatchObject({ untagged: 1, attempted: 1, nowTagged: 0 });
+    expect(res).toMatchObject({ untagged: 1, attempted: 1, nowTagged: 0, noTagsFound: 1, failed: 0 });
     expect(calls.some((c) => c.op === "update" || c.op === "upsert")).toBe(false);
+  });
+
+  it("counts a failed AI call with nothing to save as failed, not as no tag found", async () => {
+    const { db } = fakeDb([[{ ...row("a", 0), title: "Hello", body: null }]]);
+    const res = await sweepUntaggedItems(db, {
+      tagger: async () => ({ company: [], theme: [], error: "HTTP 429" }),
+    });
+    expect(res).toMatchObject({ attempted: 1, nowTagged: 0, noTagsFound: 0, failed: 1 });
   });
 
   it("pages past 1,000 rows", async () => {

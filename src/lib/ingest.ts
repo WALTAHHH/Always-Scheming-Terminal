@@ -6,7 +6,7 @@ import { scoreItem } from "./importance";
 import { resolveEntitiesFromText, resolveCompanyNamesToEntityIds } from "./entity-resolver";
 import { embedContentRows } from "./embeddings";
 import { updateOriginClusters } from "./origin-clusters";
-import { aiTagItems, sweepUntaggedItems } from "./ai-tagging";
+import { aiTagItems } from "./ai-tagging";
 import { feedItemExcerpt, fillMissingBodies } from "./feed-text";
 import { cleanTitle, rawTitlesByExternalId } from "./title-clean";
 import { isRecentEnough, keepForSource } from "./source-filters";
@@ -536,9 +536,9 @@ export async function ingestAll(): Promise<IngestResult[]> {
         }
   );
 
-  // Origins first: a few seconds of reads. The untagged sweep can use the rest.
+  // Items left untagged are retried by /api/admin/sweep-untagged (its own
+  // cron at 08:30 UTC), which has the time ingest does not (decision 018).
   results.push(await markOrigins(supabase, startedAt));
-  results.push(await retryUntagged(supabase, startedAt));
   return results;
 }
 
@@ -568,38 +568,6 @@ async function markOrigins(
     );
   } catch (err) {
     row.notes!.push(`origin clusters failed: ${err instanceof Error ? err.message : String(err)}`);
-  }
-  return row;
-}
-
-/** The ingest route may run 60 s; the sweep starts only with time to spare. */
-const SWEEP_START_BY_MS = 30_000;
-const SWEEP_STOP_BY_MS = 50_000;
-
-/**
- * Retries items from the last 30 days that were ingested over 2 hours ago and
- * still have no tags. Reported as its own row in the ingest results.
- */
-async function retryUntagged(
-  supabase: ReturnType<typeof getSupabase>,
-  startedAt: number
-): Promise<IngestResult> {
-  const row: IngestResult = { source: "Untagged retry", fetched: 0, inserted: 0, filtered: 0, errors: [], notes: [] };
-  if (Date.now() - startedAt > SWEEP_START_BY_MS) {
-    row.notes!.push("skipped: ingest used the time budget");
-    return row;
-  }
-  try {
-    const sweep = await sweepUntaggedItems(supabase, { deadline: startedAt + SWEEP_STOP_BY_MS });
-    row.fetched = sweep.untagged;
-    row.inserted = sweep.nowTagged;
-    row.aiTagFailed = sweep.failed;
-    row.notes!.push(
-      `${sweep.untagged} untagged, ${sweep.attempted} retried, ${sweep.nowTagged} now tagged` +
-        (sweep.failed > 0 ? `, ${sweep.failed} failed (${sweep.errors.join("; ")})` : "")
-    );
-  } catch (err) {
-    row.notes!.push(`sweep failed: ${err instanceof Error ? err.message : String(err)}`);
   }
   return row;
 }
