@@ -214,6 +214,12 @@ describe("tagItemWithAIDetailed", () => {
     vi.stubEnv("GOOGLE_AI_API_KEY", "k");
     const text = '```json\n{"companies":["Capcom"],"themes":["ai"]}\n```';
     vi.stubGlobal("fetch", async () => Response.json({ candidates: [{ content: { parts: [{ text }] } }] }));
-    expect(await tagItemWithAIDetailed("t", null)).toEqual({ company: ["Capcom"], theme: ["ai"], error: null });
+    expect(await tagItemWithAIDetailed("t", null)).toEqual({
+      company: ["Capcom"],
+      theme: ["ai"],
+      platform: [],
+      category: [],
+      error: null,
+    });
   });
 });

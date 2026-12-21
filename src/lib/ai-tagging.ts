@@ -40,11 +40,14 @@ export function asItemTags(raw: unknown): ItemTags {
   return { category: list(t.category), platform: list(t.platform), theme: list(t.theme), company: list(t.company) };
 }
 
-/** Rule tags plus AI themes and companies, deduplicated. */
-export function mergeAITags(base: ItemTags, ai: { theme: string[]; company: string[] }): ItemTags {
+/** Rule tags plus AI themes, companies, platforms and categories, deduplicated. */
+export function mergeAITags(
+  base: ItemTags,
+  ai: { theme: string[]; company: string[]; platform?: string[]; category?: string[] }
+): ItemTags {
   return {
-    category: base.category,
-    platform: base.platform,
+    category: [...new Set([...base.category, ...(ai.category ?? [])])],
+    platform: [...new Set([...base.platform, ...(ai.platform ?? [])])],
     theme: [...new Set([...base.theme, ...ai.theme])],
     company: [...new Set([...base.company, ...ai.company])],
   };
@@ -247,7 +250,7 @@ export async function sweepUntaggedItems(
   const now = opts.now ?? Date.now();
   const since = new Date(now - (opts.sinceDays ?? 30) * 86_400_000).toISOString();
   const ingestedBefore = new Date(now - (opts.minAgeMs ?? 2 * 3_600_000)).toISOString();
-  const max = opts.max ?? 40;
+  const max = opts.max ?? 80;
   const tagger = opts.tagger ?? tagItemWithAIDetailed;
 
   type Row = {
@@ -283,7 +286,7 @@ export async function sweepUntaggedItems(
     if (result.errors.length < 5 && !result.errors.includes(msg)) result.errors.push(msg);
   };
 
-  await mapPool(untagged, opts.concurrency ?? 4, async (row) => {
+  await mapPool(untagged, opts.concurrency ?? 8, async (row) => {
     if (opts.deadline && Date.now() > opts.deadline) return;
     const ai = await limitedAICall(tagger, row.title, row.body, opts.deadline);
     if (ai === PAST_DEADLINE) return;
