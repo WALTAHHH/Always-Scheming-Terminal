@@ -315,17 +315,46 @@ function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T
   ]);
 }
 
-/** The AI tagging prompt. Frontier themes come with what they mean. */
+/**
+ * What each platform and category means to the AI tagger. The rules match
+ * keywords; the AI reads what the article is about, so an article about a
+ * console game gets "console" even when it never says the word.
+ */
+export const AI_PLATFORM_MEANINGS: Record<string, string> = {
+  mobile: "games or business on phones and tablets",
+  console: "games or business on PlayStation, Xbox, Nintendo or other consoles",
+  pc: "games or tools on Windows, Mac, Linux or Steam",
+  vr: "virtual, augmented or mixed reality headsets and glasses",
+  web: "browser and web-based games",
+};
+
+export const AI_CATEGORY_MEANINGS: Record<string, string> = {
+  earnings: "a company's financial results or guidance",
+  "m-and-a": "an acquisition, merger or sale of a company or studio",
+  fundraising: "a funding round or investment in a company",
+  layoffs: "job cuts or a studio closure",
+  release: "a game, product, update or tool launching or getting a date",
+  interview: "mostly an interview with a named person",
+  podcast: "a podcast episode",
+  opinion: "an opinion, column, review or analysis piece",
+};
+
+/** The AI tagging prompt. Frontier themes, platforms and categories come with what they mean. */
 export function buildAITagPrompt(title: string, excerpt: string): string {
-  const frontier = Object.entries(FRONTIER_THEMES)
-    .map(([slug, meaning]) => `- ${slug}: ${meaning}`)
-    .join("\n");
+  const meanings = (m: Record<string, string>) =>
+    Object.entries(m)
+      .map(([slug, meaning]) => `- ${slug}: ${meaning}`)
+      .join("\n");
   return `Extract gaming industry tags from this article. Return JSON only, no markdown.
-Format: {"companies":["Company Name"],"themes":["theme-slug"]}
+Format: {"companies":["Company Name"],"themes":["theme-slug"],"platforms":["platform"],"categories":["category"]}
 Valid themes: ${AI_THEMES.filter((t) => !(t in FRONTIER_THEMES)).join(", ")}
 Frontier themes (use one only when the article is mainly about it, not when a word merely appears):
-${frontier}
-Only include what's clearly mentioned. Empty arrays if none found.
+${meanings(FRONTIER_THEMES)}
+Platforms (each the article's games, products or business are on):
+${meanings(AI_PLATFORM_MEANINGS)}
+Categories (the kind of story, when one fits):
+${meanings(AI_CATEGORY_MEANINGS)}
+Only include what's clearly mentioned or clearly what the article is about. Empty arrays if none found.
 
 Title: ${title}
 Content: ${excerpt}`;
@@ -342,9 +371,23 @@ export function keepKnownAIThemes(raw: unknown): string[] {
   return [...new Set(out)];
 }
 
+/** Keeps only values from `allowed`, lowercased and deduplicated. */
+export function keepKnown(raw: unknown, allowed: readonly string[]): string[] {
+  if (!Array.isArray(raw)) return [];
+  const known = new Set(allowed);
+  const out = raw
+    .filter((t): t is string => typeof t === "string")
+    .map((t) => t.trim().toLowerCase())
+    .filter((t) => known.has(t));
+  return [...new Set(out)];
+}
+
 export interface AITagResult {
   company: string[];
   theme: string[];
+  /** Platforms and categories the AI read from the article (absent from older callers and tests). */
+  platform?: string[];
+  category?: string[];
   /** Why the call failed (no key, HTTP error, timeout, bad JSON), or null. */
   error: string | null;
 }
@@ -392,6 +435,8 @@ export async function tagItemWithAIDetailed(title: string, content: string | nul
     return {
       company: Array.isArray(parsed.companies) ? parsed.companies : [],
       theme: keepKnownAIThemes(parsed.themes),
+      platform: keepKnown(parsed.platforms, Object.keys(AI_PLATFORM_MEANINGS)),
+      category: keepKnown(parsed.categories, Object.keys(AI_CATEGORY_MEANINGS)),
       error: null,
     };
   };
