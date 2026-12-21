@@ -80,5 +80,7 @@ describe("arXiv filter", () => {
   it("drops game theory and unrelated HCI papers", () => {
     expect(keepForSource(hc, "Nash equilibria in repeated games", "A game-theoretic analysis of auctions.")).toBe(false);
     expect(keepForSource(hc, "Accessibility of tax forms for older adults", null)).toBe(false);
+    expect(keepForSource(hc, "Learning in repeated auctions", "Two players choose strategies; each player's payoff...")).toBe(false);
+    expect(keepForSource("https://export.arxiv.org/rss/cs.GR", "Smooth blending with a partition of unity", null)).toBe(false);
   });
 });

@@ -48,7 +48,6 @@ const ARXIV_GAMES_AND_XR = [
   String.raw`(digital|computer|mobile|online|multiplayer|serious) games?`,
   String.raw`gameplay`,
   String.raw`game (engines?|design|development|levels?|worlds?|agents?|characters?)`,
-  String.raw`players?`,
   String.raw`npcs?`,
   String.raw`non-player characters?`,
   String.raw`world models?`,
@@ -61,7 +60,7 @@ const ARXIV_GAMES_AND_XR = [
   String.raw`procedural (content )?generation`,
   String.raw`3d (assets?|scenes?|avatars?)`,
   String.raw`avatars?`,
-  String.raw`unity`,
+  String.raw`unity (engine|3d)`,
   String.raw`unreal engine`,
 ];
 
