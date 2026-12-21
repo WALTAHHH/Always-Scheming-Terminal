@@ -19,7 +19,7 @@ As of 2026-12-20. Last merge to `main`: 2026-12-19 (digest MCP card).
 - Live on Vercel; `main` deploys to production.
 
 ## Checks
-- `npm test`: 154 Vitest files, 1,671 tests, all pass (2026-12-21).
+- `npm test`: 155 Vitest files, 1,673 tests, all pass (2026-12-21).
 - `npm run typecheck` passes.
 - `npm run build` passes with placeholder Supabase variables (57 routes); it fails with none set.
 - `npm run lint`: ESLint with Next's recommended rules (`eslint.config.mjs`, decision 013). 0 errors, 153 warnings (2026-12-20), mostly `any` types and unused variables. `next build` also runs it, so a lint error fails the Vercel check.
