@@ -65,3 +65,22 @@ describe("isRecentEnough", () => {
     expect(isRecentEnough("not a date", now)).toBe(true);
   });
 });
+
+describe("arXiv filter", () => {
+  const hc = "https://export.arxiv.org/rss/cs.HC";
+  it("applies to both arXiv feed hosts", () => {
+    expect(keywordFilterFor(hc)).not.toBeNull();
+    expect(keywordFilterFor("https://rss.arxiv.org/rss/cs.GR")).not.toBeNull();
+  });
+  it("keeps video-game, XR and world-model papers", () => {
+    expect(keepForSource(hc, "LLM-driven NPCs for open-world video games", null)).toBe(true);
+    expect(keepForSource(hc, "Gaze input for mixed reality headsets", null)).toBe(true);
+    expect(keepForSource(hc, "Evaluating interactive world models", null)).toBe(true);
+  });
+  it("drops game theory and unrelated HCI papers", () => {
+    expect(keepForSource(hc, "Nash equilibria in repeated games", "A game-theoretic analysis of auctions.")).toBe(false);
+    expect(keepForSource(hc, "Accessibility of tax forms for older adults", null)).toBe(false);
+    expect(keepForSource(hc, "Learning in repeated auctions", "Two players choose strategies; each player's payoff...")).toBe(false);
+    expect(keepForSource("https://export.arxiv.org/rss/cs.GR", "Smooth blending with a partition of unity", null)).toBe(false);
+  });
+});
