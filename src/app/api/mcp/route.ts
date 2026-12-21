@@ -5,6 +5,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { requireApiKey } from "@/lib/api-auth";
 import { isDemoKeyOwner } from "@/lib/api-keys-shared";
+import { BRIEF_LIMIT_ERROR, RECENT_ONLY_NOTICE, countBrief, recentStart } from "@/lib/api-limits";
 import { BRIEF_MODEL, briefSources, retrieveBriefArticles, synthesizeBrief } from "@/lib/brief";
 import { companyNotFound, resolveCompany, rowsTaggedWith } from "@/lib/company-lookup";
 import { loadOwnership } from "@/lib/ownership-server";
@@ -39,8 +40,10 @@ const THEME_ENUM = z.enum(KNOWN_THEMES as [string, ...string[]]);
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 
-function textResult(value: unknown) {
-  return { content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }] };
+/** `notice` goes in its own block, so the first one stays the plain JSON answer. */
+function textResult(value: unknown, notice?: string) {
+  const texts = [JSON.stringify(value, null, 2), ...(notice ? [notice] : [])];
+  return { content: texts.map((text) => ({ type: "text" as const, text })) };
 }
 
 function errorResult(message: string) {
@@ -49,7 +52,12 @@ function errorResult(message: string) {
 
 // ── Build MCP server with tools ───────────────────────────────────────────────
 
-function buildMcpServer(keyOwner: string) {
+function buildMcpServer(key: { keyId: string; owner: string }) {
+  const keyOwner = key.owner;
+  // The public demo key reads recent stories and signals only.
+  const recentOnly = isDemoKeyOwner(keyOwner);
+  const notice = recentOnly ? RECENT_ONLY_NOTICE : undefined;
+  const startFrom = (asked?: string) => (recentOnly ? recentStart(asked) : asked);
   // Saved filters belong to an account; only a key a user made has one.
   const ownerUserId = userIdFromKeyOwner(keyOwner);
   const server = new McpServer({ name: "ast", version: "1.2.0" }, { instructions: SERVER_INSTRUCTIONS });
@@ -71,7 +79,8 @@ function buildMcpServer(keyOwner: string) {
       },
       annotations: { title: "Investment signals", ...READ_ONLY },
     },
-    async ({ limit = 10, min_score = 0.3, signal_type, company, since }) => {
+    async ({ limit = 10, min_score = 0.3, signal_type, company, since: askedSince }) => {
+      const since = startFrom(askedSince);
       const sb = makeSupabase();
       let entityId: string | null = null;
       if (company) {
@@ -95,7 +104,7 @@ function buildMcpServer(keyOwner: string) {
       let rows = (data ?? []) as RawSignalRow[];
       if (entityId) rows = rowsTaggedWith(rows, entityId);
       // Same fields and same-story merging as /api/v1/signals.
-      return textResult(shapeSignals(rows, { since }).slice(0, limit));
+      return textResult(shapeSignals(rows, { since }).slice(0, limit), notice);
     }
   );
 
@@ -113,7 +122,8 @@ function buildMcpServer(keyOwner: string) {
       },
       annotations: { title: "News items", ...READ_ONLY },
     },
-    async ({ limit = 20, date_from, date_to, min_importance, entity, theme }) => {
+    async ({ limit = 20, date_from: askedFrom, date_to, min_importance, entity, theme }) => {
+      const date_from = startFrom(askedFrom);
       const sb = makeSupabase();
       let entityId: string | null = null;
       if (entity) {
@@ -152,7 +162,7 @@ function buildMcpServer(keyOwner: string) {
         // An item that repeats no earlier story is its own origin.
         origin_cluster_id: item.origin_cluster_id ?? item.id,
       }));
-      return textResult(items);
+      return textResult(items, notice);
     }
   );
 
@@ -207,7 +217,7 @@ function buildMcpServer(keyOwner: string) {
           .order("created_at", { ascending: false })
           .limit(500);
         if (error) throw new Error(error.message);
-        signals = shapeSignals(rowsTaggedWith((data ?? []) as RawSignalRow[], found.id)).slice(0, signals_limit);
+        signals = shapeSignals(rowsTaggedWith((data ?? []) as RawSignalRow[], found.id), { since: startFrom() }).slice(0, signals_limit);
       }
 
       const { entity_aliases, ...profile } = found;
@@ -217,7 +227,7 @@ function buildMcpServer(keyOwner: string) {
         owners: ownership.owners,
         holdings: ownership.holdings,
         recent_signals: signals,
-      });
+      }, notice);
     }
   );
 
@@ -237,6 +247,7 @@ function buildMcpServer(keyOwner: string) {
       // Same rule as /api/v1/brief: the public demo key covers the free read
       // tools, not briefs, which spend on embeddings and Gemini.
       if (isDemoKeyOwner(keyOwner)) return errorResult(DEMO_KEY_BRIEF_ERROR);
+      if (!(await countBrief(key)).ok) return errorResult(BRIEF_LIMIT_ERROR);
       const sb = makeSupabase();
       const articles = await retrieveBriefArticles(sb, { query, k: Math.min(limit, 20), date_from, entity });
       const synthesis = await synthesizeBrief(query, articles);
@@ -311,8 +322,22 @@ export async function POST(request: NextRequest) {
   const authResult = await requireApiKey(request);
   if (authResult instanceof NextResponse) return authResult;
 
+  // Each request counts once against the key's limit, so it may carry one
+  // message. MCP dropped batches in its 2025-06-18 version.
+  const body = await request.clone().json().catch(() => null);
+  if (Array.isArray(body)) {
+    return NextResponse.json(
+      {
+        jsonrpc: "2.0",
+        id: null,
+        error: { code: -32600, message: "Batches are not supported. Send one JSON-RPC message per request." },
+      },
+      { status: 400 }
+    );
+  }
+
   try {
-    const server = buildMcpServer(authResult.owner);
+    const server = buildMcpServer(authResult);
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined, // stateless
       enableJsonResponse: true,      // return plain JSON, not SSE stream

@@ -19,3 +19,5 @@ Append-only. One dated line per decision, newest last.
 2026-12-21  Quickstart snippets on `/developers` are run against the live site, with the output in the PR. Cursor's and Claude Desktop's requests were sent without opening those apps.  (default)
 2026-12-21  Delete `mcp-server/`, the old local MCP server: 4 of the 7 tools, no `package.json`, not used by anything in the repo. `/api/mcp` replaces it.  (answered)
 2026-12-21  Link `/developers` from the signed-in profile menu, above API explorer, and from the API explorer. The home and sign-in pages still do not link it.  (answered)
+2026-12-21  Limit API use: requests per key, a lower limit and recent stories only for the demo key, the same for signals without a key, and a daily brief cap. See decisions/020.  (answered)
+2026-12-21  The numbers: 60 requests a minute per key, 20 per visitor without one, 7 days back, 50 briefs a day per account.  (default)

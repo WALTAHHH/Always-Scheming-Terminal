@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({
   owner: "public",
+  allowance: { ok: true } as { ok: true } | { ok: false; retryAfter: number },
   embed: vi.fn(async () => [] as number[]),
   /** Rows each table answers with, before filters. */
   tables: {} as Record<string, Array<Record<string, unknown>>>,
@@ -11,6 +12,10 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/api-auth", () => ({
   requireApiKey: vi.fn(async () => ({ ok: true, keyId: "k", owner: mocks.owner })),
+}));
+vi.mock("@/lib/api-limits", async (original) => ({
+  ...(await original<typeof import("@/lib/api-limits")>()),
+  countBrief: vi.fn(async () => mocks.allowance),
 }));
 vi.mock("@/lib/embeddings", () => ({ generateEmbedding: mocks.embed }));
 vi.mock("@supabase/supabase-js", () => ({
@@ -65,6 +70,7 @@ beforeEach(() => {
   mocks.tables = {};
   mocks.calls = [];
   mocks.owner = PERSONAL;
+  mocks.allowance = { ok: true };
   delete process.env.GOOGLE_AI_API_KEY;
 });
 
@@ -288,5 +294,63 @@ describe("MCP ast_brief", () => {
     const result = await callTool("ast_brief", { query: "Roblox this week" });
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toMatch(/unavailable/);
+  });
+});
+
+describe("limits", () => {
+  const signal = (id: string, daysAgo: number) => {
+    const at = new Date(Date.now() - daysAgo * 86_400_000).toISOString();
+    return {
+      id,
+      signal_type: "acquisition",
+      summary: id,
+      investment_relevance_score: 0.6,
+      created_at: at,
+      content: { id: `c-${id}`, title: `${id} story`, url: "", published_at: at, content_tags: [{ value: "Roblox", dimension: "company", entity_id: "rb" }] },
+    };
+  };
+
+  it("gives the demo key recent signals and items only, and says so", async () => {
+    mocks.tables = { signals: [signal("fresh", 1), signal("stale", 30)], entities: [roblox] };
+    const calls: Array<[string, Record<string, unknown>]> = [
+      ["ast_get_signals", { since: "2020-01-01" }],
+      ["ast_get_company", { company: "Roblox" }],
+    ];
+    for (const [tool, args] of calls) {
+      mocks.owner = "public";
+      const demo = await callTool(tool, args);
+      expect(demo.content[0].text, tool).toContain("fresh");
+      expect(demo.content[0].text, tool).not.toContain("stale");
+      expect(demo.content[1].text).toMatch(/last 7 days/);
+      mocks.owner = PERSONAL;
+      const own = await callTool(tool, args);
+      expect(own.content[0].text, tool).toContain("stale");
+      expect(own.content).toHaveLength(1);
+    }
+    mocks.owner = "public";
+    mocks.calls = [];
+    await callTool("ast_get_items", { date_from: "2020-01-01" });
+    const from = mocks.calls.find((c) => c[0] === "content" && c[1] === "gte")!;
+    expect(Date.now() - Date.parse(from[3] as string)).toBeLessThan(8 * 86_400_000);
+  });
+
+  it("stops briefs once the day's are used, before spending anything", async () => {
+    mocks.allowance = { ok: false, retryAfter: 60 };
+    const res = await callTool("ast_brief", { query: "Roblox" });
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toMatch(/50 briefs/);
+    expect(mocks.embed).not.toHaveBeenCalled();
+  });
+
+  it("refuses a batch, which would count many calls as one", async () => {
+    const res = await POST(
+      new NextRequest("http://x/api/mcp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+        body: JSON.stringify([{ jsonrpc: "2.0", id: 1, method: "tools/list" }]),
+      })
+    );
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.message).toMatch(/Batches are not supported/);
   });
 });

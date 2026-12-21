@@ -9,7 +9,9 @@
  */
 import openapi from "../../../public/api/v1/openapi.json";
 import { API_KEY_HELP } from "@/lib/api-auth";
-import { MAX_ACTIVE_KEYS } from "@/lib/api-keys";
+import { MAX_ACTIVE_KEYS, SELF_SERVE_RATE_LIMIT_RPM } from "@/lib/api-keys";
+import { RECENT_DAYS } from "@/lib/api-keys-shared";
+import { BRIEFS_PER_DAY, VISITOR_REQUESTS_PER_MINUTE } from "@/lib/api-limits";
 import { MCP_TOOLS } from "@/lib/mcp-tools";
 
 /** Production address, the same one the OpenAPI spec names. */
@@ -38,7 +40,7 @@ export const REST_SNIPPETS: Snippet[] = [
     id: "curl-signals",
     label: "Latest signals",
     code: `curl -H "Authorization: Bearer ${KEY}" \\\n  "${API_BASE}/signals?limit=3"`,
-    note: "Signals answer with or without a key, so this shows the shape of the data, not that your key works.",
+    note: `Without a key, signals go back ${RECENT_DAYS} days. With yours, all of them.`,
   },
   {
     id: "curl-items",
@@ -147,7 +149,8 @@ export const UNAUTHORIZED_EXAMPLE = json({
 export const ERRORS: { status: string; meaning: string }[] = [
   { status: "400", meaning: "A parameter has a bad value. /items also rejects any parameter it does not know, and names it." },
   { status: "401", meaning: "The key is missing, unknown or revoked. The body says how to send one and where to get it." },
-  { status: "403", meaning: "The demo key asked for a brief. Use your own key." },
+  { status: "403", meaning: "This needs your own key: a brief, or a signal by id from before the recent window." },
+  { status: "429", meaning: "Too many requests or briefs. The Retry-After header says how many seconds to wait." },
   { status: "502, 503", meaning: "The language model behind briefs failed or is unavailable. You get an error, never a made-up answer." },
 ];
 
@@ -161,8 +164,10 @@ function maxLimit(path: "/signals" | "/items"): number {
 const BRIEF_MAX =
   openapi.paths["/brief"].post.requestBody.content["application/json"].schema.properties.limit.maximum;
 
-/** Only limits the code enforces. Per-key rate limits and scopes are not enforced (decision 007), so they are not here. */
+/** Only limits the code enforces (decision 020). Scopes are not enforced (decision 007), so they are not here. */
 export const LIMITS: string[] = [
+  `Your own key: ${SELF_SERVE_RATE_LIMIT_RPM} requests a minute, and ${BRIEFS_PER_DAY} briefs a day for your account.`,
+  `No key, or the demo key: ${VISITOR_REQUESTS_PER_MINUTE} requests a minute, and stories and signals from the last ${RECENT_DAYS} days.`,
   `Up to ${MAX_ACTIVE_KEYS} active keys per account. Revoke one to make another.`,
   `Page size: up to ${maxLimit("/signals")} signals, ${maxLimit("/items")} items, and ${BRIEF_MAX} sources per brief.`,
   "Data refreshes once a day: news at 08:00 UTC, signals from 08:15 UTC. Polling more often returns the same data, so please cache it.",

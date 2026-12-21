@@ -6,18 +6,20 @@ Access to the web app is by invitation, so its pages redirect signed-out visitor
 
 ## Quick start for agents
 
-1. Try it with no key: `curl "https://terminal.always-scheming.com/api/v1/signals?limit=5&signal_type=acquisition"`
+1. Try it with no key (signals from the last 7 days): `curl "https://terminal.always-scheming.com/api/v1/signals?limit=5&signal_type=acquisition"`
 2. Get a key: API keys are tied to an account, and accounts are by invitation. Request access on the [sign-in page](https://terminal.always-scheming.com/auth/login); once in, create a key on your profile page (Plan & API). The key is shown once.
 3. Call the API with `Authorization: Bearer <key>`, for example `curl -H "Authorization: Bearer $AST_API_KEY" "https://terminal.always-scheming.com/api/v1/items?limit=5"`
 4. Or connect over MCP (streamable HTTP, same key). In Claude Code: `claude mcp add --transport http ast https://terminal.always-scheming.com/api/mcp --header "Authorization: Bearer $AST_API_KEY"`. Clients that take a JSON config (Cursor and others): `{"mcpServers": {"ast": {"url": "https://terminal.always-scheming.com/api/mcp", "headers": {"Authorization": "Bearer <key>"}}}}`
 
-Errors are JSON with an `error` message: 401 for a missing or unknown key (the body says where keys come from), 400 for a bad parameter, 403 when the public demo key calls a brief, 502 or 503 when the brief's language model fails.
+Errors are JSON with an `error` message: 401 for a missing or unknown key (the body says where keys come from), 400 for a bad parameter, 403 for something that needs your own key, 429 for too many requests (wait for the `Retry-After` seconds), 502 or 503 when the brief's language model fails.
+
+Limits: 60 requests a minute per key and 50 briefs a day per account. Without a key, or with the public demo key: 20 requests a minute, and stories and signals from the last 7 days (the answer carries a `notice`).
 
 ## API
 
 - [OpenAPI specification](https://terminal.always-scheming.com/api/v1/openapi.json): the REST API under `/api/v1`, with request and response schemas
-- [Signals](https://terminal.always-scheming.com/api/v1/signals): `GET /api/v1/signals`, no key needed. Investment signals with type, relevance score and tagged companies; filter by `signal_type`, `company`, `min_score`, `since`, `until`
-- Signal by id: `GET /api/v1/signals/{id}`, no key needed
+- [Signals](https://terminal.always-scheming.com/api/v1/signals): `GET /api/v1/signals`, no key needed for the last 7 days. Investment signals with type, relevance score and tagged companies; filter by `signal_type`, `company`, `min_score`, `since`, `until`
+- Signal by id: `GET /api/v1/signals/{id}`, no key needed for the last 7 days
 - [Health](https://terminal.always-scheming.com/api/v1/health): `GET /api/v1/health`, no key needed
 - Items: `GET /api/v1/items`, key needed. News items with source, date, tags and scores. Filter with `min_importance` (0 to 1) and `theme` (e.g. `world-models`); page with `cursor` (pass `next_cursor` back); `total` is the full match count; items with the same `origin_cluster_id` report the same story
 - Entities: `GET /api/v1/entities`, key needed. Gaming companies with tickers, segments, aliases and ownership

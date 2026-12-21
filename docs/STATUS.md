@@ -12,6 +12,7 @@ As of 2026-12-21. Last merge to `main`: 2026-12-21 (developer page).
 - A 401 says how to send the key, where keys come from, and links `llms.txt`, with a `WWW-Authenticate: Bearer` header.
 - REST API under `/api/v1` with API keys; API explorer page; OpenAPI spec (`public/api/v1/openapi.json`, absolute server URL, brief documented; `src/app/api/v1/openapi.json/spec.test.ts` checks it names only existing routes). `/signals` and `/items` answer 400 for an unknown `signal_type` or a bad `limit`. `/items` returns each item's `importance_score` and takes `min_importance`; it answers 400 for any parameter it does not know (`offset` included); its cursor is opaque and carries the last row's `published_at` and `id`, so rows that share a timestamp are not skipped (a bare timestamp cursor from before Dec 2026 still works the old way); `count` is the rows on the page and `total` the exact match count. Each item carries `origin_cluster_id`, the first item of its story (its own id when it repeats none), so an agent can count independent origins; MCP `ast_get_items` returns it too. `/items` also takes `theme`, including the frontier themes the AI tagger sets from what an article is about, never from keywords (`FRONTIER_THEMES` in `src/lib/tagger.ts`: world-models, voice-ai, smart-glasses, xr-input, ai-dev-tools, ai-game-creation, generative-npcs, patents). The tagger drops any theme it returns that is not on its list. Since 2026-12-21 the AI tagger also picks platforms and categories from the rule lists, from what the article is about (decision 018); about a fifth of items still have nothing to tag (no tracked company, no matching platform, category or theme). Items ingested before Dec 2026 carry no frontier themes. Signed-in users make and revoke their own keys on `/profile` (up to 3 active; decision 007).
 - Developer page at `/developers` (decision 019): quickstart for REST, Claude Code, Claude Desktop and Cursor, example questions, reference, errors and limits. Public (exact path only), `noindex` by meta tag, header and `robots.txt` until the flag in `src/app/developers/visibility.ts` changes, listed in `llms.txt`, and linked for signed-in readers from the profile menu and the API explorer. Its tool list comes from `src/lib/mcp-tools.ts`, which the MCP server registers from, and its endpoint list from the OpenAPI spec. Tests compare `mcp.json` and `llms.txt` with that tool list, and the spec with the real routes.
+- Request limits on the API and MCP server (decision 020): 60 requests a minute per key (`api_keys.rate_limit_rpm`) and 50 briefs a day per account; with no key or the demo key, 20 requests a minute per visitor and stories and signals from the last 7 days. Counts are in Postgres (migration 038) with a per-instance fallback.
 - Invite-gated sign-in, access requests, and an admin tab (sources, entities, invites, pipeline). Admin > Entities edits aliases, ticker, segment and owners, and folds one entity into another.
 - Invite and password-reset email links land on `/auth/set-password`, which signs the person in and asks for a password. All of them use the implicit flow (tokens in the URL hash), so a link works in any browser, not only the one that asked for it.
 - Profile page (redesign merged as PR #201), watchlists, alerts and email digests. Settings include theme and ticker speed. The weekly digest ends with a card that invites readers to connect an agent over MCP (server URL, a link to make an API key, the setup guide), with an example question about a company from that digest.
@@ -20,7 +21,7 @@ As of 2026-12-21. Last merge to `main`: 2026-12-21 (developer page).
 - Live on Vercel; `main` deploys to production.
 
 ## Checks
-- `npm test`: 157 Vitest files, 1,707 tests, all pass (2026-12-21).
+- `npm test`: 159 Vitest files, 1,722 tests, all pass (2026-12-21).
 - `npm run typecheck` passes.
 - `npm run build` passes with placeholder Supabase variables (58 routes); it fails with none set.
 - `npm run lint`: ESLint with Next's recommended rules (`eslint.config.mjs`, decision 013). 0 errors, 153 warnings (2026-12-20), mostly `any` types and unused variables. `next build` also runs it, so a lint error fails the Vercel check.
@@ -29,14 +30,14 @@ As of 2026-12-21. Last merge to `main`: 2026-12-21 (developer page).
 ## Constraints
 - Public repo. `main` is protected by ruleset `protect-main`: PR required, Code Owner review on the paths in `.github/CODEOWNERS`, Vercel check, squash only, linear history, no bypass.
 - Cloud PRs are authored as `WALTAHHH` and cannot get Code Owner approval; code-owned changes go through `waltahhh-claude` on Matt's PC.
-- Matt runs SQL on the live database. Migration files `003` to `036`, with `011` used twice; `030` to `035` are applied live (Matt; `035` dropped `entities.parent_id` on 2026-12-16). `036` (saved filters) and `037` (`content.origin_cluster_id`) applied by Matt on 2026-12-20. The next free number is `038`.
+- Matt runs SQL on the live database. Migration files `003` to `038`, with `011` used twice; `030` to `035` are applied live (Matt; `035` dropped `entities.parent_id` on 2026-12-16). `036` (saved filters) and `037` (`content.origin_cluster_id`) applied by Matt on 2026-12-20. The next free number is `038`.
 - Ingestion and signal extraction run once a day (Vercel crons at 08:00 and 08:15 UTC).
 - Supabase project ref `ekynojgesnxhjtblwbyq`.
 
 ## Next up
 - Launch gate: Matt uses AST himself regularly (`docs/context.md`).
 - Brief quality: skip the model call when nothing relevant matches. `match_content` has no similarity floor and returns one row per signal; fixing it needs a migration Matt runs.
-- Agent-first review (2026-12-18): MCP tool fixes and clearer errors are built (decision 014). Still proposed, waiting on Matt: a key path for developers, per-key rate limits, OAuth on MCP for Claude.ai and ChatGPT, and MCP registry listing.
+- Agent-first review (2026-12-18): MCP tool fixes and clearer errors are built (decision 014). Still proposed, waiting on Matt: a key path for developers, OAuth on MCP for Claude.ai and ChatGPT, and MCP registry listing.
 - Tester outreach, gated on quality.
 - Phase 2: make `AI review` a required check in `protect-main` once it has run on a few more PRs (decision 012 lists the setup). Matt's step; the cloud proxy refuses ruleset writes.
 - Bring lint warnings down (157 on 2026-12-18), then make `no-explicit-any` an error again (decision 013).

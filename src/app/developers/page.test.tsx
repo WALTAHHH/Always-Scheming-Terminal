@@ -173,7 +173,7 @@ describe("/developers matches the code", () => {
     expect(at("/api/admin/extract-signals")).toBe("15 8 * * *");
   });
 
-  it("makes no claim about rate limits, scopes or price", () => {
-    expect(pageText()).not.toMatch(/rate.?limit|requests? (a|per) minute|req\/min|scopes?\b|pric(e|ing)|\$\d|free tier|paid/i);
+  it("makes no claim about scopes or price", () => {
+    expect(pageText()).not.toMatch(/scopes?\b|pric(e|ing)|\$\d|free tier|paid/i);
   });
 });

@@ -24,7 +24,7 @@ An investment-intelligence layer for the gaming industry: a free news feed, a pa
 The only CI workflow is `AI review` (`.github/workflows/ai-review.yml`, decision 012): Claude reviews each non-draft PR read-only and `github-actions[bot]` posts the verdict. It does not run tests. The Vercel preview build is the other check.
 
 ## Sensitive paths (Matt approves the PR)
-`.github/CODEOWNERS` is the list, and the `protect-main` ruleset enforces it: a PR that touches any of these paths cannot merge without Matt's Code Owner review. In short: `.github/`, auth and session code (`src/middleware.ts`, `src/lib/*-auth.ts`, `src/lib/supabase*.ts`, `src/app/auth/`, `src/app/api/auth/`), admin, ingest, sources, request-access and MCP routes, `supabase/`, `vercel.json`, `next.config.ts`, and `public/.well-known/`.
+`.github/CODEOWNERS` is the list, and the `protect-main` ruleset enforces it: a PR that touches any of these paths cannot merge without Matt's Code Owner review. In short: `.github/`, auth and session code (`src/middleware.ts`, `src/lib/*-auth.ts`, the API limits (`src/lib/api-limits.ts`, `src/lib/api-keys-shared.ts`), `src/lib/supabase*.ts`, `src/app/auth/`, `src/app/api/auth/`), admin, ingest, sources, request-access and MCP routes, `supabase/`, `vercel.json`, `next.config.ts`, and `public/.well-known/`.
 
 A cloud PR is authored as `WALTAHHH`, and GitHub does not let the author approve, so a cloud PR on a code-owned path cannot merge. For those, push the branch from cloud, then open the PR as `waltahhh-claude` from Matt's PC. PRs that touch no code-owned path need no approval: merge after a separate review and a green Vercel check.
 

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
+import { API_KEY_HELP, requireSignalAccess } from "@/lib/api-auth";
+import { RECENT_ONLY_NOTICE, recentCutoff } from "@/lib/api-limits";
 
 export const runtime = "nodejs";
 
@@ -8,9 +10,12 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const access = await requireSignalAccess(request);
+  if (access instanceof NextResponse) return access;
+
   const { id } = await params;
   const supabase = createClient<Database>(supabaseUrl, supabaseKey);
   const { data, error } = await supabase
@@ -31,6 +36,11 @@ export async function GET(
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const d = data as any;
+  const publishedAt = Date.parse(d.content?.published_at ?? "");
+  if (access.recentOnly && !(publishedAt >= Date.parse(recentCutoff()))) {
+    return NextResponse.json({ error: RECENT_ONLY_NOTICE, ...API_KEY_HELP }, { status: 403 });
+  }
+
   const companyTags = (d.content?.content_tags || [])
     .filter((t: any) => t.dimension === "company" && t.entity_id !== null)
     .map((t: any) => t.value);

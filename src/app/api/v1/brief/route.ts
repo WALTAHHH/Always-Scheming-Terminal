@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/database.types';
 import { requireApiKey } from '@/lib/api-auth';
 import { isDemoKeyOwner } from '@/lib/api-keys-shared';
+import { BRIEF_LIMIT_ERROR, countBrief, tooManyRequests } from '@/lib/api-limits';
 import { BRIEF_MODEL, briefSources, retrieveBriefArticles, synthesizeBrief } from '@/lib/brief';
 
 export const runtime = 'nodejs';
@@ -35,6 +36,10 @@ export async function POST(request: Request) {
   if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1) {
     return NextResponse.json({ error: `limit must be a whole number of at least 1 (values above 20 are capped); got ${JSON.stringify(limit)}` }, { status: 400 });
   }
+
+  // Counted once the request is valid and before anything is spent.
+  const allowance = await countBrief(auth);
+  if (!allowance.ok) return tooManyRequests(BRIEF_LIMIT_ERROR, allowance.retryAfter);
 
   const supabase = createClient<Database>(supabaseUrl, supabaseKey);
   const k = Math.min(limit, 20);

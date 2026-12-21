@@ -10,7 +10,7 @@ API keys were made by hand in the `api_keys` table. A self-serve form unblocks t
 - Up to 3 active keys per user. Each key is `ast_` + 48 hex characters. Only its sha256 hash is stored, the same form `requireApiKey` checks. The raw key is shown once.
 - `owner` is `user:<auth user id>`, so self-serve keys never collide with hand-made keys, whose owners are free-text names.
 - `label` is the user's name for the key plus its last 4 characters, so lists can tell keys apart without storing more of the key.
-- Scope `items:read` and 60 requests a minute, the table defaults. Scopes and the rate limit are not enforced yet.
+- Scope `items:read` and 60 requests a minute, the table defaults. Scopes are not enforced yet; the rate limit is since decision 020.
 - The 3-key limit is a count then an insert, so two requests at the same moment can pass it. Acceptable for now; a Postgres function would make it exact.
 - Revoking sets `revoked_at`; rows are never deleted.
 - The routes (`/api/user/api-keys`) verify the user with `auth.getUser()`, not the session cookie alone, and filter every query by owner.

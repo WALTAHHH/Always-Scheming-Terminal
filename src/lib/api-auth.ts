@@ -2,6 +2,9 @@ import { createClient } from "@supabase/supabase-js";
 import type { Database } from "./database.types";
 import { NextResponse, after } from "next/server";
 import { createHash } from "crypto";
+import { isDemoKeyOwner } from "./api-keys-shared";
+import { VISITOR_REQUESTS_PER_MINUTE, countKeyRequest, countVisitorRequest, tooManyRequests } from "./api-limits";
+import { currentUserId } from "./current-user";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -31,9 +34,13 @@ export function unauthorized(error: string, code: "invalid_request" | "invalid_t
   );
 }
 
+const VISITOR_ERROR = `Without your own key you can make ${VISITOR_REQUESTS_PER_MINUTE} requests a minute. Wait for the Retry-After seconds, then go on.`;
+
 /**
  * Validate Bearer token from Authorization header against api_keys table.
- * Returns { ok: true, keyId, owner } on success, or a NextResponse 401/503 on failure.
+ * Returns { ok: true, keyId, owner } on success, or a NextResponse 401/429/503 on failure.
+ * Each call counts against the key's requests a minute; the shared demo key
+ * counts per visitor instead (decision 020).
  */
 export async function requireApiKey(
   request: Request
@@ -68,6 +75,17 @@ export async function requireApiKey(
     return NextResponse.json({ error: "Auth service unavailable" }, { status: 503 });
   }
 
+  const demo = isDemoKeyOwner(apiKey.owner);
+  const limit = demo ? await countVisitorRequest(request) : await countKeyRequest(apiKey.id, apiKey.rate_limit_rpm);
+  if (!limit.ok) {
+    return tooManyRequests(
+      demo
+        ? `${VISITOR_ERROR} Your own key allows more.`
+        : `This key allows ${apiKey.rate_limit_rpm} requests a minute. Wait for the Retry-After seconds, then go on.`,
+      limit.retryAfter
+    );
+  }
+
   // Record last_used_at after the response is sent. A bare un-awaited
   // promise was dropped when the serverless function froze, so the column
   // stayed empty (ast_brief walkthrough, 2026-12-19). after() keeps the
@@ -91,4 +109,23 @@ export async function requireApiKey(
   }
 
   return { ok: true, keyId: apiKey.id, owner: apiKey.owner };
+}
+
+/**
+ * Who may read signals, and how far back. A key is checked like anywhere else.
+ * Without one, a signed-in reader (the web app's signals panel) sees all of
+ * them; anyone else, and the demo key, sees recent ones only.
+ */
+export async function requireSignalAccess(
+  request: Request
+): Promise<{ ok: true; recentOnly: boolean } | NextResponse> {
+  if (request.headers.has("authorization")) {
+    const auth = await requireApiKey(request);
+    return auth instanceof NextResponse ? auth : { ok: true, recentOnly: isDemoKeyOwner(auth.owner) };
+  }
+  // A failed session check means signed out, never full access.
+  if (await currentUserId().catch(() => null)) return { ok: true, recentOnly: false };
+  const limit = await countVisitorRequest(request);
+  if (!limit.ok) return tooManyRequests(`${VISITOR_ERROR} A key allows more.`, limit.retryAfter);
+  return { ok: true, recentOnly: true };
 }
