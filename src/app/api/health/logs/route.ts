@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { requireAdmin } from "@/lib/admin-auth";
 
 function getSupabase() {
   return createClient(
@@ -9,7 +10,12 @@ function getSupabase() {
   );
 }
 
+// Ingestion logs (per-source fetch counts and error text) are for the admin
+// health tab only.
 export async function GET(req: NextRequest) {
+  const auth = await requireAdmin();
+  if (auth instanceof NextResponse) return auth;
+
   const supabase = getSupabase();
   const { searchParams } = req.nextUrl;
 
