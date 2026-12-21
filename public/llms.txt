@@ -35,7 +35,7 @@ Errors are JSON with an `error` message: 401 for a missing or unknown key (the b
 
 ## Web app
 
-- [Developers](https://terminal.always-scheming.com/developers): no sign-in needed. How to get a key and connect over REST or MCP, with setup for Claude Code and Cursor
+- [Developers](https://terminal.always-scheming.com/developers): no sign-in needed. How to get a key and connect over REST or MCP, with setup for Claude Code, Claude Desktop and Cursor
 - [Sign in](https://terminal.always-scheming.com/auth/login): sign in or request access
 - Feed (`/`): stories ranked by relevance beside a signals briefing; a company drawer shows quotes, news and ownership
 - Markets (`/companies`): gaming companies by segment with quotes, a watchlist, and benchmarks (S&P 500, Nasdaq 100 and gaming ETFs)

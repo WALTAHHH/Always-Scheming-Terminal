@@ -16,4 +16,4 @@ Append-only. One dated line per decision, newest last.
 2026-12-21  `/developers` carries no prices or plan names: "Early access, invite-gated".  (default)
 2026-12-21  `/developers` states only limits the code enforces, so no per-key rate limits or scopes.  (default)
 2026-12-21  Example questions on `/developers` use Tencent and Roblox; Matt picks any others.  (default)
-2026-12-21  Quickstart snippets on `/developers` are run against the live site, with the output in the PR. Cursor's was sent as its HTTP request, not from Cursor.  (default)
+2026-12-21  Quickstart snippets on `/developers` are run against the live site, with the output in the PR. Cursor's and Claude Desktop's requests were sent without opening those apps.  (default)
