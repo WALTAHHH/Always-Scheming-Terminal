@@ -158,6 +158,20 @@ describe("sweepUntaggedItems", () => {
     expect(calls.some((c) => c.op === "update" || c.op === "upsert")).toBe(false);
   });
 
+  it("counts an item once in failed when both its AI call and its save fail", async () => {
+    const { db } = fakeDb([[row("a", 0)]]);
+    db.from = ((orig) => (t: string) => {
+      const b = orig(t) as Record<string, unknown>;
+      if (t === "content") b.update = () => ({ eq: () => Promise.resolve({ error: { message: "write refused" } }) });
+      return b;
+    })(db.from);
+    const res = await sweepUntaggedItems(db, {
+      tagger: async () => ({ company: [], theme: [], error: "HTTP 429" }),
+    });
+    expect(res).toMatchObject({ attempted: 1, nowTagged: 0, failed: 1 });
+    expect(res.errors).toEqual(["HTTP 429", "content.tags update failed: write refused"]);
+  });
+
   it("counts a failed AI call with nothing to save as failed, not as no tag found", async () => {
     const { db } = fakeDb([[{ ...row("a", 0), title: "Hello", body: null }]]);
     const res = await sweepUntaggedItems(db, {

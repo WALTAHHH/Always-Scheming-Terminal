@@ -355,8 +355,10 @@ function HealthDashboard({ sources, logs, onRefresh }: { sources: SourceRow[]; l
   }, [activeSources, hSortField, hSortDir]);
 
   // Recent run stats
-  const recentErrors = logs.filter((l) => !l.success);
-  const lastRunTime = logs.length > 0 ? logs[0].started_at : null;
+  // Source runs only: the untagged sweep logs a row with no source.
+  const sourceLogs = logs.filter((l) => l.source_id !== null);
+  const recentErrors = sourceLogs.filter((l) => !l.success);
+  const lastRunTime = sourceLogs.length > 0 ? sourceLogs[0].started_at : null;
 
   // Get logs for a specific source
   const logsForSource = (sourceId: string) =>

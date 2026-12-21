@@ -33,12 +33,15 @@ export async function GET() {
     .from("ingestion_logs")
     .select("*")
     .gte("started_at", oneDayAgo)
+    // Source runs only: the untagged sweep logs a row with no source.
+    .not("source_id", "is", null)
     .order("started_at", { ascending: false });
 
   // Get the most recent run timestamp
   const { data: lastRun } = await supabase
     .from("ingestion_logs")
     .select("started_at")
+    .not("source_id", "is", null)
     .order("started_at", { ascending: false })
     .limit(1)
     .single();

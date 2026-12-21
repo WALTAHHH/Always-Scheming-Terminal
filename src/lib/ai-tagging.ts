@@ -311,7 +311,8 @@ export async function sweepUntaggedItems(
       await saveTags(supabase, { id: row.id, title: row.title, body: row.body, tags: EMPTY_TAGS }, merged);
       result.nowTagged++;
     } catch (err) {
-      result.failed++;
+      // An item counts once in `failed`, even if its AI call failed too.
+      if (!ai.error) result.failed++;
       note(err instanceof Error ? err.message : String(err));
     }
   });

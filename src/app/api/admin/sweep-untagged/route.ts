@@ -22,7 +22,7 @@ async function run(): Promise<NextResponse> {
       deadline: startedAt + SWEEP_BUDGET_MS,
       concurrency: 8,
     });
-    await supabase.from("ingestion_logs").insert({
+    const { error: logError } = await supabase.from("ingestion_logs").insert({
       source_id: null,
       fetched: sweep.untagged,
       inserted: sweep.nowTagged,
@@ -30,16 +30,18 @@ async function run(): Promise<NextResponse> {
       success: true,
       duration_ms: Date.now() - startedAt,
     });
-    return NextResponse.json({ ok: true, summary: sweep });
+    if (logError) console.error("[sweep-untagged] log insert failed:", logError.message);
+    return NextResponse.json({ ok: true, summary: sweep, logged: !logError });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error("[sweep-untagged] failed:", msg);
-    await supabase.from("ingestion_logs").insert({
+    const { error: logError } = await supabase.from("ingestion_logs").insert({
       source_id: null,
       errors: [`Untagged sweep failed: ${msg}`],
       success: false,
       duration_ms: Date.now() - startedAt,
     });
+    if (logError) console.error("[sweep-untagged] log insert failed:", logError.message);
     return NextResponse.json({ ok: false, error: msg }, { status: 500 });
   }
 }

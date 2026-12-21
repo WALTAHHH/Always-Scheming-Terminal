@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   requireAdmin: vi.fn(),
   sweep: vi.fn(),
   inserts: [] as unknown[],
+  insertError: null as { message: string } | null,
 }));
 
 vi.mock("@/lib/admin-auth", () => ({ requireAdmin: () => mocks.requireAdmin() }));
@@ -20,7 +21,7 @@ vi.mock("@supabase/supabase-js", () => ({
     from: (table: string) => ({
       insert: (row: unknown) => {
         mocks.inserts.push({ table, row });
-        return Promise.resolve({ error: null });
+        return Promise.resolve({ error: mocks.insertError });
       },
     }),
   }),
@@ -41,6 +42,7 @@ beforeEach(() => {
   mocks.requireAdmin.mockReset();
   mocks.sweep.mockReset();
   mocks.inserts.length = 0;
+  mocks.insertError = null;
   mocks.requireAdmin.mockResolvedValue(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
   mocks.sweep.mockResolvedValue(sweepResult);
 });
@@ -91,7 +93,7 @@ describe("/api/admin/sweep-untagged run", () => {
     const before = Date.now();
     const res = await GET(req("GET", withSecret));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, summary: sweepResult });
+    expect(await res.json()).toEqual({ ok: true, summary: sweepResult, logged: true });
 
     const opts = mocks.sweep.mock.calls[0][1] as { max: number; deadline: number; concurrency: number };
     expect(opts.max).toBe(SWEEP_MAX_ITEMS);
@@ -126,8 +128,17 @@ describe("/api/admin/sweep-untagged run", () => {
     });
   });
 
-  it("sweepLogLines puts the counts first, then the errors", () => {
-    expect(sweepLogLines({ ...sweepResult, errors: [] })).toHaveLength(1);
+  it("reports logged: false when the log insert is rejected", async () => {
+    mocks.insertError = { message: "permission denied" };
+    const res = await GET(req("GET", withSecret));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, logged: false });
+  });
+
+  it("sweepLogLines gives only the counts line when there are no errors", () => {
+    expect(sweepLogLines({ ...sweepResult, errors: [] })).toEqual([
+      "Untagged sweep: 351 untagged, 351 retried, 300 now tagged, 40 no tag found, 11 failed",
+    ]);
   });
 });
 

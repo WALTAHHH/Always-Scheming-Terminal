@@ -8,6 +8,7 @@ Card C2 asked for fewer than 3% of items older than 24 hours to be untagged. On 
 ## Decision
 - `/api/admin/sweep-untagged` runs `sweepUntaggedItems` on its own Vercel cron at 08:30 UTC, after ingest (08:00) and signal extraction (08:15). It has a 300-second function limit, stops starting AI calls after 240 seconds, retries up to 400 items with 8 calls at a time, and accepts the `CRON_SECRET` bearer (GET or POST) or an admin session (POST).
 - Each run writes one `ingestion_logs` row with no source: untagged, retried, now tagged, no tag found, failed, and up to 5 distinct error messages.
+- `/api/health` and the admin health tab count only rows with a source, so the sweep row does not hide a failed ingest as the latest run.
 - The sweep counts items where the AI answered and neither it nor the rules found a tag (`noTagsFound`), apart from failed calls.
 - Ingest no longer runs either sweep.
 
