@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { safeRedirectTarget } from "@/lib/safe-redirect";
 import { SET_PASSWORD_PATH } from "@/lib/auth-link";
-import { DEVELOPERS_INDEXABLE, DEVELOPERS_PATH } from "@/app/developers/visibility";
+import { DEVELOPERS_INDEXABLE } from "@/app/developers/visibility";
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -38,9 +38,10 @@ export async function middleware(request: NextRequest) {
   }
 
   // Public page: /developers says how to get a key and connect an agent
-  // (decision 019). Exact match only. While DEVELOPERS_INDEXABLE is false a
+  // (decision 019). Exact match only, and spelled out here so that opening a
+  // path always changes this code-owned file. While DEVELOPERS_INDEXABLE is false a
   // header tells crawlers not to list it.
-  if (pathname === DEVELOPERS_PATH) {
+  if (pathname === "/developers") {
     const response = NextResponse.next();
     if (!DEVELOPERS_INDEXABLE) {
       response.headers.set("X-Robots-Tag", "noindex, nofollow");
