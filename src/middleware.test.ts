@@ -164,3 +164,23 @@ describe("middleware email-link forwarding", () => {
     expect(isPassThrough(res)).toBe(true);
   });
 });
+
+describe("middleware public /developers", () => {
+  const get = (path: string) => middleware(new NextRequest(`https://terminal.always-scheming.com${path}`));
+
+  it("lets a signed-out visitor through, and tells crawlers not to index it", async () => {
+    const res = await get("/developers");
+    expect(isPassThrough(res)).toBe(true);
+    expect(res.headers.get("location")).toBeNull();
+    expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+  });
+
+  it.each(["/developers/anything-else", "/developers-now", "/companies", "/api-explorer", "/profile"])(
+    "still sends a signed-out visitor from %s to sign-in",
+    async (path) => {
+      const res = await get(path);
+      expect(res.status).toBe(307);
+      expect(new URL(res.headers.get("location")!).pathname).toBe("/auth/login");
+    }
+  );
+});

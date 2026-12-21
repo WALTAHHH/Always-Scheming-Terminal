@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { ThemeToggle } from "@/components/Header";
 import { DISCOVERY } from "@/lib/site-metadata";
 import CodeBlock from "./CodeBlock";
+import { DEVELOPERS_INDEXABLE } from "./visibility";
 import {
   ENDPOINTS,
   ERRORS,
@@ -21,8 +22,7 @@ import {
 export const metadata: Metadata = {
   title: "Developers | Always Scheming Terminal",
   description: "Connect an agent to Always Scheming Terminal over REST or MCP.",
-  // Not for search engines until Matt says so (decision 019).
-  robots: { index: false, follow: false },
+  robots: { index: DEVELOPERS_INDEXABLE, follow: DEVELOPERS_INDEXABLE },
 };
 
 const LINK = "text-ast-accent underline underline-offset-4 hover:text-ast-text transition-colors";
