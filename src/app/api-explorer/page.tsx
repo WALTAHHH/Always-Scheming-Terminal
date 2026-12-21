@@ -344,6 +344,13 @@ export default function ApiExplorerPage() {
                 <>No key set. Paste one below to try the endpoints that need a key.</>
               )}
             </p>
+            <p className="text-xs text-ast-muted">
+              Connecting an agent? Setup is on the{" "}
+              <Link href="/developers" className="text-ast-accent underline underline-offset-4 hover:text-ast-text transition-colors">
+                developer page
+              </Link>
+              .
+            </p>
             <div className="space-y-2">
               {signedIn ? (
                 <a
