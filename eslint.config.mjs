@@ -13,7 +13,6 @@ const eslintConfig = [
       "coverage/**",
       "out/**",
       "next-env.d.ts",
-      "mcp-server/dist/**",
       "wireframes/**",
     ],
   },
