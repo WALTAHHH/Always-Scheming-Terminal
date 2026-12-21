@@ -77,7 +77,7 @@ describe("/developers snippets", () => {
       expect(s.code).toContain(`Authorization: Bearer ${content.KEY}`);
       expect(s.code).toContain("https://terminal.always-scheming.com/api/v1/");
     }
-    expect(content.MCP_SNIPPETS.map((s) => s.label)).toEqual(["Claude Code", "Claude Desktop", "Cursor"]);
+    expect(content.MCP_SNIPPETS.map((s) => s.label)).toEqual(["Claude Code", "Cursor"]);
     for (const s of content.MCP_SNIPPETS) {
       expect(s.code).toContain("https://terminal.always-scheming.com/api/mcp");
       expect(s.code).toContain(`Bearer ${content.KEY}`);

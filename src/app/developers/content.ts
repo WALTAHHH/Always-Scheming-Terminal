@@ -58,22 +58,6 @@ export const MCP_SNIPPETS: Snippet[] = [
     note: "Run it in a terminal, then type /mcp in Claude Code to see the connection.",
   },
   {
-    id: "mcp-claude-desktop",
-    label: "Claude Desktop",
-    code: json({
-      mcpServers: {
-        ast: {
-          command: "npx",
-          // No space after "Authorization:". Claude Desktop on Windows splits
-          // arguments at spaces, so the value with a space goes in env.
-          args: ["-y", "mcp-remote", MCP_URL, "--header", "Authorization:${AUTH_HEADER}"],
-          env: { AUTH_HEADER: `Bearer ${KEY}` },
-        },
-      },
-    }),
-    note: "Settings, Developer, Edit Config opens claude_desktop_config.json. This uses the mcp-remote package, so Node.js must be installed. Restart Claude Desktop after saving.",
-  },
-  {
     id: "mcp-cursor",
     label: "Cursor",
     code: json({ mcpServers: { ast: { url: MCP_URL, headers: { Authorization: `Bearer ${KEY}` } } } }),
