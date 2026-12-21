@@ -36,7 +36,7 @@ As of 2026-12-21. Last merge to `main`: 2026-12-21 (developer page).
 ## Next up
 - Launch gate: Matt uses AST himself regularly (`docs/context.md`).
 - Brief quality: skip the model call when nothing relevant matches. `match_content` has no similarity floor and returns one row per signal; fixing it needs a migration Matt runs.
-- Agent-first review (2026-12-18): MCP tool fixes and clearer errors are built (decision 014). Still proposed, waiting on Matt: a key path for developers, per-key rate limits, OAuth on MCP for Claude.ai and ChatGPT, MCP registry listing, and tidying the local `mcp-server/` (no `package.json`, still 4 tools).
+- Agent-first review (2026-12-18): MCP tool fixes and clearer errors are built (decision 014). Still proposed, waiting on Matt: a key path for developers, per-key rate limits, OAuth on MCP for Claude.ai and ChatGPT, and MCP registry listing.
 - Tester outreach, gated on quality.
 - Phase 2: make `AI review` a required check in `protect-main` once it has run on a few more PRs (decision 012 lists the setup). Matt's step; the cloud proxy refuses ruleset writes.
 - Bring lint warnings down (157 on 2026-12-18), then make `no-explicit-any` an error again (decision 013).

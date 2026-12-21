@@ -42,5 +42,3 @@ qa-session-cookies.json
 # typescript
 *.tsbuildinfo
 next-env.d.ts
-mcp-server/node_modules/
-mcp-server/dist/

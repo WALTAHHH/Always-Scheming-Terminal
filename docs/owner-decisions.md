@@ -17,3 +17,4 @@ Append-only. One dated line per decision, newest last.
 2026-12-21  `/developers` states only limits the code enforces, so no per-key rate limits or scopes.  (default)
 2026-12-21  Example questions on `/developers` use Tencent and Roblox; Matt picks any others.  (default)
 2026-12-21  Quickstart snippets on `/developers` are run against the live site, with the output in the PR. Cursor's and Claude Desktop's requests were sent without opening those apps.  (default)
+2026-12-21  Delete `mcp-server/`, the old local MCP server: 4 of the 7 tools, no `package.json`, not used by anything in the repo. `/api/mcp` replaces it.  (answered)

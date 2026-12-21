@@ -15,7 +15,7 @@ function files(dir: string): string[] {
 
 describe('source code', () => {
   it('contains no personal API key', () => {
-    const roots = ['src', 'mcp-server', 'public', 'scripts'];
+    const roots = ['src', 'public', 'scripts'];
     const hits = roots
       .flatMap((root) => files(join(process.cwd(), root)))
       .filter((f) => /\.(ts|tsx|js|mjs|json|md|txt)$/.test(f))
