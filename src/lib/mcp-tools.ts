@@ -1,0 +1,84 @@
+/**
+ * What the MCP server says about itself: its instructions and each tool's
+ * name, title and description. The server (`/api/mcp`) and the developer page
+ * (`/developers`) both read this file, so the page cannot fall behind.
+ * `mcp-tools.test.ts` checks the static files that list the tools.
+ */
+
+/** Sent to clients on initialize; tells the model which tool answers which question. */
+export const SERVER_INSTRUCTIONS = `Always Scheming Terminal (AST) covers the gaming industry for investors: news, investment signals and about 75 tracked companies.
+- One company ("what's going on with Tencent?"): call ast_get_company with its name, alias or ticker. It returns the profile, who owns it, what it owns, and its recent signals.
+- Deals, earnings, layoffs and other events across the industry: ast_get_signals, filtered by signal_type, company or since.
+- Raw news items: ast_get_items, filtered by company, dates, importance or theme. Frontier tech (world models, smart glasses, voice AI and the like) has no signals by design; find it with ast_get_items and a theme such as world-models.
+- A written answer with citations: ast_brief (costs more; not available to the public demo key).
+- The user's own saved feed filters ("my Tencent filter", "what's new in my saved searches?"): ast_get_saved_filters lists them; ast_run_saved_filter returns the newest items one matches, the same items the user sees in their feed.
+Scores run 0 to 1; 0.5 and above is notable. Dates are ISO 8601. Each signal and item carries a source URL to cite.`;
+
+export interface McpTool {
+  title: string;
+  /** Opening of the description, short enough to stand alone on the developer page. */
+  summary: string;
+  /** The rest of the description. The server sends summary + detail as one text. */
+  detail: string;
+}
+
+/** In the order the developer page and `mcp.json` list them. */
+export const MCP_TOOLS = {
+  ast_get_company: {
+    title: "Company profile",
+    summary:
+      "Everything AST knows about one gaming company in one call",
+    detail:
+      ": profile (ticker, exchange, segment, market cap, description, aliases), who owns it and what it owns (with stakes), and its recent investment signals. Accepts a name, alias or ticker.",
+  },
+  ast_get_signals: {
+    title: "Investment signals",
+    summary:
+      "Get recent investment signals (M&A, fundraising, earnings, layoffs, leadership…) extracted from gaming industry news.",
+    detail:
+      " Each signal has a relevance score (0-1) with a one-sentence reasoning and the ratings it is computed from (listed_impact 0-3, scale 0-3, certainty 0-2, format), the tagged companies, a source URL, and report_count for how many reports of the same story were merged into it. Ordered newest first by publish date.",
+  },
+  ast_get_items: {
+    title: "News items",
+    summary:
+      "Get recent gaming industry news items",
+    detail:
+      " with source URL, publish date, a body excerpt from the feed (up to 1,000 characters, may be null), tags (company, platform, category, theme), importance score and origin_cluster_id, newest first. Items that share an origin_cluster_id report the same story; count distinct values to count independent origins. Filter by theme for frontier topics, e.g. world-models, voice-ai, smart-glasses, xr-input, ai-dev-tools, ai-game-creation, generative-npcs, patents.",
+  },
+  ast_get_entities: {
+    title: "Tracked companies",
+    summary:
+      "List the gaming companies AST tracks",
+    detail:
+      ": canonical name, ticker, exchange, segment, market cap (billions USD) and whether it is public. Use ast_get_company for one company in depth.",
+  },
+  ast_brief: {
+    title: "Research brief",
+    summary:
+      "Get a synthesized brief answering a natural-language question about gaming industry news, with numbered citations into the source items it used.",
+    detail:
+      " Retrieval-augmented over AST's item database. Best for questions like 'What happened with Roblox in the last 30 days?' or 'Summarize recent M&A activity.' Not available to the public demo key.",
+  },
+  ast_get_saved_filters: {
+    title: "Saved filters",
+    summary:
+      "List the feed filter sets the user saved in AST",
+    detail:
+      ": each has an id, a name, its filters (sources, categories, platforms, themes, companies, segments, search text, and whether items must match any or all of them) and a one-line description. Run one with ast_run_saved_filter. The user saves and deletes sets in AST's filter drawer; this tool only reads them.",
+  },
+  ast_run_saved_filter: {
+    title: "Run a saved filter",
+    summary:
+      "Get the newest news items that match one of the user's saved filter sets",
+    detail:
+      ", by the same rule as the AST feed, newest first. Each item has its title, source URL, source name, publish date, importance score and tags. The answer also says how many items were read (scanned), how far back (scanned_back_to) and whether that covered the whole date range (scan_complete).",
+  },
+} as const satisfies Record<string, McpTool>;
+
+export type McpToolName = keyof typeof MCP_TOOLS;
+
+/** Title and full description, as `registerTool` takes them. */
+export function toolInfo(name: McpToolName): { title: string; description: string } {
+  const { title, summary, detail } = MCP_TOOLS[name];
+  return { title, description: summary + detail };
+}

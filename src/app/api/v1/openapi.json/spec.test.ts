@@ -30,4 +30,23 @@ describe("OpenAPI spec", () => {
     }
     expect(readdirSync("src/app/api/v1")).toContain("brief");
   });
+
+  it("documents every method the API routes answer, and no others", () => {
+    // Not for API keys: the web app calls these with the reader's session, and
+    // openapi.json is the spec itself. A new route goes in the spec or here.
+    const appOnly = ["/alerts", "/alerts/{id}", "/watchlist", "/openapi.json"];
+    const root = "src/app/api/v1";
+    const inCode = (readdirSync(root, { recursive: true }) as string[])
+      .filter((f) => /(^|\/)route\.ts$/.test(f))
+      .flatMap((f) => {
+        const path = "/" + f.replace(/\/route\.ts$/, "").replace(/\[(\w+)\]/g, "{$1}");
+        const methods = readFileSync(`${root}/${f}`, "utf-8").matchAll(/export (?:async )?function (GET|POST|PUT|PATCH|DELETE)\b/g);
+        return [...methods].map((m) => ({ path, op: `${m[1]} ${path}` }));
+      });
+    for (const path of appOnly) expect(inCode.some((r) => r.path === path), `${path} is gone`).toBe(true);
+    const inSpec = Object.entries(spec.paths).flatMap(([path, ops]) =>
+      Object.keys(ops as object).map((method) => `${method.toUpperCase()} ${path}`)
+    );
+    expect(inSpec.sort()).toEqual(inCode.filter((r) => !appOnly.includes(r.path)).map((r) => r.op).sort());
+  });
 });
