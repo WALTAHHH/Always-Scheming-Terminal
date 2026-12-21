@@ -1,16 +1,16 @@
 /**
  * What the /developers page says (decision 019).
  *
- * Facts that live elsewhere in the code are read from there where the page can
- * import them: REST endpoints and page sizes from the OpenAPI spec, the 401
- * body from the auth check, the key limit from the key rules. The MCP tool list
- * and example questions repeat the server's own words, and page.test.tsx asks
- * the real MCP route for its tools and instructions, so either one drifting
- * fails a test before it misleads a developer.
+ * Facts that live elsewhere in the code are read from there: the MCP tools
+ * from the list the server registers, REST endpoints and page sizes from the
+ * OpenAPI spec, the 401 body from the auth check, the key limit from the key
+ * rules. The example questions quote the server's instructions, and
+ * page.test.tsx fails if a quote no longer matches.
  */
 import openapi from "../../../public/api/v1/openapi.json";
 import { API_KEY_HELP } from "@/lib/api-auth";
 import { MAX_ACTIVE_KEYS } from "@/lib/api-keys";
+import { MCP_TOOLS } from "@/lib/mcp-tools";
 
 /** Production address, the same one the OpenAPI spec names. */
 export const API_BASE = openapi.servers[0].url;
@@ -110,46 +110,8 @@ export const QUESTIONS: { question: string; tool: string; answer: string }[] = [
   },
 ];
 
-/** Name, title and the opening of the description, as the MCP server gives them (checked by page.test.tsx). */
-export const TOOLS: { name: string; title: string; summary: string }[] = [
-  {
-    name: "ast_get_company",
-    title: "Company profile",
-    summary: "Everything AST knows about one gaming company in one call",
-  },
-  {
-    name: "ast_get_signals",
-    title: "Investment signals",
-    summary:
-      "Get recent investment signals (M&A, fundraising, earnings, layoffs, leadership…) extracted from gaming industry news.",
-  },
-  {
-    name: "ast_get_items",
-    title: "News items",
-    summary: "Get recent gaming industry news items",
-  },
-  {
-    name: "ast_get_entities",
-    title: "Tracked companies",
-    summary: "List the gaming companies AST tracks",
-  },
-  {
-    name: "ast_brief",
-    title: "Research brief",
-    summary:
-      "Get a synthesized brief answering a natural-language question about gaming industry news, with numbered citations into the source items it used.",
-  },
-  {
-    name: "ast_get_saved_filters",
-    title: "Saved filters",
-    summary: "List the feed filter sets the user saved in AST",
-  },
-  {
-    name: "ast_run_saved_filter",
-    title: "Run a saved filter",
-    summary: "Get the newest news items that match one of the user's saved filter sets",
-  },
-];
+/** The MCP server's tools, from the list the server itself registers. */
+export const TOOLS = Object.entries(MCP_TOOLS).map(([name, { title, summary }]) => ({ name, title, summary }));
 
 export interface Endpoint {
   method: string;

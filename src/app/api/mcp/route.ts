@@ -10,6 +10,7 @@ import { companyNotFound, resolveCompany, rowsTaggedWith } from "@/lib/company-l
 import { loadOwnership } from "@/lib/ownership-server";
 import { findSavedFilter, listSavedFilters, runSavedFilter } from "@/lib/saved-filters-server";
 import { userIdFromKeyOwner } from "@/lib/api-keys";
+import { SERVER_INSTRUCTIONS, toolInfo } from "@/lib/mcp-tools";
 import { SIGNAL_TYPES } from "@/lib/signal-prompt";
 import { KNOWN_THEMES } from "@/lib/tagger";
 import { z } from "zod";
@@ -36,15 +37,6 @@ const NO_ACCOUNT_NOTE =
 const SIGNAL_TYPE_ENUM = z.enum(SIGNAL_TYPES);
 const THEME_ENUM = z.enum(KNOWN_THEMES as [string, ...string[]]);
 
-/** Sent to clients on initialize; tells the model which tool answers which question. */
-const SERVER_INSTRUCTIONS = `Always Scheming Terminal (AST) covers the gaming industry for investors: news, investment signals and about 75 tracked companies.
-- One company ("what's going on with Tencent?"): call ast_get_company with its name, alias or ticker. It returns the profile, who owns it, what it owns, and its recent signals.
-- Deals, earnings, layoffs and other events across the industry: ast_get_signals, filtered by signal_type, company or since.
-- Raw news items: ast_get_items, filtered by company, dates, importance or theme. Frontier tech (world models, smart glasses, voice AI and the like) has no signals by design; find it with ast_get_items and a theme such as world-models.
-- A written answer with citations: ast_brief (costs more; not available to the public demo key).
-- The user's own saved feed filters ("my Tencent filter", "what's new in my saved searches?"): ast_get_saved_filters lists them; ast_run_saved_filter returns the newest items one matches, the same items the user sees in their feed.
-Scores run 0 to 1; 0.5 and above is notable. Dates are ISO 8601. Each signal and item carries a source URL to cite.`;
-
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 
 function textResult(value: unknown) {
@@ -65,9 +57,7 @@ function buildMcpServer(keyOwner: string) {
   server.registerTool(
     "ast_get_signals",
     {
-      title: "Investment signals",
-      description:
-        "Get recent investment signals (M&A, fundraising, earnings, layoffs, leadership…) extracted from gaming industry news. Each signal has a relevance score (0-1) with a one-sentence reasoning and the ratings it is computed from (listed_impact 0-3, scale 0-3, certainty 0-2, format), the tagged companies, a source URL, and report_count for how many reports of the same story were merged into it. Ordered newest first by publish date.",
+      ...toolInfo("ast_get_signals"),
       inputSchema: {
         limit: z.number().int().min(1).max(50).optional().describe("Max stories to return, after same-story merging (default 10)"),
         min_score: z.number().min(0).max(1).optional().describe("Min investment relevance 0-1 (default 0.3)"),
@@ -112,9 +102,7 @@ function buildMcpServer(keyOwner: string) {
   server.registerTool(
     "ast_get_items",
     {
-      title: "News items",
-      description:
-        "Get recent gaming industry news items with source URL, publish date, a body excerpt from the feed (up to 1,000 characters, may be null), tags (company, platform, category, theme), importance score and origin_cluster_id, newest first. Items that share an origin_cluster_id report the same story; count distinct values to count independent origins. Filter by theme for frontier topics, e.g. world-models, voice-ai, smart-glasses, xr-input, ai-dev-tools, ai-game-creation, generative-npcs, patents.",
+      ...toolInfo("ast_get_items"),
       inputSchema: {
         limit: z.number().int().min(1).max(100).optional().describe("Max items (default 20)"),
         date_from: z.string().optional().describe("ISO date, e.g. 2026-08-01"),
@@ -171,9 +159,7 @@ function buildMcpServer(keyOwner: string) {
   server.registerTool(
     "ast_get_entities",
     {
-      title: "Tracked companies",
-      description:
-        "List the gaming companies AST tracks: canonical name, ticker, exchange, segment, market cap (billions USD) and whether it is public. Use ast_get_company for one company in depth.",
+      ...toolInfo("ast_get_entities"),
       inputSchema: {
         limit: z.number().int().min(1).max(200).optional().describe("Max entities (default 100)"),
         entity_type: z.string().optional().describe("Filter by type, e.g. 'company'"),
@@ -199,9 +185,7 @@ function buildMcpServer(keyOwner: string) {
   server.registerTool(
     "ast_get_company",
     {
-      title: "Company profile",
-      description:
-        "Everything AST knows about one gaming company in one call: profile (ticker, exchange, segment, market cap, description, aliases), who owns it and what it owns (with stakes), and its recent investment signals. Accepts a name, alias or ticker.",
+      ...toolInfo("ast_get_company"),
       inputSchema: {
         company: z.string().min(1).describe("Company name, alias or ticker, e.g. 'Tencent', 'EA' or 'TTWO'"),
         signals_limit: z.number().int().min(0).max(20).optional().describe("Recent signals to include (default 5)"),
@@ -240,9 +224,7 @@ function buildMcpServer(keyOwner: string) {
   server.registerTool(
     "ast_brief",
     {
-      title: "Research brief",
-      description:
-        "Get a synthesized brief answering a natural-language question about gaming industry news, with numbered citations into the source items it used. Retrieval-augmented over AST's item database. Best for questions like 'What happened with Roblox in the last 30 days?' or 'Summarize recent M&A activity.' Not available to the public demo key.",
+      ...toolInfo("ast_brief"),
       inputSchema: {
         query: z.string().min(1).describe("Natural language question about gaming industry news"),
         limit: z.number().int().min(1).max(20).optional().describe("Source items to retrieve (default 5)"),
@@ -266,9 +248,7 @@ function buildMcpServer(keyOwner: string) {
   server.registerTool(
     "ast_get_saved_filters",
     {
-      title: "Saved filters",
-      description:
-        "List the feed filter sets the user saved in AST: each has an id, a name, its filters (sources, categories, platforms, themes, companies, segments, search text, and whether items must match any or all of them) and a one-line description. Run one with ast_run_saved_filter. The user saves and deletes sets in AST's filter drawer; this tool only reads them.",
+      ...toolInfo("ast_get_saved_filters"),
       inputSchema: {},
       annotations: { title: "Saved filters", ...READ_ONLY },
     },
@@ -287,9 +267,7 @@ function buildMcpServer(keyOwner: string) {
   server.registerTool(
     "ast_run_saved_filter",
     {
-      title: "Run a saved filter",
-      description:
-        "Get the newest news items that match one of the user's saved filter sets, by the same rule as the AST feed, newest first. Each item has its title, source URL, source name, publish date, importance score and tags. The answer also says how many items were read (scanned), how far back (scanned_back_to) and whether that covered the whole date range (scan_complete).",
+      ...toolInfo("ast_run_saved_filter"),
       inputSchema: {
         filter: z.string().min(1).describe("The saved filter's name (any case) or id, from ast_get_saved_filters"),
         limit: z.number().int().min(1).max(100).optional().describe("Max items (default 20)"),
