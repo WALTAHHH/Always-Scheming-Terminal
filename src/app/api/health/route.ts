@@ -28,7 +28,7 @@ export async function GET() {
     .eq("active", true);
 
   if (srcErr) {
-    return NextResponse.json({ error: srcErr.message }, { status: 500 });
+    return NextResponse.json({ error: isAdmin ? srcErr.message : "health check failed" }, { status: 500 });
   }
 
   // Get last 24h of ingestion logs
