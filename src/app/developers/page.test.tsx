@@ -20,7 +20,10 @@ import { POST } from "@/app/api/mcp/route";
 import DevelopersPage, { metadata } from "./page";
 import * as content from "./content";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 async function rpc(method: string, params: Record<string, unknown> = {}) {
   const res = await POST(
@@ -97,7 +100,6 @@ describe("/developers snippets", () => {
       await waitFor(() => expect(within(button).getByText("Copied")).toBeTruthy());
       expect(writeText).toHaveBeenLastCalledWith(s.code);
     }
-    vi.unstubAllGlobals();
   });
 });
 
