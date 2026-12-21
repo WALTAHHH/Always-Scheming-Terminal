@@ -14,7 +14,6 @@
 | Meta AI / Meta Research blog | Meta | ai.meta.com/blog | Blog | Frontier (Field Notes). Page answered 200 on 2026-12-18 but held no items, so it is likely rendered by JavaScript. |
 | Microsoft AI | Microsoft | microsoft.ai | Blog | Frontier (Field Notes). Answered 403 to curl on 2026-12-18. |
 | World Labs | World Labs | worldlabs.ai | Blog | Frontier (Field Notes): world models. No feed found (404) on 2026-12-18. |
-| arXiv cs.HC and cs.GR | arXiv | export.arxiv.org/rss/cs.HC, export.arxiv.org/rss/cs.GR | Papers | Frontier (Field Notes). Answered 403 to curl on 2026-12-18, probably a user-agent block. Not ruled out: add it in Admin > Sources and run a manual fetch, which uses the ingest worker's user agent (`AlwaysSchemingTerminal/1.0`). arXiv also serves `rss.arxiv.org/rss/<category>`. |
 
 ## Paywalled / Subscriber-Only
 
@@ -50,6 +49,6 @@ All nine were added in Admin > Sources on 2026-12-20 and fetched without errors.
 
 ## Active Sources (for reference)
 
-See Admin > Sources or the `sources` table for current active feeds: 51 active on 2026-12-20 (42 before the frontier sources).
+See Admin > Sources or the `sources` table for current active feeds: 53 active on 2026-12-21 (42 before the frontier sources). arXiv cs.HC and cs.GR were added on 2026-12-21 from `rss.arxiv.org/rss/<category>`; `export.arxiv.org` answers 403 to the ingest worker. Their first fetch kept 3 of 43 papers after the arXiv word filter.
 
-*Last updated: 2026-12-20*
+*Last updated: 2026-12-21*
