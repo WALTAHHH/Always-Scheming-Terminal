@@ -143,6 +143,11 @@ export function AccountMenu({
               </button>
             </li>
             <li>
+              <Link href="/developers" className={ITEM} onClick={close}>
+                Developers
+              </Link>
+            </li>
+            <li>
               <Link href="/api-explorer" className={ITEM} onClick={close}>
                 API explorer
               </Link>

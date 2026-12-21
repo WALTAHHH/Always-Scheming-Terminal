@@ -34,12 +34,13 @@ describe("AccountMenu", () => {
     const { button } = open();
     expect(button.getAttribute("aria-expanded")).toBe("true");
     const menu = screen.getByTestId("account-menu");
-    for (const label of ["Settings", "My watchlist", "Dark mode", "API explorer", "RSS feed", "Sign out"]) {
+    for (const label of ["Settings", "My watchlist", "Dark mode", "Developers", "API explorer", "RSS feed", "Sign out"]) {
       expect(menu.textContent).toContain(label);
     }
     expect(menu.textContent).not.toContain("Admin");
     expect(screen.getByText("My watchlist").getAttribute("href")).toBe("/?watch=1");
     expect(screen.getByText("Settings").getAttribute("href")).toBe("/profile");
+    expect(screen.getByText("Developers").getAttribute("href")).toBe("/developers");
   });
 
   it("shows the theme as a switch that flips and keeps the menu open", () => {
