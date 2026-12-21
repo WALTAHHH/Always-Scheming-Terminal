@@ -7,7 +7,7 @@ On 2026-12-21, 351 items from the last 30 days (22.8%) had no `content_tags`. Th
 
 ## Decision
 - The AI prompt lists the rule platforms (mobile, console, pc, vr, web) and categories (earnings, m-and-a, fundraising, layoffs, release, interview, podcast, opinion), each with what it means. The AI returns the ones the article is about, and any value not on the lists is dropped (`AI_PLATFORM_MEANINGS`, `AI_CATEGORY_MEANINGS` in `src/lib/tagger.ts`; a test keeps them equal to the feed filter lists).
-- AI platforms and categories are added to the rule tags; nothing is removed.
+- AI platforms and categories are added to the rule tags, for new items at ingest and in the untagged retry; nothing is removed. The answer has four lists now, so the output limit went from 200 to 400 tokens, so a long answer is not cut off mid-JSON.
 - The untagged retry takes up to 80 items a run, 8 at once (was 40 and 4), inside the ingest's 60 s budget.
 
 ## Alternatives

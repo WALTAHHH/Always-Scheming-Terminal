@@ -417,7 +417,7 @@ export async function tagItemWithAIDetailed(title: string, content: string | nul
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0, maxOutputTokens: 200 },
+          generationConfig: { temperature: 0, maxOutputTokens: 400 },
         }),
       }
     );
