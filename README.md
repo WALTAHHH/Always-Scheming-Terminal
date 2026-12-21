@@ -36,7 +36,7 @@ A single-panel, real-time news feed displaying content from curated gaming indus
 
 ### Content Sources (V1)
 
-This is the launch list, kept for history. The live list is in Admin > Sources (the `sources` table): 51 active sources on 2026-12-20. Sources we want but cannot ingest yet are in `docs/source-backlog.md`.
+This is the launch list, kept for history. The live list is in Admin > Sources (the `sources` table): 53 active sources on 2026-12-21. Sources we want but cannot ingest yet are in `docs/source-backlog.md`.
 
 | Source | Type | URL |
 |--------|------|-----|
