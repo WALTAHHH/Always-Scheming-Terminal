@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { requireAdmin } from "@/lib/admin-auth";
 
 function getSupabase() {
   return createClient(
@@ -15,6 +16,9 @@ const STALE_HOURS = 50; // ~2 days
 // Anything beyond STALE_HOURS = dead
 
 export async function GET() {
+  // Anyone (an uptime monitor) gets the overall status; source names and error
+  // text are for admins only.
+  const isAdmin = !((await requireAdmin()) instanceof NextResponse);
   const supabase = getSupabase();
 
   // Get all active sources with health info
@@ -88,6 +92,10 @@ export async function GET() {
   const recentSuccess = (recentLogs || []).filter((l) => l.success);
   const totalFetched = (recentLogs || []).reduce((sum, l) => sum + (l.fetched || 0), 0);
   const totalInserted = (recentLogs || []).reduce((sum, l) => sum + (l.inserted || 0), 0);
+
+  if (!isAdmin) {
+    return NextResponse.json({ status, lastRun: lastRun?.started_at || null });
+  }
 
   return NextResponse.json({
     status,
