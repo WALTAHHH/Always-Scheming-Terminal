@@ -1,7 +1,7 @@
 /**
  * Keyword allowlists for broad feeds, and the age limit for stored items.
  *
- * Some frontier sources (The Verge, Android Central, Simon Willison) publish
+ * Some frontier sources (The Verge, Android Central, Simon Willison, arXiv) publish
  * far more than a games-and-frontier-tech feed wants. For a source listed
  * here, ingest keeps an item only when its title or body excerpt matches the
  * source's pattern. Sources not listed keep everything.
@@ -39,12 +39,40 @@ const FRONTIER_AND_GAMES = [
   String.raw`roblox`,
 ];
 
+/**
+ * Stricter words for arXiv (cs.HC, cs.GR): research abstracts say "game" for
+ * game theory, so only video-game, XR and world-model terms count.
+ */
+const ARXIV_GAMES_AND_XR = [
+  String.raw`video games?`,
+  String.raw`(digital|computer|mobile|online|multiplayer|serious) games?`,
+  String.raw`gameplay`,
+  String.raw`game (engines?|design|development|levels?|worlds?|agents?|characters?)`,
+  String.raw`players?`,
+  String.raw`npcs?`,
+  String.raw`non-player characters?`,
+  String.raw`world models?`,
+  String.raw`(virtual|augmented|mixed|extended) reality`,
+  String.raw`vr`,
+  String.raw`xr`,
+  String.raw`(smart |ar )glasses`,
+  String.raw`head-mounted displays?`,
+  String.raw`headsets?`,
+  String.raw`procedural (content )?generation`,
+  String.raw`3d (assets?|scenes?|avatars?)`,
+  String.raw`avatars?`,
+  String.raw`unity`,
+  String.raw`unreal engine`,
+];
+
 const wordPattern = (words: string[]) => new RegExp(String.raw`\b(?:${words.join("|")})\b`, "i");
 
 export const SOURCE_KEYWORD_FILTERS: { host: string; pattern: RegExp }[] = [
   { host: "theverge.com", pattern: wordPattern(FRONTIER_AND_GAMES) },
   { host: "androidcentral.com", pattern: wordPattern(FRONTIER_AND_GAMES) },
   { host: "simonwillison.net", pattern: wordPattern(FRONTIER_AND_GAMES) },
+  // export.arxiv.org and rss.arxiv.org both serve category feeds.
+  { host: "arxiv.org", pattern: wordPattern(ARXIV_GAMES_AND_XR) },
 ];
 
 function hostOf(url: string): string | null {
