@@ -19,6 +19,7 @@ vi.mock("@/components/Header", () => ({ ThemeToggle: () => null }));
 import { POST } from "@/app/api/mcp/route";
 import DevelopersPage, { metadata } from "./page";
 import * as content from "./content";
+import { DEVELOPERS_INDEXABLE } from "./visibility";
 
 afterEach(() => {
   cleanup();
@@ -69,6 +70,22 @@ describe("/developers sections", () => {
   it("is kept out of search engines", () => {
     expect(metadata.robots).toEqual({ index: false, follow: false });
   });
+
+  it("is closed to crawlers in every robots.txt group while the flag is off", () => {
+    // A crawler reads only the group that names it, so a rule under * alone
+    // would not reach GPTBot and the others.
+    const groups = readFileSync("public/robots.txt", "utf-8").split(/^(?=User-agent:)/m).slice(1);
+    expect(groups.length).toBeGreaterThan(1);
+    for (const g of groups) {
+      const closed = /^Disallow: \/(developers)?$/m.test(g);
+      const blocksAll = /^Disallow: \/$/m.test(g);
+      expect(closed, g).toBe(blocksAll || !DEVELOPERS_INDEXABLE);
+    }
+  });
+
+  it("is listed in llms.txt", () => {
+    expect(readFileSync("public/llms.txt", "utf-8")).toContain("https://terminal.always-scheming.com/developers)");
+  });
 });
 
 describe("/developers snippets", () => {
@@ -77,7 +94,7 @@ describe("/developers snippets", () => {
       expect(s.code).toContain(`Authorization: Bearer ${content.KEY}`);
       expect(s.code).toContain("https://terminal.always-scheming.com/api/v1/");
     }
-    expect(content.MCP_SNIPPETS.map((s) => s.label)).toEqual(["Claude Code", "Cursor"]);
+    expect(content.MCP_SNIPPETS.map((s) => s.label)).toEqual(["Claude Code", "Claude Desktop", "Cursor"]);
     for (const s of content.MCP_SNIPPETS) {
       expect(s.code).toContain("https://terminal.always-scheming.com/api/mcp");
       expect(s.code).toContain(`Bearer ${content.KEY}`);

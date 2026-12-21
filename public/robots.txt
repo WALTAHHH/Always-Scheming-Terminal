@@ -4,18 +4,23 @@
 # AI Search-Augmented Crawlers (drive citations + agent discovery)
 User-agent: GPTBot
 Allow: /
+Disallow: /developers
 
 User-agent: ClaudeBot
 Allow: /
+Disallow: /developers
 
 User-agent: PerplexityBot
 Allow: /
+Disallow: /developers
 
 User-agent: Google-Extended
 Allow: /
+Disallow: /developers
 
 User-agent: Applebot-Extended
 Allow: /
+Disallow: /developers
 
 # Aggressive scrapers — block
 User-agent: Bytespider
@@ -28,3 +33,4 @@ Disallow: /admin/
 Disallow: /api/admin/
 Disallow: /auth/set-password
 Disallow: /unsubscribe
+Disallow: /developers
