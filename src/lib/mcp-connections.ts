@@ -121,3 +121,50 @@ export async function checkAccessToken(
   const row = rows?.[0];
   return row ? { connectionId: row.connection_id, userId: row.user_id } : null;
 }
+
+export interface ConnectedApp {
+  id: string;
+  app: McpAppId;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+/**
+ * The account's working connections, newest first. One with no live refresh
+ * token has gone 30 days unused and no longer works, so it is left out.
+ */
+export async function listConnections(userId: string): Promise<ConnectedApp[]> {
+  const { data, error } = await db()
+    .from("mcp_connections")
+    .select("id, app, created_at, last_used_at")
+    .eq("user_id", userId)
+    .is("revoked_at", null)
+    .order("created_at", { ascending: false });
+  if (error) throw new Error(`mcp_connections: ${error.message}`);
+  const connections = (data ?? []) as ConnectedApp[];
+  if (connections.length === 0) return [];
+
+  const tokens = await db()
+    .from("mcp_tokens")
+    .select("connection_id")
+    .in("connection_id", connections.map((c) => c.id))
+    .eq("kind", "refresh")
+    .is("used_at", null)
+    .gt("expires_at", new Date().toISOString());
+  if (tokens.error) throw new Error(`mcp_tokens: ${tokens.error.message}`);
+  const live = new Set((tokens.data ?? []).map((t: { connection_id: string }) => t.connection_id));
+  return connections.filter((c) => live.has(c.id));
+}
+
+/** Ends one of the account's own connections at once; false when it has no such one. */
+export async function endConnection(userId: string, connectionId: string): Promise<boolean> {
+  const { data, error } = await db()
+    .from("mcp_connections")
+    .update({ revoked_at: new Date().toISOString() })
+    .eq("id", connectionId)
+    .eq("user_id", userId)
+    .is("revoked_at", null)
+    .select("id");
+  if (error) throw new Error(`mcp_connections: ${error.message}`);
+  return (data ?? []).length > 0;
+}
