@@ -12,7 +12,9 @@ import { extractWords, jaccard } from "./cluster";
  * are close enough, so reports with differently worded headlines still match.
  * An item is compared with the story's first item, published at most 72 hours
  * before. When either item has no embedding, title word overlap decides, as in
- * src/lib/cluster.ts. Decision 021 has the numbers behind the thresholds.
+ * src/lib/cluster.ts. Stories whose items are alike on average are then joined,
+ * because two early reports of one story can each collect their own repeats.
+ * Decisions 021 and 022 have the numbers behind the thresholds.
  */
 
 /** Cosine similarity at which items from two sources are the same story. */
@@ -22,6 +24,12 @@ export const ORIGIN_SIMILARITY = 0.8;
  * series (guides, "Part 1" and "Part 2"), so its own items must be closer.
  */
 export const ORIGIN_SIMILARITY_SAME_SOURCE = 0.96;
+/**
+ * Average similarity between the items of two stories at which they are one
+ * story. A pair from one source counts for less, by the gap between this and
+ * ORIGIN_SIMILARITY_SAME_SOURCE, so that series stay apart.
+ */
+export const STORY_JOIN_SIMILARITY = 0.785;
 /** Title word overlap (Jaccard) used when an embedding is missing. */
 export const ORIGIN_THRESHOLD = 0.3;
 export const ORIGIN_WINDOW_MS = 72 * 60 * 60 * 1000;
@@ -63,20 +71,79 @@ export function parseEmbedding(value: unknown): Float32Array | null {
   return v.map((x) => x / norm);
 }
 
+type DatedItem = OriginItem & { time: number; words: Set<string> };
+
+/** Cosine similarity of two items, or null when either has no embedding. */
+function similarity(a: OriginItem, b: OriginItem): number | null {
+  if (!a.embedding || !b.embedding || a.embedding.length !== b.embedding.length) return null;
+  let sim = 0;
+  for (let i = 0; i < a.embedding.length; i++) sim += a.embedding[i] * b.embedding[i];
+  return sim;
+}
+
+const sameSource = (a: OriginItem, b: OriginItem) => a.source_id != null && a.source_id === b.source_id;
+
 /** How alike two items are when they are the same story, otherwise null. */
-function storyMatch(
-  a: OriginItem & { words: Set<string> },
-  b: OriginItem & { words: Set<string> }
-): number | null {
-  if (a.embedding && b.embedding && a.embedding.length === b.embedding.length) {
-    let sim = 0;
-    for (let i = 0; i < a.embedding.length; i++) sim += a.embedding[i] * b.embedding[i];
-    const sameSource = a.source_id != null && a.source_id === b.source_id;
-    return sim >= (sameSource ? ORIGIN_SIMILARITY_SAME_SOURCE : ORIGIN_SIMILARITY) ? sim : null;
+function storyMatch(a: DatedItem, b: DatedItem): number | null {
+  const cosine = similarity(a, b);
+  if (cosine !== null) {
+    return cosine >= (sameSource(a, b) ? ORIGIN_SIMILARITY_SAME_SOURCE : ORIGIN_SIMILARITY) ? cosine : null;
   }
   const sim = jaccard(a.words, b.words);
   return sim >= ORIGIN_THRESHOLD ? sim : null;
 }
+
+interface Story {
+  /** Oldest first, so the first item is the story's origin. */
+  items: DatedItem[];
+  /** Holds an item from before the recheck window, whose origin must stay. */
+  fixed: boolean;
+}
+
+/** Average similarity between the items of two stories, or null when unknown. */
+function storySimilarity(a: Story, b: Story): number | null {
+  const last = Math.max(a.items[a.items.length - 1].time, b.items[b.items.length - 1].time);
+  if (last - Math.min(a.items[0].time, b.items[0].time) > ORIGIN_WINDOW_MS) return null;
+  let sum = 0;
+  let pairs = 0;
+  for (const x of a.items) {
+    for (const y of b.items) {
+      const sim = similarity(x, y);
+      if (sim === null) continue;
+      sum += sameSource(x, y) ? sim - (ORIGIN_SIMILARITY_SAME_SOURCE - STORY_JOIN_SIMILARITY) : sim;
+      pairs++;
+    }
+  }
+  return pairs ? sum / pairs : null;
+}
+
+/**
+ * Joins the two most alike stories until no two are alike enough. Changes
+ * `stories` in place. Two fixed stories are never joined.
+ */
+function joinStories(stories: Story[]): void {
+  type Pair = { a: Story; b: Story; sim: number };
+  const compare = (a: Story, b: Story): Pair[] => {
+    if (a.fixed && b.fixed) return [];
+    const sim = storySimilarity(a, b);
+    return sim !== null && sim >= STORY_JOIN_SIMILARITY ? [{ a, b, sim }] : [];
+  };
+  let pairs = stories.flatMap((a, i) => stories.slice(i + 1).flatMap((b) => compare(a, b)));
+  while (pairs.length) {
+    const { a, b } = pairs.reduce((top, p) => (p.sim > top.sim ? p : top));
+    const joined: Story = {
+      items: [...a.items, ...b.items].sort(byTime),
+      fixed: a.fixed || b.fixed,
+    };
+    const rest = stories.filter((s) => s !== a && s !== b);
+    pairs = pairs.filter((p) => p.a !== a && p.a !== b && p.b !== a && p.b !== b);
+    pairs.push(...rest.flatMap((s) => compare(joined, s)));
+    stories.splice(0, stories.length, ...rest, joined);
+  }
+}
+
+/** Oldest first; ties broken by id so a run gives the same answer twice. */
+const byTime = (a: DatedItem, b: DatedItem) => a.time - b.time || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /**
  * Returns the origin for every item whose publish time is at or after
@@ -86,37 +153,51 @@ function storyMatch(
  * Items with no publish date are left out.
  */
 export function assignOrigins(items: OriginItem[], reassignFrom: number): Map<string, string | null> {
-  const dated = items
+  const dated: DatedItem[] = items
     .filter((i) => i.published_at && !Number.isNaN(Date.parse(i.published_at)))
     .map((i) => ({ ...i, time: Date.parse(i.published_at!), words: extractWords(i.title) }))
-    // Oldest first; ties broken by id so a run gives the same answer twice.
-    .sort((a, b) => a.time - b.time || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    .sort(byTime);
 
-  const result = new Map<string, string | null>();
-  // Story origins seen so far, oldest first.
-  const origins: typeof dated = [];
+  // Stories seen so far, in the order of their first items.
+  const stories: Story[] = [];
+  const byOrigin = new Map<string, Story>();
 
   for (const item of dated) {
-    if (item.time < reassignFrom) {
-      if (!item.origin_cluster_id) origins.push(item);
-      continue;
-    }
-    let best: (typeof dated)[number] | null = null;
-    let bestSim = 0;
-    for (let k = origins.length - 1; k >= 0; k--) {
-      const origin = origins[k];
-      if (item.time - origin.time > ORIGIN_WINDOW_MS) break;
-      const sim = storyMatch(item, origin);
-      if (sim !== null && sim > bestSim) {
-        best = origin;
-        bestSim = sim;
+    const fixed = item.time < reassignFrom;
+    let best: Story | null = null;
+    if (fixed) {
+      if (item.origin_cluster_id) {
+        // An origin that was not loaded is too old for a new item to match.
+        byOrigin.get(item.origin_cluster_id)?.items.push(item);
+        continue;
+      }
+    } else {
+      let bestSim = 0;
+      for (let k = stories.length - 1; k >= 0; k--) {
+        const origin = stories[k].items[0];
+        if (item.time - origin.time > ORIGIN_WINDOW_MS) break;
+        const sim = storyMatch(item, origin);
+        if (sim !== null && sim > bestSim) {
+          best = stories[k];
+          bestSim = sim;
+        }
       }
     }
     if (best) {
-      result.set(item.id, best.id);
+      best.items.push(item);
     } else {
-      result.set(item.id, null);
-      origins.push(item);
+      const story: Story = { items: [item], fixed };
+      stories.push(story);
+      byOrigin.set(item.id, story);
+    }
+  }
+
+  joinStories(stories);
+
+  const result = new Map<string, string | null>();
+  for (const { items: reports } of stories) {
+    for (const item of reports) {
+      if (item.time >= reassignFrom) result.set(item.id, item === reports[0] ? null : reports[0].id);
     }
   }
   return result;

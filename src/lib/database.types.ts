@@ -135,6 +135,7 @@ export type Database = {
           content_type: string
           embedding: string | null
           signals_extracted_at: string | null
+          origin_cluster_id: string | null
         }
         Insert: {
           id?: string
@@ -150,6 +151,7 @@ export type Database = {
           content_type: string
           embedding?: string | null
           signals_extracted_at?: string | null
+          origin_cluster_id?: string | null
         }
         Update: {
           id?: string
@@ -165,6 +167,7 @@ export type Database = {
           content_type?: string
           embedding?: string | null
           signals_extracted_at?: string | null
+          origin_cluster_id?: string | null
         }
         Relationships: []
       }
