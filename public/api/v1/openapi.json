@@ -3,7 +3,7 @@
   "info": {
     "title": "Always Scheming Terminal API",
     "version": "1.0.0",
-    "description": "REST API for Always Scheming Terminal (AST): gaming-industry news, investment signals, companies and briefs. Signals, signal by id and health need no key. Other endpoints need an API key sent as `Authorization: Bearer <key>`; signed-in users create keys on their profile page (Plan & API). The same data is available over MCP at /api/mcp (see /.well-known/mcp.json). Errors are JSON objects with an `error` message. Last verified: 2026-12-18"
+    "description": "REST API for Always Scheming Terminal (AST): gaming-industry news, investment signals, companies and briefs. Health needs no key, and signals from the last 7 days need none. Limits: 60 requests a minute per key and 50 briefs a day per account; without a key, or with the public demo key, 20 requests a minute and the last 7 days of stories and signals. Other endpoints need an API key sent as `Authorization: Bearer <key>`; signed-in users create keys on their profile page (Plan & API). The same data is available over MCP at /api/mcp (see /.well-known/mcp.json). Errors are JSON objects with an `error` message. Last verified: 2026-12-18"
   },
   "servers": [
     {
@@ -140,6 +140,10 @@
                     },
                     "count": {
                       "type": "integer"
+                    },
+                    "notice": {
+                      "type": "string",
+                      "description": "Present when the answer is limited to the last 7 days (no key, or the demo key)"
                     }
                   },
                   "required": [
@@ -162,6 +166,26 @@
           },
           "400": {
             "description": "Bad query parameter (unknown signal_type, or limit that is not a whole number)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Retry-After gives the seconds to wait",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key sent is not valid",
             "content": {
               "application/json": {
                 "schema": {
@@ -286,6 +310,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests. Retry-After gives the seconds to wait",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "operationId": "list_entities"
@@ -337,6 +371,16 @@
           },
           "500": {
             "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Retry-After gives the seconds to wait",
             "content": {
               "application/json": {
                 "schema": {
@@ -501,6 +545,10 @@
                     "total": {
                       "type": "integer",
                       "description": "Rows that match the filters across all pages (the same on every page)"
+                    },
+                    "notice": {
+                      "type": "string",
+                      "description": "Present when the answer is limited to the last 7 days (no key, or the demo key)"
                     }
                   },
                   "required": [
@@ -535,6 +583,16 @@
           },
           "400": {
             "description": "Bad query parameter: unknown parameter (offset included), unknown signal_type, bad limit, min_importance outside 0 to 1, unknown theme, or a cursor this API did not issue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Retry-After gives the seconds to wait",
             "content": {
               "application/json": {
                 "schema": {
@@ -745,6 +803,36 @@
           },
           "404": {
             "description": "Signal not found"
+          },
+          "429": {
+            "description": "Too many requests. Retry-After gives the seconds to wait",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key sent is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signal is older than 7 days and the call had no key of its own",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -906,6 +994,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests, or the account's 50 briefs for the day (UTC) are used. Retry-After gives the seconds to wait",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -958,6 +1056,16 @@
           },
           "500": {
             "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Retry-After gives the seconds to wait",
             "content": {
               "application/json": {
                 "schema": {
@@ -1142,6 +1250,16 @@
           },
           "500": {
             "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Retry-After gives the seconds to wait",
             "content": {
               "application/json": {
                 "schema": {

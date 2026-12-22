@@ -9,6 +9,8 @@
 /src/middleware.ts            @WALTAHHH
 /src/lib/admin-auth.ts        @WALTAHHH
 /src/lib/api-auth.ts          @WALTAHHH
+/src/lib/api-limits.ts        @WALTAHHH
+/src/lib/api-keys-shared.ts   @WALTAHHH
 /src/lib/cron-auth.ts         @WALTAHHH
 /src/lib/supabase.ts          @WALTAHHH
 /src/lib/supabase-server.ts   @WALTAHHH

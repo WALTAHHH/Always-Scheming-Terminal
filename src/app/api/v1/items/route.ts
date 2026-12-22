@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { requireApiKey } from "@/lib/api-auth";
+import { isDemoKeyOwner } from "@/lib/api-keys-shared";
+import { RECENT_ONLY_NOTICE, recentStart } from "@/lib/api-limits";
 import { parseLimit, parseSignalType } from "@/lib/api-params";
 import {
   encodeItemsCursor,
@@ -46,7 +48,8 @@ export async function GET(request: Request) {
   const minImportance = importanceParam.value;
   const cursor = cursorParam.value;
   const theme = themeParam.value;
-  const dateFrom = searchParams.get("date_from");
+  const recentOnly = isDemoKeyOwner(auth.owner);
+  const dateFrom = recentOnly ? recentStart(searchParams.get("date_from")) : searchParams.get("date_from");
   const dateTo = searchParams.get("date_to");
 
   const supabase = createClient<Database>(supabaseUrl, supabaseKey);
@@ -144,5 +147,6 @@ export async function GET(request: Request) {
     count: data.length,
     total: totalResult.count ?? 0,
     next_cursor: nextCursor,
+    ...(recentOnly ? { notice: RECENT_ONLY_NOTICE } : {}),
   });
 }

@@ -7,3 +7,6 @@ export const DEMO_KEY_OWNER = "public";
 export function isDemoKeyOwner(owner: string): boolean {
   return owner === DEMO_KEY_OWNER;
 }
+
+/** Without your own key (no key, or the demo key), stories and signals go back this many days (decision 020). */
+export const RECENT_DAYS = 7;

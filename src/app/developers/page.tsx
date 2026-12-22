@@ -100,15 +100,15 @@ export default function DevelopersPage() {
         </Section>
 
         <Section id="try" title="Try without a key">
-          <p>Signals need no key and no account:</p>
+          <p>Recent signals need no key and no account:</p>
           <CodeBlock label={NO_KEY_CURL.label} code={NO_KEY_CURL.code} />
           <p>
             Once signed in, the{" "}
             <Link href="/api-explorer" className={LINK}>
               API explorer
             </Link>{" "}
-            runs requests in the browser with a shared demo key. The demo key cannot run briefs, and it has no saved
-            filters.
+            runs requests in the browser with a shared demo key. The demo key reads recent stories only, cannot run
+            briefs, and has no saved filters.
           </p>
         </Section>
 

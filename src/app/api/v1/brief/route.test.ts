@@ -4,10 +4,15 @@ const mocks = vi.hoisted(() => ({
   owner: 'public',
   embed: vi.fn(async () => [] as number[]),
   rows: [] as unknown[],
+  allowance: { ok: true } as { ok: true } | { ok: false; retryAfter: number },
 }));
 
 vi.mock('@/lib/api-auth', () => ({
   requireApiKey: vi.fn(async () => ({ ok: true, keyId: 'k', owner: mocks.owner })),
+}));
+vi.mock('@/lib/api-limits', async (original) => ({
+  ...(await original<typeof import('@/lib/api-limits')>()),
+  countBrief: vi.fn(async () => mocks.allowance),
 }));
 vi.mock('@/lib/embeddings', () => ({ generateEmbedding: mocks.embed }));
 vi.mock('@supabase/supabase-js', () => ({
@@ -35,6 +40,7 @@ const ask = () =>
 beforeEach(() => {
   mocks.embed.mockClear();
   mocks.rows = [];
+  mocks.allowance = { ok: true };
   delete process.env.GOOGLE_AI_API_KEY;
 });
 
@@ -43,6 +49,16 @@ describe('POST /api/v1/brief', () => {
     mocks.owner = 'public';
     const res = await ask();
     expect(res.status).toBe(403);
+    expect(mocks.embed).not.toHaveBeenCalled();
+  });
+
+  it('answers 429 once the daily briefs are used, before spending anything', async () => {
+    mocks.owner = 'user:11111111-1111-1111-1111-111111111111';
+    mocks.allowance = { ok: false, retryAfter: 3600 };
+    const res = await ask();
+    expect(res.status).toBe(429);
+    expect(res.headers.get('retry-after')).toBe('3600');
+    expect((await res.json()).error).toMatch(/50 briefs/);
     expect(mocks.embed).not.toHaveBeenCalled();
   });
 

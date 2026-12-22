@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ echoes: { data: [] as unknown[], error: null as { message: string } | null } }));
 
+vi.mock("@/lib/api-auth", () => ({ requireSignalAccess: async () => ({ ok: true, recentOnly: false }) }));
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
     from: (table: string) => {

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { loadStorySizes, shapeSignals, SIGNAL_SELECT, type RawSignalRow } from "@/lib/signals-api";
+import { requireSignalAccess } from "@/lib/api-auth";
+import { RECENT_ONLY_NOTICE, recentStart } from "@/lib/api-limits";
 import { parseLimit, parseSignalType } from "@/lib/api-params";
 
 export const runtime = "nodejs";
@@ -10,6 +12,9 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 
 export async function GET(request: Request) {
+  const access = await requireSignalAccess(request);
+  if (access instanceof NextResponse) return access;
+
   const { searchParams } = new URL(request.url);
   const limitParam = parseLimit(searchParams.get("limit"), 50, 200);
   if (!limitParam.ok) return NextResponse.json({ error: limitParam.error }, { status: 400 });
@@ -19,7 +24,8 @@ export async function GET(request: Request) {
   const signalType = typeParam.value;
   const minScore = parseFloat(searchParams.get("min_score") || "0.3");
   const company = searchParams.get("company") || null;
-  const since = searchParams.get("since") || null;
+  const sinceParam = searchParams.get("since") || null;
+  const since = access.recentOnly ? recentStart(sinceParam) : sinceParam;
   const until = searchParams.get("until") || null;
   const supabase = createClient<Database>(supabaseUrl, supabaseKey);
 
@@ -47,5 +53,6 @@ export async function GET(request: Request) {
   return NextResponse.json({
     signals: signalsWithDetails,
     count: signalsWithDetails.length,
+    ...(access.recentOnly ? { notice: RECENT_ONLY_NOTICE } : {}),
   });
 }

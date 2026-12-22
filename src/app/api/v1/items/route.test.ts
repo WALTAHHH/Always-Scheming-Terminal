@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({
+  owner: "o",
   select: "" as string,
   calls: [] as Array<[string, ...unknown[]]>,
   data: [] as unknown[],
 }));
 
-vi.mock("@/lib/api-auth", () => ({ requireApiKey: async () => ({ ok: true, keyId: "k", owner: "o" }) }));
+vi.mock("@/lib/api-auth", () => ({ requireApiKey: async () => ({ ok: true, keyId: "k", owner: m.owner }) }));
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
     from: () => {
@@ -34,6 +35,7 @@ const get = (qs: string) => GET(new Request(`http://x/api/v1/items${qs}`));
 
 describe("GET /api/v1/items", () => {
   beforeEach(() => {
+    m.owner = "o";
     m.select = "";
     m.calls = [];
     m.data = [];
@@ -48,6 +50,24 @@ describe("GET /api/v1/items", () => {
     expect(m.select).toContain("origin_cluster_id");
     const body = await res.json();
     expect(body.data.map((i: { origin_cluster_id: string }) => i.origin_cluster_id)).toEqual(["a", "a"]);
+  });
+
+  it("gives the demo key recent stories only, whatever dates or cursor it sends", async () => {
+    m.owner = "public";
+    const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    for (const qs of ["", "?date_from=2020-01-01", "?date_from=nonsense", "?cursor=2025-01-01T00:00:00Z"]) {
+      m.calls = [];
+      const res = await get(qs);
+      expect((await res.json()).notice).toMatch(/last 7 days/);
+      const from = m.calls.filter((c) => c[0] === "gte" && c[1] === "published_at");
+      // The page and the total are both bounded.
+      expect(from, qs).toHaveLength(2);
+      for (const c of from) expect(Math.abs(Date.parse(c[2] as string) - weekAgo)).toBeLessThan(5000);
+    }
+    m.owner = "o";
+    m.calls = [];
+    expect(await (await get("")).json()).not.toHaveProperty("notice");
+    expect(m.calls.some((c) => c[0] === "gte")).toBe(false);
   });
 
   it("uses an inner join on signals when filtering by signal_type, so unmatched items drop out", async () => {

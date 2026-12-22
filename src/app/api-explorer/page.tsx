@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { ThemeToggle } from "@/components/Header";
+import { RECENT_DAYS } from "@/lib/api-keys-shared";
 import { createAuthBrowserClient } from "@/lib/supabase";
 import { prefillRequestEmail, readSessionEmail } from "./session-email";
 // JSON tokenization for syntax highlighting
@@ -335,8 +336,8 @@ export default function ApiExplorerPage() {
             <p className="text-xs text-ast-muted">
               {apiKey === DEMO_API_KEY ? (
                 <>
-                  Using the shared <span className="text-ast-text">demo key</span>. It works for every request on this page.
-                  You only need your own key for briefs and MCP, outside this page.
+                  Using the shared <span className="text-ast-text">demo key</span>. It works for every request on this page,
+                  with stories from the last {RECENT_DAYS} days. Use your own key for older stories and briefs.
                 </>
               ) : apiKey.trim() ? (
                 <>Using the key below. It is kept in this browser only, for the requests on this page.</>
