@@ -24,7 +24,7 @@ As of 2026-12-22. Last merge to `main`: 2026-12-22 (smaller feed responses).
 - Live on Vercel; `main` deploys to production.
 
 ## Checks
-- `npm test`: 169 Vitest files, 1,856 tests, all pass (2026-12-22).
+- `npm test`: 169 Vitest files, 1,859 tests, all pass (2026-12-22).
 - `npm run typecheck` passes.
 - `npm run build` passes with placeholder Supabase variables (64 routes); it fails with none set.
 - `npm run lint`: ESLint with Next's recommended rules (`eslint.config.mjs`, decision 013). 0 errors, 153 warnings (2026-12-20), mostly `any` types and unused variables. `next build` also runs it, so a lint error fails the Vercel check.
@@ -41,7 +41,7 @@ As of 2026-12-22. Last merge to `main`: 2026-12-22 (smaller feed responses).
 - Launch gate: Matt uses AST himself regularly (`docs/context.md`).
 - Brief quality: `match_content` misses many of the closest items, mostly with `date_from`, because its index checks a small part of the table (decision 024). Migration `040` fixes it; Matt runs it. The app works before and after.
 - Agent-first review (2026-12-18): MCP tool fixes and clearer errors are built (decision 014). Sign-in on MCP for Claude and ChatGPT is approved (decision 023); still to come are the list of connected apps and the setup guide, then a live test in both apps. Still proposed, waiting on Matt: a key path for developers, and MCP registry listing.
-- Earnings changes: Matt marks each finding useful or noise; then more US-listed companies and automatic extraction (`docs/earnings-language-spec.md`).
+- Earnings changes: automatic extraction. A first test found 7 of the 8 changes Matt marked useful; Gemini is not tested yet (`docs/earnings-language-spec.md`). The table and the SEC contact address need Matt.
 - Tester outreach, gated on quality.
 - Phase 2: make `AI review` a required check in `protect-main` once it has run on a few more PRs (decision 012 lists the setup). Matt's step; the cloud proxy refuses ruleset writes.
 - Bring lint warnings down (157 on 2026-12-18), then make `no-explicit-any` an error again (decision 013).
