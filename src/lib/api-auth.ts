@@ -138,10 +138,11 @@ export async function requireMcpAccess(
   if (!connection) {
     return withSignInPointer(unauthorized("This connection has expired or was disconnected.", "invalid_token"));
   }
-  const limit = await countKeyRequest(connection.connectionId, SELF_SERVE_RATE_LIMIT_RPM);
+  // Counted by account, so connecting again does not add to the allowance.
+  const limit = await countKeyRequest(`mcp:${connection.userId}`, SELF_SERVE_RATE_LIMIT_RPM);
   if (!limit.ok) {
     return tooManyRequests(
-      `This connection allows ${SELF_SERVE_RATE_LIMIT_RPM} requests a minute. Wait for the Retry-After seconds, then go on.`,
+      `Connected apps allow ${SELF_SERVE_RATE_LIMIT_RPM} requests a minute. Wait for the Retry-After seconds, then go on.`,
       limit.retryAfter
     );
   }

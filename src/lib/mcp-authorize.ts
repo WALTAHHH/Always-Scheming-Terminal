@@ -131,6 +131,11 @@ export function cancelledUrl(to: ReturnTo): string {
   return errorUrl(to, "access_denied", "The connection was not approved.");
 }
 
+/** AST could not answer just now; the app can offer to try again. */
+export function unavailableUrl(to: ReturnTo): string {
+  return errorUrl(to, "temporarily_unavailable", "Try again in a moment.");
+}
+
 /** Where someone who is not signed in goes first; sign-in brings them back. */
 export function signInPath(request: AuthorizeRequest): string {
   return `/auth/login?next=${encodeURIComponent(`/connect?r=${packRequest(request)}`)}`;

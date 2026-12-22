@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { currentUser } from "@/lib/current-user";
-import { cancelledUrl, packRequest, readAuthorizeRequest, signInPath, type RawParams } from "@/lib/mcp-authorize";
+import { cancelledUrl, packRequest, readAuthorizeRequest, signInPath, unavailableUrl, type RawParams } from "@/lib/mcp-authorize";
 import { mayConnect } from "@/lib/mcp-connections";
 import { MCP_SIGN_IN_STAGE } from "@/lib/mcp-oauth";
 import { ConnectForm, ConnectMessage } from "./ConnectCard";
@@ -27,7 +27,21 @@ export default async function ConnectPage({ searchParams }: { searchParams: Prom
   const user = await currentUser();
   if (!user) redirect(signInPath(request));
 
-  if (!(await mayConnect(user.id))) {
+  const allowed = await mayConnect(user.id).catch((e) => {
+    console.error("[connect]", e instanceof Error ? e.message : e);
+    return null;
+  });
+  if (allowed === null) {
+    return (
+      <ConnectMessage
+        title="Connecting is not working right now"
+        action={{ href: unavailableUrl(request), label: `Return to ${request.app.name}` }}
+      >
+        Nothing was connected. Try again in a few minutes.
+      </ConnectMessage>
+    );
+  }
+  if (!allowed) {
     return (
       <ConnectMessage
         title="This account can't connect apps"

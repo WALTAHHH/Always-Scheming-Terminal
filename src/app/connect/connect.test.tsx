@@ -5,6 +5,7 @@ const m = vi.hoisted(() => ({
   stage: "invited",
   user: null as { id: string; email: string | null } | null,
   allowed: true,
+  down: "" as "" | "mayConnect" | "createCode",
   codes: [] as unknown[],
 }));
 
@@ -16,8 +17,12 @@ vi.mock("@/lib/mcp-oauth", async (original) => ({
 }));
 vi.mock("@/lib/current-user", () => ({ currentUser: async () => m.user }));
 vi.mock("@/lib/mcp-connections", () => ({
-  mayConnect: async () => m.allowed,
+  mayConnect: async () => {
+    if (m.down === "mayConnect") throw new Error("down");
+    return m.allowed;
+  },
   createCode: async (input: unknown) => {
+    if (m.down === "createCode") throw new Error("down");
     m.codes.push(input);
     return "ast_ac_test";
   },
@@ -66,7 +71,9 @@ beforeEach(() => {
   m.stage = "invited";
   m.user = { id: "u1", email: "ana@example.com" };
   m.allowed = true;
+  m.down = "";
   m.codes = [];
+  vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 describe("/connect", () => {
@@ -88,6 +95,14 @@ describe("/connect", () => {
     m.allowed = false;
     const html = await show();
     expect(html).toContain("Nothing was connected");
+    expect(html).not.toContain("<form");
+  });
+
+  it("says so when the database fails", async () => {
+    m.down = "mayConnect";
+    const html = await show();
+    expect(html).toContain("not working right now");
+    expect(html).toContain("error=temporarily_unavailable");
     expect(html).not.toContain("<form");
   });
 
@@ -129,6 +144,14 @@ describe("the Connect button", () => {
   ])("refuses a press from %s", async (_name, headers) => {
     expect((await press({}, headers)).status).toBe(403);
     expect(m.codes).toEqual([]);
+  });
+
+  it.each(["mayConnect", "createCode"] as const)("tells the app when %s fails", async (step) => {
+    m.down = step;
+    const to = location(await press());
+    expect(to.origin + to.pathname).toBe(chatgpt.redirectUri);
+    expect(to.searchParams.get("error")).toBe("temporarily_unavailable");
+    expect(to.searchParams.get("code")).toBeNull();
   });
 
   it("refuses a request that was tampered with", async () => {

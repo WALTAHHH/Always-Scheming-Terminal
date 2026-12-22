@@ -58,9 +58,9 @@ beforeEach(() => {
 });
 
 describe("requireMcpAccess", () => {
-  it("lets a connection act as its account, counted by itself", async () => {
+  it("lets a connection act as its account, counted by account", async () => {
     expect(await requireMcpAccess(request(`bearer ${TOKEN}`))).toEqual({ ok: true, keyId: "c1", owner: "user:u1" });
-    expect(m.counted).toEqual([["c1", 60]]);
+    expect(m.counted).toEqual([["mcp:u1", 60]]);
     expect(m.keyLookups).toBe(0);
   });
 

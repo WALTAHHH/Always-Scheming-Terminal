@@ -1,5 +1,5 @@
 import { currentUser } from "@/lib/current-user";
-import { cancelledUrl, codeUrl, packRequest, readPackedRequest, signInPath } from "@/lib/mcp-authorize";
+import { cancelledUrl, codeUrl, packRequest, readPackedRequest, signInPath, unavailableUrl } from "@/lib/mcp-authorize";
 import { createCode, mayConnect } from "@/lib/mcp-connections";
 import { MCP_SIGN_IN_STAGE } from "@/lib/mcp-oauth";
 
@@ -43,14 +43,18 @@ export async function POST(request: Request) {
   if (!user) return goTo(signInPath(authorize));
   // Someone else signed in after the page was shown, or the account may not
   // connect: show the page again, which says so.
-  if (form.get("user") !== user.id || !(await mayConnect(user.id))) {
-    return goTo(`/connect?r=${packRequest(authorize)}`);
+  try {
+    if (form.get("user") !== user.id || !(await mayConnect(user.id))) {
+      return goTo(`/connect?r=${packRequest(authorize)}`);
+    }
+    const code = await createCode({
+      userId: user.id,
+      app: authorize.app.id,
+      codeChallenge: authorize.codeChallenge,
+    });
+    return goTo(codeUrl(authorize, code));
+  } catch (e) {
+    console.error("[oauth/approve]", e instanceof Error ? e.message : e);
+    return goTo(unavailableUrl(authorize));
   }
-
-  const code = await createCode({
-    userId: user.id,
-    app: authorize.app.id,
-    codeChallenge: authorize.codeChallenge,
-  });
-  return goTo(codeUrl(authorize, code));
 }

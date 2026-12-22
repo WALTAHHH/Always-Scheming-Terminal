@@ -103,13 +103,15 @@ export async function middleware(request: NextRequest) {
   // Claude and ChatGPT send people here to connect (decision 023). The page
   // does its own sign-in redirect, because `?next=` below would change the
   // app's encoded values. No other site may show it in a frame, where a
-  // person could be tricked into pressing Connect.
-  if (pathname === "/connect") {
+  // person could be tricked into pressing Connect. The sign-in pages get the
+  // same headers: from there the browser moves to /connect without loading a
+  // new document, so theirs still apply.
+  if (pathname === "/connect" || pathname.startsWith("/auth/")) {
     supabaseResponse.headers.set("Content-Security-Policy", "frame-ancestors 'none'");
     supabaseResponse.headers.set("X-Frame-Options", "DENY");
     supabaseResponse.headers.set("Referrer-Policy", "same-origin");
-    return supabaseResponse;
   }
+  if (pathname === "/connect") return supabaseResponse;
 
   // Protected routes: everything except /auth/*
   if (!pathname.startsWith("/auth/") && !user) {
