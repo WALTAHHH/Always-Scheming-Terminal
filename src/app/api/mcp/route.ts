@@ -3,7 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
-import { requireApiKey } from "@/lib/api-auth";
+import { requireMcpAccess } from "@/lib/api-auth";
 import { isDemoKeyOwner } from "@/lib/api-keys-shared";
 import { BRIEF_LIMIT_ERROR, RECENT_ONLY_NOTICE, countBrief, recentStart } from "@/lib/api-limits";
 import { BRIEF_MODEL, briefSources, retrieveBriefArticles, synthesizeBrief } from "@/lib/brief";
@@ -11,6 +11,7 @@ import { companyNotFound, resolveCompany, rowsTaggedWith } from "@/lib/company-l
 import { loadOwnership } from "@/lib/ownership-server";
 import { findSavedFilter, listSavedFilters, runSavedFilter } from "@/lib/saved-filters-server";
 import { userIdFromKeyOwner } from "@/lib/api-keys";
+import { MCP_SIGN_IN_STAGE } from "@/lib/mcp-oauth";
 import { SERVER_INSTRUCTIONS, toolInfo } from "@/lib/mcp-tools";
 import { SIGNAL_TYPES } from "@/lib/signal-prompt";
 import { KNOWN_THEMES } from "@/lib/tagger";
@@ -50,6 +51,16 @@ function errorResult(message: string) {
   return { isError: true, content: [{ type: "text" as const, text: message }] };
 }
 
+/** ChatGPT reads from each tool that it needs sign-in. */
+function describeTool(name: Parameters<typeof toolInfo>[0]) {
+  return {
+    ...toolInfo(name),
+    ...(MCP_SIGN_IN_STAGE !== "off" && {
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["ast:read"] }] },
+    }),
+  };
+}
+
 // ── Build MCP server with tools ───────────────────────────────────────────────
 
 function buildMcpServer(key: { keyId: string; owner: string }) {
@@ -65,7 +76,7 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
   server.registerTool(
     "ast_get_signals",
     {
-      ...toolInfo("ast_get_signals"),
+      ...describeTool("ast_get_signals"),
       inputSchema: {
         limit: z.number().int().min(1).max(50).optional().describe("Max stories to return, after same-story merging (default 10)"),
         min_score: z.number().min(0).max(1).optional().describe("Min investment relevance 0-1 (default 0.3)"),
@@ -112,7 +123,7 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
   server.registerTool(
     "ast_get_items",
     {
-      ...toolInfo("ast_get_items"),
+      ...describeTool("ast_get_items"),
       inputSchema: {
         limit: z.number().int().min(1).max(100).optional().describe("Max items (default 20)"),
         date_from: z.string().optional().describe("ISO date, e.g. 2026-08-01"),
@@ -170,7 +181,7 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
   server.registerTool(
     "ast_get_entities",
     {
-      ...toolInfo("ast_get_entities"),
+      ...describeTool("ast_get_entities"),
       inputSchema: {
         limit: z.number().int().min(1).max(200).optional().describe("Max entities (default 100)"),
         entity_type: z.string().optional().describe("Filter by type, e.g. 'company'"),
@@ -196,7 +207,7 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
   server.registerTool(
     "ast_get_company",
     {
-      ...toolInfo("ast_get_company"),
+      ...describeTool("ast_get_company"),
       inputSchema: {
         company: z.string().min(1).describe("Company name, alias or ticker, e.g. 'Tencent', 'EA' or 'TTWO'"),
         signals_limit: z.number().int().min(0).max(20).optional().describe("Recent signals to include (default 5)"),
@@ -237,7 +248,7 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
   server.registerTool(
     "ast_brief",
     {
-      ...toolInfo("ast_brief"),
+      ...describeTool("ast_brief"),
       inputSchema: {
         query: z.string().min(1).describe("Natural language question about gaming industry news"),
         limit: z.number().int().min(1).max(20).optional().describe("Source items to retrieve (default 5)"),
@@ -262,7 +273,7 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
   server.registerTool(
     "ast_get_saved_filters",
     {
-      ...toolInfo("ast_get_saved_filters"),
+      ...describeTool("ast_get_saved_filters"),
       inputSchema: {},
       annotations: { title: "Saved filters", ...READ_ONLY },
     },
@@ -281,7 +292,7 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
   server.registerTool(
     "ast_run_saved_filter",
     {
-      ...toolInfo("ast_run_saved_filter"),
+      ...describeTool("ast_run_saved_filter"),
       inputSchema: {
         filter: z.string().min(1).describe("The saved filter's name (any case) or id, from ast_get_saved_filters"),
         limit: z.number().int().min(1).max(100).optional().describe("Max items (default 20)"),
@@ -321,8 +332,8 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
 // ── Request handler ───────────────────────────────────────────────────────────
 
 export async function POST(request: NextRequest) {
-  // Auth — same api_keys table as /api/v1/*
-  const authResult = await requireApiKey(request);
+  // Auth: an API key, or an app connected by signing in
+  const authResult = await requireMcpAccess(request);
   if (authResult instanceof NextResponse) return authResult;
 
   // Each request counts once against the key's limit, so it may carry one

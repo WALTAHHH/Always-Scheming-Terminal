@@ -13,6 +13,7 @@
 /src/lib/api-keys-shared.ts   @WALTAHHH
 /src/lib/cron-auth.ts         @WALTAHHH
 /src/lib/mcp-oauth.ts         @WALTAHHH
+/src/lib/mcp-authorize.ts     @WALTAHHH
 /src/lib/mcp-connections.ts   @WALTAHHH
 /src/lib/mcp-token-endpoint.ts @WALTAHHH
 /src/lib/supabase.ts          @WALTAHHH

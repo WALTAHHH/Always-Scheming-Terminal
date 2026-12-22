@@ -2,9 +2,12 @@ import { createClient } from "@supabase/supabase-js";
 import type { Database } from "./database.types";
 import { NextResponse, after } from "next/server";
 import { createHash } from "crypto";
+import { SELF_SERVE_RATE_LIMIT_RPM, ownerForUser } from "./api-keys";
 import { isDemoKeyOwner } from "./api-keys-shared";
 import { VISITOR_REQUESTS_PER_MINUTE, countKeyRequest, countVisitorRequest, tooManyRequests } from "./api-limits";
 import { currentUserId } from "./current-user";
+import { checkAccessToken, isAccessToken } from "./mcp-connections";
+import { MCP_SIGN_IN_STAGE, RESOURCE_METADATA_URL } from "./mcp-oauth";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -109,6 +112,50 @@ export async function requireApiKey(
   }
 
   return { ok: true, keyId: apiKey.id, owner: apiKey.owner };
+}
+
+/**
+ * The MCP server's check: an API key, or the token of an app the person
+ * connected by signing in (decision 023). Those tokens work here and nowhere
+ * else. A connection acts as its account, like a key the person made.
+ */
+export async function requireMcpAccess(
+  request: Request
+): Promise<{ ok: true; keyId: string; owner: string } | NextResponse> {
+  const token = /^bearer\s+(\S+)\s*$/i.exec(request.headers.get("authorization") ?? "")?.[1];
+  if (MCP_SIGN_IN_STAGE === "off" || !token || !isAccessToken(token)) {
+    const auth = await requireApiKey(request);
+    return auth instanceof NextResponse ? withSignInPointer(auth) : auth;
+  }
+
+  let connection: { connectionId: string; userId: string } | null;
+  try {
+    connection = await checkAccessToken(token);
+  } catch (e) {
+    console.error("[api-auth] token check failed:", e instanceof Error ? e.message : e);
+    return NextResponse.json({ error: "Auth service unavailable" }, { status: 503 });
+  }
+  if (!connection) {
+    return withSignInPointer(unauthorized("This connection has expired or was disconnected.", "invalid_token"));
+  }
+  // Counted by account, so connecting again does not add to the allowance.
+  const limit = await countKeyRequest(`mcp:${connection.userId}`, SELF_SERVE_RATE_LIMIT_RPM);
+  if (!limit.ok) {
+    return tooManyRequests(
+      `Connected apps allow ${SELF_SERVE_RATE_LIMIT_RPM} requests a minute. Wait for the Retry-After seconds, then go on.`,
+      limit.retryAfter
+    );
+  }
+  return { ok: true, keyId: connection.connectionId, owner: ownerForUser(connection.userId) };
+}
+
+/** Tells an app where sign-in is described (RFC 9728). Claude and ChatGPT start from this. */
+function withSignInPointer(response: NextResponse): NextResponse {
+  if (MCP_SIGN_IN_STAGE !== "off" && response.status === 401) {
+    const challenge = response.headers.get("WWW-Authenticate");
+    response.headers.set("WWW-Authenticate", `${challenge}, resource_metadata="${RESOURCE_METADATA_URL}"`);
+  }
+  return response;
 }
 
 /**

@@ -4,9 +4,13 @@ import { NextRequest } from "next/server";
 // The middleware builds a Supabase server client and calls auth.getUser().
 // For logged-out callers that returns no user; we only need the shape.
 vi.mock("@supabase/ssr", () => ({
-  createServerClient: () => ({
+  createServerClient: (_url: string, _key: string, { cookies }: { cookies: { setAll: (c: unknown[]) => void } }) => ({
     auth: {
-      getUser: async () => ({ data: { user: null }, error: null }),
+      getUser: async () => {
+        // As when a session is refreshed: the new cookie must reach the browser.
+        cookies.setAll([{ name: "refreshed", value: "1", options: {} }]);
+        return { data: { user: null }, error: null };
+      },
     },
   }),
 }));
@@ -196,7 +200,18 @@ describe("middleware public MCP sign-in discovery", () => {
     expect(isPassThrough(await get(path))).toBe(true);
   });
 
-  it.each(["/.well-known/oauth-protected-resource/other", "/connect", "/connect?code_challenge=x"])(
+  it("lets /connect do its own sign-in redirect, and nobody frame it", async () => {
+    for (const path of ["/connect?code_challenge=x", "/auth/login?next=%2Fconnect"]) {
+      const res = await get(path);
+      expect(isPassThrough(res)).toBe(true);
+      expect(res.headers.get("content-security-policy")).toBe("frame-ancestors 'none'");
+      expect(res.headers.get("x-frame-options")).toBe("DENY");
+      expect(res.headers.get("referrer-policy")).toBe("same-origin");
+      expect(res.headers.get("set-cookie")).toContain("refreshed=1");
+    }
+  });
+
+  it.each(["/.well-known/oauth-protected-resource/other", "/connect/other", "/connected"])(
     "still sends a signed-out visitor from %s to sign-in",
     async (path) => {
       const res = await get(path);

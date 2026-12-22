@@ -2,6 +2,7 @@
 
 import posthog from 'posthog-js';
 import { useEffect } from 'react';
+import { scrubConnectUrls } from '@/lib/analytics-scrub';
 import { createAuthBrowserClient } from '@/lib/supabase';
 
 // iOS Navigator extension for standalone detection
@@ -35,6 +36,7 @@ export function PostHogProvider({ children }: { children: React.ReactNode }) {
         capture_pageview: true,
         capture_pageleave: true,
         autocapture: true,
+        before_send: (event) => scrubConnectUrls(event),
       });
 
       // Register PWA status as a super property (attached to all events)
