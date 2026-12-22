@@ -45,6 +45,7 @@ As of 2026-12-22. Last merge to `main`: 2026-12-22 (smaller feed responses).
 - Bring lint warnings down (157 on 2026-12-18), then make `no-explicit-any` an error again (decision 013).
 
 ## Parked
+- Full earnings-call transcripts: a later investigation (`docs/earnings-language-spec.md`), waiting on a licence that covers paying users. The comparison starts from shareholder letters and earnings releases.
 - Gaming prediction markets (`docs/prediction-markets-spec.md`): waits for written permission from Polymarket or Kalshi.
 - Earnings tag backfill for older stories: parked by Matt on 2026-12-15.
 
