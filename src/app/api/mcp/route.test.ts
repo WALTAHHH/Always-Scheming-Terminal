@@ -236,6 +236,37 @@ describe("MCP ast_get_signals", () => {
   });
 });
 
+describe("MCP report counts", () => {
+  // One signal whose story has two more stored reports that never became signals.
+  beforeEach(() => {
+    mocks.tables = {
+      entities: [roblox],
+      signals: [
+        {
+          id: "s1",
+          signal_type: "acquisition",
+          summary: "Roblox buys a studio",
+          investment_relevance_score: 0.6,
+          created_at: "2026-12-10T00:00:00Z",
+          content: { id: "c1", title: "Roblox buys a studio", url: "https://e.com/1", published_at: "2026-12-10T00:00:00Z", origin_cluster_id: null, content_tags: [{ dimension: "company", entity_id: "rb", value: "Roblox" }] },
+        },
+      ],
+      content: [{ origin_cluster_id: "c1" }, { origin_cluster_id: "c1" }],
+    };
+  });
+
+  it("ast_get_signals counts every stored report of a story", async () => {
+    const body = JSON.parse((await callTool("ast_get_signals", {})).content[0].text);
+    expect(body).toMatchObject([{ id: "s1", report_count: 3 }]);
+    expect(mocks.calls).toContainEqual(["content", "in", "origin_cluster_id", ["c1"]]);
+  });
+
+  it("ast_get_company counts them too", async () => {
+    const body = JSON.parse((await callTool("ast_get_company", { company: "Roblox" })).content[0].text);
+    expect(body.recent_signals).toMatchObject([{ id: "s1", report_count: 3 }]);
+  });
+});
+
 describe("MCP ast_get_company", () => {
   it("returns the profile, ownership and recent signals tagged with that company", async () => {
     mocks.tables = {
