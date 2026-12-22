@@ -90,6 +90,38 @@ export interface StoryCluster {
   importanceScore?: number;
 }
 
+/** Builds a cluster from its items; the first (newest) one leads. */
+function toCluster(items: FeedItem[]): StoryCluster {
+  const [lead, ...related] = items;
+  const sourceNames = [...new Set(items.map((item) => item.sources?.name).filter(Boolean))] as string[];
+  return {
+    id: lead.id,
+    lead,
+    related,
+    sourceCount: sourceNames.length,
+    sourceNames,
+    isMultiSource: sourceNames.length > 1,
+  };
+}
+
+/**
+ * Group feed items by the story ingest assigned them to
+ * (`content.origin_cluster_id`, src/lib/origin-clusters.ts). An item with no
+ * link is the first report of its own story. Expects items newest first and
+ * keeps that order. Works when the first report itself is not in `items`
+ * (filtered out, or not loaded yet).
+ */
+export function groupByStory(items: FeedItem[]): StoryCluster[] {
+  const stories = new Map<string, FeedItem[]>();
+  for (const item of items) {
+    const story = item.origin_cluster_id ?? item.id;
+    const reports = stories.get(story);
+    if (reports) reports.push(item);
+    else stories.set(story, [item]);
+  }
+  return [...stories.values()].map(toCluster);
+}
+
 /**
  * Cluster items by title similarity within a time window.
  *
@@ -142,24 +174,7 @@ export function clusterItems(
       }
     }
 
-    // Build the cluster object
-    const clusterItems = cluster.map((idx) => items[idx]);
-    const uniqueSources = [
-      ...new Set(clusterItems.map((item) => item.sources?.name).filter(Boolean)),
-    ] as string[];
-
-    // Lead = first item (most recent since items are sorted by date desc)
-    const lead = clusterItems[0];
-    const related = clusterItems.slice(1);
-
-    clusters.push({
-      id: lead.id,
-      lead,
-      related,
-      sourceCount: uniqueSources.length,
-      sourceNames: uniqueSources,
-      isMultiSource: uniqueSources.length > 1,
-    });
+    clusters.push(toCluster(cluster.map((idx) => items[idx])));
   }
 
   return clusters;

@@ -9,7 +9,7 @@ import { NewItemsBanner } from "./NewItemsBanner";
 import { SignalPanel, type SourceFilter } from "./SignalPanel";
 import { CompanyTray } from "./CompanyTray";
 import { CompanyDrawerPortal, setGlobalItems } from "./CompanyDrawer";
-import { clusterItems } from "@/lib/cluster";
+import { groupByStory } from "@/lib/cluster";
 import { MobileSwipeView } from "./MobileSwipeView";
 import {
   type PanelSide,
@@ -547,7 +547,7 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
   // Global stats
   const stats = useMemo(() => {
     const sourceSet = new Set(items.map((i) => i.sources?.name).filter(Boolean));
-    const clusters = clusterItems(items);
+    const clusters = groupByStory(items);
     return {
       articles: items.length,
       sources: sourceSet.size,
