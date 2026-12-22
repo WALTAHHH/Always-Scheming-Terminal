@@ -21,3 +21,5 @@ Append-only. One dated line per decision, newest last.
 2026-12-21  Link `/developers` from the signed-in profile menu, above API explorer, and from the API explorer. The home and sign-in pages still do not link it.  (answered)
 2026-12-21  Limit API use: requests per key, a lower limit and recent stories only for the demo key, the same for signals without a key, and a daily brief cap. See decisions/020.  (answered)
 2026-12-21  The numbers: 60 requests a minute per key, 20 per visitor without one, 7 days back, 50 briefs a day per account.  (default)
+2026-12-22  Let people connect Claude and ChatGPT to the MCP server by signing in, after the API limits. See decisions/023.  (answered)
+2026-12-22  Its defaults: invited accounts and admins; Claude and ChatGPT only; a connection lasts until disconnected or 30 days unused.  (answered)

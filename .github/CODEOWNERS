@@ -12,12 +12,18 @@
 /src/lib/api-limits.ts        @WALTAHHH
 /src/lib/api-keys-shared.ts   @WALTAHHH
 /src/lib/cron-auth.ts         @WALTAHHH
+/src/lib/mcp-oauth.ts         @WALTAHHH
+/src/lib/mcp-connections.ts   @WALTAHHH
+/src/lib/mcp-token-endpoint.ts @WALTAHHH
 /src/lib/supabase.ts          @WALTAHHH
 /src/lib/supabase-server.ts   @WALTAHHH
 /src/lib/safe-redirect.ts     @WALTAHHH
 /src/lib/unsubscribe.ts       @WALTAHHH
 /src/app/auth/                @WALTAHHH
 /src/app/api/auth/            @WALTAHHH
+/src/app/api/oauth/           @WALTAHHH
+/src/app/.well-known/         @WALTAHHH
+/src/app/connect/             @WALTAHHH
 
 # Admin, scheduled and write-capable service routes
 /src/app/api/admin/           @WALTAHHH

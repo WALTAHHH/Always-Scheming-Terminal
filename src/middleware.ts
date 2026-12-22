@@ -26,6 +26,10 @@ export async function middleware(request: NextRequest) {
     '/openapi.json',
     '/manifest.json',
     '/.well-known/assetlinks.json',
+    // Sign-in discovery for Claude and ChatGPT on the MCP server (decision 023).
+    '/.well-known/oauth-authorization-server',
+    '/.well-known/oauth-protected-resource',
+    '/.well-known/oauth-protected-resource/api/mcp',
   ];
   if (discoveryPaths.includes(pathname)) {
     return NextResponse.next();

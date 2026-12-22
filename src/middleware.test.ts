@@ -184,3 +184,24 @@ describe("middleware public /developers", () => {
     }
   );
 });
+
+describe("middleware public MCP sign-in discovery", () => {
+  const get = (path: string) => middleware(new NextRequest(`https://terminal.always-scheming.com${path}`));
+
+  it.each([
+    "/.well-known/oauth-authorization-server",
+    "/.well-known/oauth-protected-resource",
+    "/.well-known/oauth-protected-resource/api/mcp",
+  ])("lets %s through when logged out", async (path) => {
+    expect(isPassThrough(await get(path))).toBe(true);
+  });
+
+  it.each(["/.well-known/oauth-protected-resource/other", "/connect", "/connect?code_challenge=x"])(
+    "still sends a signed-out visitor from %s to sign-in",
+    async (path) => {
+      const res = await get(path);
+      expect(res.status).toBe(307);
+      expect(new URL(res.headers.get("location")!).pathname).toBe("/auth/login");
+    }
+  );
+});
