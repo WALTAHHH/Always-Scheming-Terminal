@@ -12,7 +12,7 @@ import { NextRequest } from "next/server";
 
 vi.mock("@/lib/api-auth", async (original) => ({
   ...(await original<typeof import("@/lib/api-auth")>()),
-  requireApiKey: vi.fn(async () => ({ ok: true, keyId: "k", owner: "public" })),
+  requireMcpAccess: vi.fn(async () => ({ ok: true, keyId: "k", owner: "public" })),
 }));
 vi.mock("@/components/Header", () => ({ ThemeToggle: () => null }));
 
