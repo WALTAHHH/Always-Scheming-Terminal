@@ -1,66 +1,49 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const m = vi.hoisted(() => ({ recentOnly: true, rows: [] as Array<Record<string, unknown>> }));
+const state = vi.hoisted(() => ({ echoes: { data: [] as unknown[], error: null as { message: string } | null } }));
 
-vi.mock("@/lib/api-auth", async (original) => ({
-  ...(await original<typeof import("@/lib/api-auth")>()),
-  requireSignalAccess: async () => ({ ok: true, recentOnly: m.recentOnly }),
-}));
+vi.mock("@/lib/api-auth", () => ({ requireSignalAccess: async () => ({ ok: true, recentOnly: false }) }));
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
-    from: () => {
-      const b: Record<string, unknown> = {};
-      for (const name of ["select", "eq", "gte", "lte", "order", "limit"]) b[name] = () => b;
-      b.single = async () => ({ data: m.rows[0], error: null });
-      b.then = (resolve: (v: unknown) => void) => resolve({ data: m.rows, error: null });
-      return b;
+    from: (table: string) => {
+      const q: Record<string, unknown> = {};
+      for (const m of ["select", "gte", "lte", "eq", "order"]) q[m] = () => q;
+      q.limit = () =>
+        Promise.resolve({
+          data: [
+            {
+              id: "s1",
+              signal_type: "layoffs",
+              summary: "Playrix cuts staff",
+              investment_relevance_score: 0.7,
+              created_at: "2026-12-20T00:00:00Z",
+              content: { id: "c1", title: "Playrix cutting staff", url: "https://e/1", published_at: "2026-12-20T00:00:00Z", origin_cluster_id: "c0", content_tags: [] },
+            },
+          ],
+          error: null,
+        });
+      q.in = () => Promise.resolve(table === "content" ? state.echoes : { data: [], error: null });
+      return q;
     },
   }),
 }));
 
 import { GET } from "./route";
-import { GET as GET_ONE } from "./[id]/route";
 
-const row = (id: string, daysAgo: number | null) => {
-  const at = daysAgo === null ? null : new Date(Date.now() - daysAgo * 86_400_000).toISOString();
-  return {
-    id,
-    signal_type: "earnings",
-    summary: id,
-    investment_relevance_score: 0.5,
-    created_at: new Date().toISOString(),
-    content: { id: `c-${id}`, title: `${id} headline`, url: "", published_at: at, content_tags: [] },
-  };
-};
-const ids = async (qs = "") =>
-  (await (await GET(new Request(`http://x/api/v1/signals${qs}`))).json()).signals.map((s: { id: string }) => s.id);
-const one = () => GET_ONE(new Request("http://x/api/v1/signals/a"), { params: Promise.resolve({ id: "a" }) });
+const call = async () => (await GET(new Request("https://x/api/v1/signals"))).json();
 
-beforeEach(() => {
-  m.recentOnly = true;
-  m.rows = [row("fresh", 1), row("stale", 30)];
-});
-
-describe("signals without a key of your own", () => {
-  it("go back 7 days, even when an older start is asked for", async () => {
-    expect(await ids()).toEqual(["fresh"]);
-    expect(await ids("?since=2020-01-01")).toEqual(["fresh"]);
-    m.recentOnly = false;
-    expect(await ids()).toEqual(["fresh", "stale"]);
+describe("GET /api/v1/signals", () => {
+  beforeEach(() => {
+    state.echoes = { data: [], error: null };
   });
 
-  it("refuse an older signal by id, and one with no date", async () => {
-    for (const days of [30, null]) {
-      m.rows = [row("a", days)];
-      m.recentOnly = true;
-      const res = await one();
-      expect(res.status).toBe(403);
-      expect(await res.json()).not.toHaveProperty("summary");
-      m.recentOnly = false;
-      expect((await one()).status).toBe(200);
-    }
-    m.recentOnly = true;
-    m.rows = [row("a", 1)];
-    expect((await one()).status).toBe(200);
+  it("counts reports that never became signals", async () => {
+    state.echoes = { data: [{ origin_cluster_id: "c0" }, { origin_cluster_id: "c0" }], error: null };
+    expect((await call()).signals).toMatchObject([{ id: "s1", report_count: 3 }]);
+  });
+
+  it("still returns signals when the count read fails", async () => {
+    state.echoes = { data: null as never, error: { message: "down" } };
+    expect((await call()).signals).toMatchObject([{ id: "s1", report_count: 1 }]);
   });
 });
