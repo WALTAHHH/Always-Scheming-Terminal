@@ -45,7 +45,7 @@ describe("synthesizeBrief", () => {
   });
 });
 
-import { briefPrompt, briefSources, dedupeArticles, retrieveBriefArticles } from "./brief";
+import { briefPrompt, briefSources, dedupeArticles, MIN_BRIEF_SIMILARITY, retrieveBriefArticles } from "./brief";
 
 describe("briefPrompt", () => {
   it("tells the model today's date and each article's publish date", () => {
@@ -84,28 +84,37 @@ describe("source similarity", () => {
     { id: "far", title: "Chess club opens", url: null, body: null, published_at: null },
     { id: "bare", title: "No embedding", url: null, body: null, published_at: null },
   ];
-  const client = (embeddings: { data: unknown; error: { message: string } | null }) => ({
-    rpc: async () => ({ data: found, error: null }),
+  const client = (embeddings: { data: unknown; error: { message: string } | null }, rows: unknown[] = found) => ({
+    rpc: async () => ({ data: rows, error: null }),
     from: () => ({ select: () => ({ in: async () => embeddings }) }),
   });
 
   afterEach(() => vi.unstubAllGlobals());
 
-  const retrieve = async (embeddings: Parameters<typeof client>[0]) => {
+  const retrieve = async (...db: Parameters<typeof client>) => {
     process.env.GOOGLE_AI_API_KEY = "k";
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ embedding: { values: unit(2) } }))));
-    return briefSources(await retrieveBriefArticles(client(embeddings), { query: "Roblox", k: 5 }));
+    return briefSources(await retrieveBriefArticles(client(...db), { query: "Roblox", k: 5 }));
   };
 
-  it("tells how close each source is to the question", async () => {
+  it("says how close each source is, and drops those too far or without an embedding", async () => {
     const sources = await retrieve({
       data: [
-        { id: "far", embedding: JSON.stringify(unit(0.6, 0.8)) },
-        { id: "near", embedding: JSON.stringify(unit(3)) },
+        { id: "far", embedding: JSON.stringify(unit(0.5, 0.866)) },
+        { id: "near", embedding: JSON.stringify(unit(3, 4)) },
       ],
       error: null,
     });
-    expect(sources.map((s) => [s.id, s.similarity])).toEqual([["near", 1], ["far", 0.6], ["bare", null]]);
+    expect(sources.map((s) => [s.id, s.similarity])).toEqual([["near", 0.6]]);
+  });
+
+  it("uses the search's own numbers when it gives them", async () => {
+    const rows = [
+      { ...found[0], similarity: MIN_BRIEF_SIMILARITY },
+      { ...found[1], similarity: MIN_BRIEF_SIMILARITY - 0.001 },
+    ];
+    const sources = await retrieve({ data: null, error: { message: "not read" } }, rows);
+    expect(sources.map((s) => s.id)).toEqual(["near"]);
   });
 
   it("keeps every source when the embeddings cannot be read", async () => {

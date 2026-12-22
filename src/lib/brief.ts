@@ -126,14 +126,25 @@ export function dedupeArticles<T extends { id: string; url: string | null; title
 }
 
 /**
- * Measures how close each article is to the question (cosine similarity of
- * their embeddings). An article it cannot measure is kept, without a number.
+ * Lowest similarity to the question a source may have. Vector search always
+ * returns its nearest items, however far away they are, so briefs drew on
+ * loosely related stories. Set from 15 live questions; see decision 024.
  */
-async function measureSimilarity(
+export const MIN_BRIEF_SIMILARITY = 0.57;
+
+/**
+ * Keeps the articles close enough to the question (cosine similarity of their
+ * embeddings). The search result may already carry the number; otherwise the
+ * stored embeddings are read. An article with no embedding is dropped, since
+ * nothing says it is related. If the embeddings cannot be read, all are kept.
+ */
+async function keepRelevant(
   client: AnyClient,
   queryEmbedding: number[],
   articles: RetrievedArticle[]
 ): Promise<RetrievedArticle[]> {
+  const closeEnough = (list: RetrievedArticle[]) => list.filter((a) => (a.similarity ?? -1) >= MIN_BRIEF_SIMILARITY);
+  if (articles.every((a) => typeof a.similarity === "number")) return closeEnough(articles);
   const question = parseEmbedding(queryEmbedding);
   if (!question || articles.length === 0) return articles;
   const { data, error } = await client.from("content").select("id, embedding").in("id", articles.map((a) => a.id));
@@ -146,7 +157,7 @@ async function measureSimilarity(
     const v = parseEmbedding(row.embedding);
     if (v && v.length === question.length) similarity.set(row.id, v.reduce((sum, x, i) => sum + x * question[i], 0));
   }
-  return articles.map((a) => ({ ...a, similarity: similarity.get(a.id) }));
+  return closeEnough(articles.map((a) => ({ ...a, similarity: similarity.get(a.id) })));
 }
 
 export interface BriefRetrieval {
@@ -159,7 +170,8 @@ export interface BriefRetrieval {
 /**
  * Vector search first (match_content); falls back to the newest items, limited
  * to the entity's tagged items when an entity is given. An entity with no
- * tagged items returns nothing rather than unrelated news.
+ * tagged items returns nothing rather than unrelated news. Articles too far
+ * from the question are dropped, so there can be fewer than k, or none.
  */
 export async function retrieveBriefArticles(
   client: AnyClient,
@@ -176,7 +188,7 @@ export async function retrieveBriefArticles(
       entity_value: entity ?? null,
     });
     if (!error && data && data.length > 0) {
-      return measureSimilarity(client, embedding, dedupeArticles(data as RetrievedArticle[]).slice(0, k));
+      return keepRelevant(client, embedding, dedupeArticles(data as RetrievedArticle[]).slice(0, k));
     }
   }
 
@@ -203,7 +215,7 @@ export async function retrieveBriefArticles(
   if (contentIds) q = q.in("id", contentIds);
   const { data } = await q;
   const newest = dedupeArticles((data ?? []) as RetrievedArticle[]).slice(0, k);
-  return embedded ? measureSimilarity(client, embedding, newest) : newest;
+  return embedded ? keepRelevant(client, embedding, newest) : newest;
 }
 
 /** Source list returned beside a brief, same fields over REST and MCP. */
