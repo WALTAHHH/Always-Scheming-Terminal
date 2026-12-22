@@ -1,6 +1,6 @@
 # Earnings language comparison: spec
 
-Status: the drawer block is built for Roblox and Take-Two with findings read by hand (decision 024). Automatic extraction, storage, REST and MCP are not built. Source chosen by Matt: free, public documents first (`docs/owner-decisions.md`).
+Status: the drawer block is built for five companies (Roblox, Take-Two, Unity, Playtika, NetEase) with findings read by hand (decision 025). Automatic extraction, storage, REST and MCP are not built. Source chosen by Matt: free, public documents first (`docs/owner-decisions.md`).
 
 ## What it does
 For one company, compare this quarter's document with last quarter's and report the changes an investor would want to know:
@@ -24,7 +24,21 @@ Compare like with like only (letter with letter, release with release). Companie
 - Roblox, Q3 against Q2 2026 letter: the opening gives user growth on the quarter (+12%), and the yearly fall (-9%) is on page 11; the 20%+ long-term growth target is not repeated; monthly payers went from +15% to -16% on the year.
 - Take-Two, fiscal Q2 against Q1 2027 release: the headline no longer compares bookings with guidance ($1.60B against $1.62B to $1.67B); recurrent consumer spending went from -1% to -9% on the year.
 
-No automatic version has been tested.
+## First automatic test (2026-12-22)
+Two models that had not seen the findings ran the extract and compare steps on the same Roblox and Take-Two documents, once each. They were a small and a mid-size Claude model. Gemini, which AST runs on, has not been tested.
+
+| | Mid-size model | Small model |
+|---|---|---|
+| Of the 8 changes Matt marked useful, found | 7 | 5 |
+| Found in part | 1 | 2 |
+| Missed | 0 | 1 |
+| Changes returned in all | 20 | 18 |
+| Quotes found in the source | 35 of 35 | 32 of 32 |
+
+- Both models missed that Roblox now opens with user growth on the quarter; the mid-size one reported the yearly fall but not the change of basis. The small one said the letter opens with two-year growth, which is wrong, and its quotes were still genuine. So the quote check does not catch a wrong description.
+- The quote check must ignore spacing and end punctuation: an exact match wrongly rejected 2 genuine quotes. The looser check still rejected all 54 copies with one digit changed.
+- The models also found true changes the hand reading left out, such as Take-Two's first guidance for the Grand Theft Auto VI quarter and Roblox bookings going from +8% to -12% on the year.
+- Their order differs: of the 8 useful changes, the mid-size model put only one in a company's top three. The drawer shows three, so ranking needs work.
 
 ## Where it shows
 1. Company drawer: a "What changed" block above Recent Coverage. Three changes on desktop, one on phones, the rest behind "Show more", with links to both documents.
@@ -33,7 +47,7 @@ No automatic version has been tested.
 ## How it is checked
 - Every number and quote is found in its source document, with the count reported.
 - Two identical documents give no changes.
-- Matt marks each change in the first five comparisons useful or noise. Under half useful means it does not ship.
+- Matt marks each change in the first five comparisons useful or noise. Under half useful means it does not ship. On 2026-12-22 he marked all 8 Roblox and Take-Two changes useful; the 12 for Unity, Playtika and NetEase are not marked yet.
 
 Storing comparisons needs a table (`supabase/`) and a scheduled or admin route, so those PRs wait for Matt.
 

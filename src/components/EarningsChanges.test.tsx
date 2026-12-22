@@ -30,8 +30,8 @@ const drawer = (c: EntityData) =>
   renderToString(<DrawerContent companyName={c.canonical_name} companyData={c} onClose={() => {}} />);
 
 describe("earnings comparisons", () => {
-  it("covers Roblox and Take-Two, by ticker in any case", () => {
-    expect(COMPARED_TICKERS).toEqual(["RBLX", "TTWO"]);
+  it("covers the five trial companies, by ticker in any case", () => {
+    expect(COMPARED_TICKERS).toEqual(["RBLX", "TTWO", "U", "PLTK", "NTES"]);
     expect(earningsComparisonFor("rblx")?.document).toBe("shareholder letter");
     expect(earningsComparisonFor("EA")).toBeNull();
     expect(earningsComparisonFor("constructor")).toBeNull();
