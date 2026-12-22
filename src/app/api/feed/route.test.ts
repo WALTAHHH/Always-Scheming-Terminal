@@ -91,6 +91,27 @@ describe("GET /api/feed", () => {
     expect(builder.limit).toHaveBeenCalledWith(51);
   });
 
+  it("asks for the columns the feed uses, and never the embedding (about 20 KB an item)", async () => {
+    const builder = createMockBuilder({ data: [], error: null });
+    mockFrom.mockReturnValue(builder);
+    await GET(new Request("http://localhost/api/feed"));
+
+    const columns = String(builder.select.mock.calls[0][0]).split(/,\s*(?![^(]*\))/);
+    expect(columns).not.toContain("*");
+    expect(columns).not.toContain("embedding");
+    // Read by the feed, its filters, story grouping and the company drawer.
+    for (const c of ["id", "title", "body", "url", "author", "published_at", "ingested_at", "tags", "origin_cluster_id"]) {
+      expect(columns).toContain(c);
+    }
+    expect(columns).toContain("sources!inner(name, url, source_type, active)");
+  });
+
+  it("gives the home page's first load the same columns", () => {
+    const page = readFileSync(resolve(process.cwd(), "src/app/page.tsx"), "utf8");
+    expect(page).toContain(".select(FEED_ITEM_SELECT)");
+    expect(page).not.toMatch(/select\("\*/);
+  });
+
   it("slices back to `limit` and sets hasMore=true when limit+1 rows return", async () => {
     const items = Array.from({ length: 51 }, (_, i) => ({ id: `i${i}` }));
     const builder = createMockBuilder({ data: items, error: null });
