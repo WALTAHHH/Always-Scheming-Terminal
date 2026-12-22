@@ -840,7 +840,7 @@
     "/brief": {
       "post": {
         "summary": "Answer a question from recent gaming news",
-        "description": "Retrieval-augmented brief: finds the most relevant recent AST items for the question and writes a 2 to 3 paragraph answer that cites them as [1], [2]. The public demo key cannot call this endpoint. When no items match, `brief` says so and `sources` is empty.",
+        "description": "Retrieval-augmented brief: finds the most relevant recent AST items for the question and writes a 2 to 3 paragraph answer that cites them as [1], [2]. The public demo key cannot call this endpoint. Items only loosely related to the question are left out, so there can be fewer sources than `limit`. When no items match, `brief` says so and `sources` is empty.",
         "operationId": "create_brief",
         "security": [
           {
