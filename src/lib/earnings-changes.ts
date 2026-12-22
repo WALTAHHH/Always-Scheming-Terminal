@@ -110,6 +110,123 @@ const COMPARISONS: Record<string, EarningsComparison> = {
       },
     ],
   },
+  U: {
+    document: "earnings release",
+    previous: {
+      period: "Q2 2026",
+      date: "2026-08-06",
+      url: "https://investors.unity.com/news/news-details/2026/Unity-Reports-Second-Quarter-2026-Financial-Results/default.aspx",
+    },
+    current: {
+      period: "Q3 2026",
+      date: "2026-11-05",
+      url: "https://investors.unity.com/news/news-details/2026/Unity-Reports-Third-Quarter-2026-Financial-Results/default.aspx",
+    },
+    changes: [
+      {
+        kind: "Direction changed",
+        title: "Moved from a loss to a profit",
+        before: "Net loss of $23M.",
+        after: "Net income of $122M. The CEO calls it the first profitable quarter since the IPO.",
+      },
+      {
+        kind: "Above guidance",
+        title: "Core revenue came in well above its own forecast",
+        before: "Forecast Q3 strategic revenue of $540M to $550M.",
+        after: "Reported $597M. The release does not compare it with the forecast.",
+      },
+      {
+        kind: "Faster",
+        title: "Ad revenue growth sped up",
+        before: "Strategic Grow (ads) revenue up 63% on the year.",
+        after: "Up 90% on the year.",
+      },
+      {
+        kind: "Slower",
+        title: "Engine revenue is forecast to grow more slowly",
+        before: "Forecast Strategic Create (engine) revenue up 7% to 10% for Q3.",
+        after: "Reported up 11%, but forecasts 4% to 6% for Q4.",
+      },
+    ],
+  },
+  PLTK: {
+    document: "earnings release",
+    previous: {
+      period: "Q2 2026",
+      date: "2026-08-06",
+      url: "https://investors.playtika.com/news-releases/news-release-details/playtika-holding-corp-reports-q2-2026-financial-results",
+    },
+    current: {
+      period: "Q3 2026",
+      date: "2026-11-05",
+      url: "https://investors.playtika.com/news-releases/news-release-details/playtika-holding-corp-reports-q3-2026-financial-results",
+    },
+    changes: [
+      {
+        kind: "Measured differently",
+        title: "Disney Solitaire is now described by the year, not the quarter",
+        before: "CEO says it grew again in the quarter. Revenue up 15.5% on the quarter.",
+        after: "CEO cites 88% growth on the year. Revenue fell 21.9% on the quarter.",
+      },
+      {
+        kind: "Better outlook",
+        title: "Full-year outlook moved up within the same range",
+        before: "Expects the lower end of its ranges, citing cautious consumer spending.",
+        after: "Expects around the midpoint. The spending caution is gone.",
+      },
+      {
+        kind: "New",
+        title: "Strategic review ends with no sale",
+        before: "The review appears only in a footnote about costs.",
+        after: "Opens with the board's decision to stay independent and public.",
+      },
+      {
+        kind: "Bigger decline",
+        title: "Bingo Blitz revenue fell faster",
+        before: "Down 9.5% on the year.",
+        after: "Down 18.2% on the year.",
+      },
+      {
+        kind: "Bigger decline",
+        title: "Fewer people are paying",
+        before: "Daily paying users down 2.9% on the year.",
+        after: "Down 5.9% on the year.",
+      },
+    ],
+  },
+  NTES: {
+    document: "earnings release",
+    previous: {
+      period: "Q2 2026",
+      date: "2026-08-20",
+      url: "https://netease.gcs-web.com/news-releases/news-release-details/netease-announces-second-quarter-and-interim-2026-unaudited",
+    },
+    current: {
+      period: "Q3 2026",
+      date: "2026-11-19",
+      url: "https://netease.gcs-web.com/news-releases/news-release-details/netease-announces-third-quarter-2026-unaudited-financial-results",
+    },
+    changes: [
+      {
+        kind: "Direction changed",
+        title: "Games revenue went from growth to decline",
+        before: "Up 9.7% on the year.",
+        after: "Down 1.7% on the year.",
+      },
+      {
+        kind: "Dropped",
+        title: "Sea of Remnants is no longer mentioned",
+        before: "Named as a new game launched in China in July.",
+        after: "No mention of the game.",
+      },
+      {
+        kind: "New",
+        title: "Ananta has a launch date",
+        before: "Development described as on track, with no date.",
+        after: "Global launch scheduled for January 15, 2027.",
+      },
+    ],
+  },
 };
 
 /** The comparison for a listed company's own ticker, or null. */

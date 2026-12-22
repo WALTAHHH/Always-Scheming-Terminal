@@ -1,6 +1,6 @@
 # Earnings language comparison: spec
 
-Status: the drawer block is built for Roblox and Take-Two with findings read by hand (decision 024). Automatic extraction, storage, REST and MCP are not built. Source chosen by Matt: free, public documents first (`docs/owner-decisions.md`).
+Status: the drawer block is built for five companies (Roblox, Take-Two, Unity, Playtika, NetEase) with findings read by hand (decision 025). Automatic extraction, storage, REST and MCP are not built. Source chosen by Matt: free, public documents first (`docs/owner-decisions.md`).
 
 ## What it does
 For one company, compare this quarter's document with last quarter's and report the changes an investor would want to know:
@@ -33,7 +33,7 @@ No automatic version has been tested.
 ## How it is checked
 - Every number and quote is found in its source document, with the count reported.
 - Two identical documents give no changes.
-- Matt marks each change in the first five comparisons useful or noise. Under half useful means it does not ship.
+- Matt marks each change in the first five comparisons useful or noise. Under half useful means it does not ship. On 2026-12-22 he marked all 8 Roblox and Take-Two changes useful; the 12 for Unity, Playtika and NetEase are not marked yet.
 
 Storing comparisons needs a table (`supabase/`) and a scheduled or admin route, so those PRs wait for Matt.
 
