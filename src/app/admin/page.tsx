@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import AdminCard, { Stat } from "@/components/admin/AdminCard";
+import EarningsDiffPreview from "@/components/admin/EarningsDiffPreview";
 import EntityResolutionPanel from "@/components/admin/EntityResolutionPanel";
 import EntityEditForm from "@/components/admin/EntityEditForm";
 import EntityAliasList from "@/components/admin/EntityAliasList";
@@ -2110,6 +2111,11 @@ function PipelineDashboard({ onOpenEntities }: { onOpenEntities: () => void }) {
           </p>
           <ScorePreviewButton />
         </div>
+      </AdminCard>
+
+      {/* Automatic earnings comparison, on trial (read-only) */}
+      <AdminCard title="Earnings comparison trial">
+        <EarningsDiffPreview />
       </AdminCard>
 
       {/* API Readiness Section (collapsed: reference material, not a daily check) */}
