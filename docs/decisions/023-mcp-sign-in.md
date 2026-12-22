@@ -15,6 +15,9 @@ AST runs a small OAuth 2.1 server of its own on top of the existing sign-in.
 - **A connection lasts** until the person disconnects it or it goes 30 days without use.
 - Codes and tokens are random and stored as sha256 hashes. The once-only rules are in Postgres functions (migration 039), so two requests at the same moment cannot both succeed.
 - **`resource`** is required when signing in starts. At the token endpoint a different value is refused and a missing one is accepted, because an AST token can only be for the MCP server.
+- **`/connect`** asks the person before anything is connected. An app is told about a mistake only once its id and return address are both known; otherwise nobody is sent anywhere. Every answer to the app carries `iss`. The page cannot be framed, and the Connect button works only from AST's own page and for the account it was shown to.
+- **The request travels through sign-in packed** as base64url (`packRequest`), because the `?next=` check decodes once more and would change the app's `state`. It is checked in full again when read.
+- **On `/api/mcp`** a connection acts as its account: same saved filters and daily briefs, and 60 requests a minute of its own. A 401 there points at the discovery file. The REST API takes API keys only.
 - **Stages:** `MCP_SIGN_IN_STAGE` is `off`, `admins` or `invited`. While it is `off`, the discovery files and the token endpoint answer 404. `admins` is for the live test in both apps.
 
 API keys keep working as before, and stay the way to connect Claude Code, Claude Desktop and Cursor.

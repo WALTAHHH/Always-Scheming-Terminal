@@ -196,7 +196,14 @@ describe("middleware public MCP sign-in discovery", () => {
     expect(isPassThrough(await get(path))).toBe(true);
   });
 
-  it.each(["/.well-known/oauth-protected-resource/other", "/connect", "/connect?code_challenge=x"])(
+  it("lets /connect do its own sign-in redirect, and nobody frame it", async () => {
+    const res = await get("/connect?code_challenge=x");
+    expect(isPassThrough(res)).toBe(true);
+    expect(res.headers.get("content-security-policy")).toBe("frame-ancestors 'none'");
+    expect(res.headers.get("x-frame-options")).toBe("DENY");
+  });
+
+  it.each(["/.well-known/oauth-protected-resource/other", "/connect/other", "/connected"])(
     "still sends a signed-out visitor from %s to sign-in",
     async (path) => {
       const res = await get(path);
