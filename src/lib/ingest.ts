@@ -547,7 +547,7 @@ const ORIGINS_STOP_BY_MS = 55_000;
 
 /**
  * Links near-duplicate stories to their first report (content.origin_cluster_id)
- * over the last 30 days. Reported as its own row in the ingest results.
+ * over the last week. Reported as its own row in the ingest results.
  */
 async function markOrigins(
   supabase: ReturnType<typeof getSupabase>,

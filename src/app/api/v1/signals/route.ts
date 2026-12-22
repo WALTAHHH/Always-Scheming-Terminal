@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
-import { shapeSignals, SIGNAL_SELECT, type RawSignalRow } from "@/lib/signals-api";
+import { loadStorySizes, shapeSignals, SIGNAL_SELECT, type RawSignalRow } from "@/lib/signals-api";
 import { parseLimit, parseSignalType } from "@/lib/api-params";
 
 export const runtime = "nodejs";
@@ -40,7 +40,9 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: signalsError.message }, { status: 500 });
   }
 
-  const signalsWithDetails = shapeSignals((signalsData ?? []) as unknown as RawSignalRow[], { company, since, until });
+  const rows = (signalsData ?? []) as unknown as RawSignalRow[];
+  const storySizes = await loadStorySizes(supabase, rows);
+  const signalsWithDetails = shapeSignals(rows, { company, since, until, storySizes });
 
   return NextResponse.json({
     signals: signalsWithDetails,

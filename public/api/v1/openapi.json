@@ -1191,7 +1191,7 @@
           },
           "report_count": {
             "type": "integer",
-            "description": "How many stored items with signals were on the same story before duplicates were merged."
+            "description": "How many stored reports cover the same story, this one included."
           },
           "relevance_factors": {
             "type": "object",
