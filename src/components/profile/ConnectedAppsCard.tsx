@@ -36,6 +36,8 @@ export default function ConnectedAppsCard({ className }: { className?: string })
   const load = useCallback(async () => {
     try {
       const res = await fetch("/api/user/connected-apps", { cache: "no-store" });
+      // Signed out: the page itself deals with that.
+      if (res.status === 401) return;
       const body = await res.json();
       if (!res.ok) throw new Error(body.error || "Could not load connected apps");
       setAnswer(body);
@@ -48,14 +50,25 @@ export default function ConnectedAppsCard({ className }: { className?: string })
     void load();
   }, [load]);
 
+  const apps = answer?.apps ?? [];
+
   async function disconnect(app: ConnectedApp) {
-    if (!window.confirm(`Disconnect ${app.name}? It can no longer read your account.`)) return;
+    // An app connected twice has two rows, and each ends on its own.
+    const another = apps.some((a) => a.id !== app.id && a.name === app.name);
+    const effect = another
+      ? `Only this connection ends. ${app.name} is connected more than once.`
+      : "It can no longer read your account.";
+    if (!window.confirm(`Disconnect ${app.name}? ${effect}`)) return;
     setError(null);
     setBusy(true);
     try {
       const res = await fetch(`/api/user/connected-apps/${app.id}`, { method: "DELETE" });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error || "Could not disconnect the app");
+      // 404: it was already disconnected, perhaps in another tab.
+      if (!res.ok && res.status !== 404) {
+        const body = await res.json();
+        throw new Error(body.error || "Could not disconnect the app");
+      }
+      setAnswer((prev) => prev && { ...prev, apps: prev.apps.filter((a) => a.id !== app.id) });
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not disconnect the app");
@@ -64,7 +77,6 @@ export default function ConnectedAppsCard({ className }: { className?: string })
     }
   }
 
-  const apps = answer?.apps ?? [];
   if (!error && apps.length === 0 && !answer?.can_connect) return null;
 
   return (

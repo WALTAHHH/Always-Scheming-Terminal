@@ -23,9 +23,10 @@ vi.mock("@/lib/supabase", () => ({
     from: (table: string) => {
       const tests: Array<(r: Row) => boolean> = [];
       let change: Row | null = null;
+      let sort: [string, number] | null = null;
       const chain = {
         select: () => chain,
-        order: () => chain,
+        order: (c: string, o: { ascending: boolean }) => ((sort = [c, o.ascending ? 1 : -1]), chain),
         update: (values: Row) => ((change = values), chain),
         eq: (c: string, v: unknown) => (tests.push((r) => r[c] === v), chain),
         is: (c: string, v: unknown) => (tests.push((r) => r[c] === v), chain),
@@ -34,6 +35,7 @@ vi.mock("@/lib/supabase", () => ({
         then: (resolve: (v: unknown) => void) => {
           if (m.fail) return resolve({ data: null, error: { message: "secret detail" } });
           const rows = m.tables[table].filter((r) => tests.every((t) => t(r)));
+          if (sort) rows.sort((a, b) => String(a[sort![0]]).localeCompare(String(b[sort![0]])) * sort![1]);
           if (change) for (const r of rows) Object.assign(r, change);
           resolve({ data: rows, error: null });
         },
@@ -95,6 +97,12 @@ describe("GET /api/user/connected-apps", () => {
     const body = await (await GET()).json();
     expect(body.apps.map((a: { id: string; name: string }) => [a.id, a.name])).toEqual([[ID(1), "ChatGPT"]]);
     expect(body).toMatchObject({ can_connect: true, server_url: "https://terminal.always-scheming.com/api/mcp" });
+  });
+
+  it("puts the newest first", async () => {
+    m.tables.mcp_connections = [connection(1), connection(2, { created_at: "2026-12-09T00:00:00Z" })];
+    const body = await (await GET()).json();
+    expect(body.apps.map((a: { id: string }) => a.id)).toEqual([ID(2), ID(1)]);
   });
 
   it("offers nothing while sign-in is off, and needs a session", async () => {

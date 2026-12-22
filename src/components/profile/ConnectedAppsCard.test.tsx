@@ -56,6 +56,37 @@ describe("ConnectedAppsCard", () => {
     expect(deleted).toEqual(["/api/user/connected-apps/c1"]);
   });
 
+  it("says so when the app is connected more than once", async () => {
+    serve({ apps: [claude, { ...claude, id: "c2" }], can_connect: true });
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirm);
+    render(<ConnectedAppsCard />);
+    fireEvent.click((await screen.findAllByRole("button", { name: /Disconnect Claude/ }))[0]);
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("Only this connection ends"));
+  });
+
+  it("takes an ended app off the list even when loading again fails", async () => {
+    let loads = 0;
+    vi.stubGlobal("confirm", () => true);
+    vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+      if (init?.method === "DELETE") return new Response(JSON.stringify({ error: "App not found" }), { status: 404 });
+      return loads++ === 0
+        ? new Response(JSON.stringify({ apps: [claude], can_connect: true, server_url: "x" }))
+        : new Response(JSON.stringify({ error: "Could not load connected apps" }), { status: 500 });
+    });
+    render(<ConnectedAppsCard />);
+    fireEvent.click(await screen.findByRole("button", { name: /Disconnect Claude/ }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Disconnect Claude/ })).toBeNull();
+  });
+
+  it("stays away from someone who is signed out", async () => {
+    serve({ apps: [], can_connect: true }, 401);
+    const { container } = render(<ConnectedAppsCard />);
+    await new Promise((r) => setTimeout(r, 5));
+    expect(container.innerHTML).toBe("");
+  });
+
   it("says when the list could not be loaded", async () => {
     serve({ apps: [], can_connect: true }, 500);
     render(<ConnectedAppsCard />);
