@@ -7,6 +7,7 @@
  */
 
 import { generateEmbedding } from "./embeddings";
+import { parseEmbedding } from "./origin-clusters";
 
 export const BRIEF_MODEL = "gemini-2.5-flash-lite";
 
@@ -95,6 +96,8 @@ export interface RetrievedArticle extends BriefArticle {
   published_at: string | null;
   signal_type?: string | null;
   summary?: string | null;
+  /** Cosine similarity to the question, 0 to 1; absent when it could not be measured. */
+  similarity?: number;
   signals?: Array<{ signal_type: string | null; summary: string | null }>;
 }
 
@@ -122,6 +125,30 @@ export function dedupeArticles<T extends { id: string; url: string | null; title
   return out;
 }
 
+/**
+ * Measures how close each article is to the question (cosine similarity of
+ * their embeddings). An article it cannot measure is kept, without a number.
+ */
+async function measureSimilarity(
+  client: AnyClient,
+  queryEmbedding: number[],
+  articles: RetrievedArticle[]
+): Promise<RetrievedArticle[]> {
+  const question = parseEmbedding(queryEmbedding);
+  if (!question || articles.length === 0) return articles;
+  const { data, error } = await client.from("content").select("id, embedding").in("id", articles.map((a) => a.id));
+  if (error) {
+    console.warn(`[brief] similarity not measured: ${error.message}`);
+    return articles;
+  }
+  const similarity = new Map<string, number>();
+  for (const row of (data ?? []) as Array<{ id: string; embedding: unknown }>) {
+    const v = parseEmbedding(row.embedding);
+    if (v && v.length === question.length) similarity.set(row.id, v.reduce((sum, x, i) => sum + x * question[i], 0));
+  }
+  return articles.map((a) => ({ ...a, similarity: similarity.get(a.id) }));
+}
+
 export interface BriefRetrieval {
   query: string;
   k: number;
@@ -139,7 +166,8 @@ export async function retrieveBriefArticles(
   { query, k, date_from, entity }: BriefRetrieval
 ): Promise<RetrievedArticle[]> {
   const embedding = await generateEmbedding(query);
-  if (embedding.length === 1536) {
+  const embedded = embedding.length === 1536;
+  if (embedded) {
     const { data, error } = await client.rpc("match_content", {
       query_embedding: embedding,
       // Read extra rows: duplicates are dropped below.
@@ -147,7 +175,9 @@ export async function retrieveBriefArticles(
       date_from: date_from ?? null,
       entity_value: entity ?? null,
     });
-    if (!error && data && data.length > 0) return dedupeArticles(data as RetrievedArticle[]).slice(0, k);
+    if (!error && data && data.length > 0) {
+      return measureSimilarity(client, embedding, dedupeArticles(data as RetrievedArticle[]).slice(0, k));
+    }
   }
 
   let contentIds: string[] | undefined;
@@ -172,7 +202,8 @@ export async function retrieveBriefArticles(
   if (date_from) q = q.gte("published_at", date_from);
   if (contentIds) q = q.in("id", contentIds);
   const { data } = await q;
-  return dedupeArticles((data ?? []) as RetrievedArticle[]).slice(0, k);
+  const newest = dedupeArticles((data ?? []) as RetrievedArticle[]).slice(0, k);
+  return embedded ? measureSimilarity(client, embedding, newest) : newest;
 }
 
 /** Source list returned beside a brief, same fields over REST and MCP. */
@@ -182,6 +213,8 @@ export function briefSources(articles: RetrievedArticle[]) {
     title: a.title,
     url: a.url,
     published_at: a.published_at,
+    /** How close the source is to the question, 0 to 1. */
+    similarity: a.similarity === undefined ? null : Math.round(a.similarity * 1000) / 1000,
     signal_type: a.signals?.[0]?.signal_type ?? a.signal_type ?? null,
     summary: a.signals?.[0]?.summary ?? a.summary ?? null,
   }));

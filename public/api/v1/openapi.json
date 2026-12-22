@@ -922,6 +922,13 @@
                             ],
                             "format": "date-time"
                           },
+                          "similarity": {
+                            "type": [
+                              "number",
+                              "null"
+                            ],
+                            "description": "How close the source is to the question, 0 to 1. Null when it could not be measured."
+                          },
                           "signal_type": {
                             "type": [
                               "string",

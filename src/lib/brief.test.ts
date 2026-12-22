@@ -45,7 +45,7 @@ describe("synthesizeBrief", () => {
   });
 });
 
-import { briefPrompt, dedupeArticles } from "./brief";
+import { briefPrompt, briefSources, dedupeArticles, retrieveBriefArticles } from "./brief";
 
 describe("briefPrompt", () => {
   it("tells the model today's date and each article's publish date", () => {
@@ -74,5 +74,42 @@ describe("dedupeArticles", () => {
       { id: "d", url: "https://z.com/2", title: "Roblox creator program" },
     ];
     expect(dedupeArticles(rows).map((r) => r.id)).toEqual(["a", "c"]);
+  });
+});
+
+describe("source similarity", () => {
+  const unit = (...head: number[]) => [...head, ...Array(1536 - head.length).fill(0)];
+  const found = [
+    { id: "near", title: "Roblox raises guidance", url: null, body: null, published_at: null },
+    { id: "far", title: "Chess club opens", url: null, body: null, published_at: null },
+    { id: "bare", title: "No embedding", url: null, body: null, published_at: null },
+  ];
+  const client = (embeddings: { data: unknown; error: { message: string } | null }) => ({
+    rpc: async () => ({ data: found, error: null }),
+    from: () => ({ select: () => ({ in: async () => embeddings }) }),
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  const retrieve = async (embeddings: Parameters<typeof client>[0]) => {
+    process.env.GOOGLE_AI_API_KEY = "k";
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ embedding: { values: unit(2) } }))));
+    return briefSources(await retrieveBriefArticles(client(embeddings), { query: "Roblox", k: 5 }));
+  };
+
+  it("tells how close each source is to the question", async () => {
+    const sources = await retrieve({
+      data: [
+        { id: "far", embedding: JSON.stringify(unit(0.6, 0.8)) },
+        { id: "near", embedding: JSON.stringify(unit(3)) },
+      ],
+      error: null,
+    });
+    expect(sources.map((s) => [s.id, s.similarity])).toEqual([["near", 1], ["far", 0.6], ["bare", null]]);
+  });
+
+  it("keeps every source when the embeddings cannot be read", async () => {
+    const sources = await retrieve({ data: null, error: { message: "down" } });
+    expect(sources.map((s) => [s.id, s.similarity])).toEqual([["near", null], ["far", null], ["bare", null]]);
   });
 });
