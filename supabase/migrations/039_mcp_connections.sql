@@ -39,7 +39,8 @@ create table if not exists public.mcp_tokens (
   connection_id  uuid not null references public.mcp_connections (id) on delete cascade,
   kind           text not null check (kind in ('access', 'refresh')),
   expires_at     timestamptz not null,
-  used_at        timestamptz
+  used_at        timestamptz,
+  replaced_by    text  -- the refresh token given out in exchange for this one
 );
 create index if not exists mcp_tokens_connection_idx on public.mcp_tokens (connection_id);
 create index if not exists mcp_tokens_expires_idx on public.mcp_tokens (expires_at);
@@ -87,8 +88,12 @@ set search_path = ''
 as $$
   -- A used refresh token is kept until it would have expired, so that a late
   -- reuse is still recognised.
-  delete from public.mcp_tokens where expires_at < now();
-  delete from public.mcp_auth_codes where expires_at < now() - interval '1 day';
+  -- Rows another request holds are skipped, so cleaning up never waits.
+  delete from public.mcp_tokens where token_hash in (
+    select token_hash from public.mcp_tokens where expires_at < now() for update skip locked);
+  delete from public.mcp_auth_codes where code_hash in (
+    select code_hash from public.mcp_auth_codes
+    where expires_at < now() - interval '1 day' for update skip locked);
   insert into public.mcp_tokens (token_hash, connection_id, kind, expires_at) values
     (p_access_hash, p_connection_id, 'access', now() + make_interval(secs => p_access_seconds)),
     (p_refresh_hash, p_connection_id, 'refresh', now() + make_interval(secs => p_refresh_seconds));
@@ -134,6 +139,11 @@ $$;
 -- Swaps a refresh token for new tokens. Same answers as above. A refresh
 -- token works once; a second use means that a copy exists, so it ends the
 -- connection.
+--
+-- One exception: an app whose answer got lost sends the same token again. So
+-- for 30 seconds, while the replacement has not been used, a repeat gets a
+-- new replacement. The one it takes the place of is marked used, so if
+-- someone does hold it, using it ends the connection.
 create or replace function public.mcp_refresh(
   p_token_hash text, p_app text, p_admins_only boolean,
   p_access_hash text, p_refresh_hash text, p_access_seconds integer, p_refresh_seconds integer)
@@ -144,6 +154,7 @@ as $$
 declare
   v_token public.mcp_tokens;
   v_connection public.mcp_connections;
+  v_retry boolean := false;
 begin
   select * into v_token from public.mcp_tokens
   where token_hash = p_token_hash and kind = 'refresh' for update;
@@ -153,14 +164,23 @@ begin
   if not found or v_connection.app <> p_app or v_connection.revoked_at is not null then return 'invalid'; end if;
 
   if v_token.used_at is not null then
-    update public.mcp_connections set revoked_at = now() where id = v_connection.id;
-    return 'reused';
+    if v_token.used_at > now() - interval '30 seconds' then
+      update public.mcp_tokens set used_at = now()
+      where token_hash = v_token.replaced_by and used_at is null;
+      v_retry := found;
+    end if;
+    if not v_retry then
+      update public.mcp_connections set revoked_at = now() where id = v_connection.id;
+      return 'reused';
+    end if;
   end if;
 
   if v_token.expires_at <= now() then return 'invalid'; end if;
   if not public.mcp_account_allowed(v_connection.user_id, p_admins_only) then return 'not_allowed'; end if;
 
-  update public.mcp_tokens set used_at = now() where token_hash = p_token_hash;
+  -- A retry keeps the time of the first use, so the 30 seconds do not restart.
+  update public.mcp_tokens set used_at = coalesce(used_at, now()), replaced_by = p_refresh_hash
+  where token_hash = p_token_hash;
   perform public.mcp_store_tokens(v_connection.id, p_access_hash, p_refresh_hash, p_access_seconds, p_refresh_seconds);
   return 'ok';
 end;

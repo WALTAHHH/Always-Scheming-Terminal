@@ -91,6 +91,11 @@ describe("token endpoint", () => {
     ]);
   });
 
+  it("treats an empty parameter as not sent", async () => {
+    expect((await send({ ...goodCode, resource: "", redirect_uri: "" })).status).toBe(200);
+    expect((await (await send({ ...goodCode, code: "" })).json()).error).toBe("invalid_request");
+  });
+
   it("swaps a refresh token for new ones", async () => {
     const res = await send(goodRefresh);
     expect(res.status).toBe(200);

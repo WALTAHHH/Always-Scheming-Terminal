@@ -56,9 +56,23 @@ begin
   assert public.mcp_refresh('rt1', 'claude', true, 'x', 'y', 60, 600) = 'not_allowed', 'refresh, admins only';
   assert public.mcp_refresh('rt1', 'claude', false, 'at2', 'rt2', 60, 600) = 'ok', 'refresh';
   assert exists (select 1 from public.mcp_check_access('at2', false)), 'new access works';
-  assert public.mcp_refresh('rt1', 'claude', false, 'x', 'y', 60, 600) = 'reused', 'refresh reuse';
+
+  -- A lost answer: the same token again within 30 seconds
+  assert public.mcp_refresh('rt1', 'claude', false, 'at2b', 'rt2b', 60, 600) = 'ok', 'a quick retry';
+  assert public.mcp_refresh('rt1', 'claude', false, 'at2c', 'rt2c', 60, 600) = 'ok', 'a second quick retry';
+  assert public.mcp_refresh('rt2b', 'claude', false, 'x', 'y', 60, 600) = 'reused', 'the replaced replacement';
+  assert not exists (select 1 from public.mcp_check_access('at2c', false)), 'which ends the connection';
+  update public.mcp_connections set revoked_at = null;
+
+  -- Real reuse: too late, or after the replacement was used
+  update public.mcp_tokens set used_at = now() - interval '31 seconds' where token_hash = 'rt1';
+  assert public.mcp_refresh('rt1', 'claude', false, 'x', 'y', 60, 600) = 'reused', 'reuse after 30 seconds';
   assert not exists (select 1 from public.mcp_check_access('at2', false)), 'reuse ends the connection';
-  assert public.mcp_refresh('rt2', 'claude', false, 'x', 'y', 60, 600) = 'invalid', 'and its newest refresh token';
+  assert public.mcp_refresh('rt2c', 'claude', false, 'x', 'y', 60, 600) = 'invalid', 'and its newest refresh token';
+  update public.mcp_connections set revoked_at = null;
+  update public.mcp_tokens set used_at = now() where token_hash = 'rt1';
+  assert public.mcp_refresh('rt2c', 'claude', false, 'at4', 'rt4', 60, 600) = 'ok', 'the replacement works';
+  assert public.mcp_refresh('rt1', 'claude', false, 'x', 'y', 60, 600) = 'reused', 'reuse once the replacement was used';
 
   -- A code used twice
   assert public.mcp_exchange_code('code-r', 'chatgpt', 'ch', false, 'at3', 'rt3', 60, 600) = 'ok', 'second app';
@@ -68,19 +82,31 @@ begin
   -- Expiry, invite taken away
   update public.mcp_connections set revoked_at = null;
   update public.mcp_tokens set expires_at = now() where token_hash in ('at3', 'rt3');
+  update public.mcp_tokens set expires_at = now() - interval '1 second' where token_hash = 'at1';
   assert not exists (select 1 from public.mcp_check_access('at3', false)), 'expired access';
   assert public.mcp_refresh('rt3', 'chatgpt', false, 'x', 'y', 60, 600) = 'invalid', 'expired refresh';
   assert exists (select 1 from public.mcp_check_access('at2', false)), 'at2 works again for the next check';
   delete from public.allowed_emails where email = 'invited@example.com';
   assert not exists (select 1 from public.mcp_check_access('at2', false)), 'no longer invited';
-  assert public.mcp_refresh('rt2', 'claude', false, 'x', 'y', 60, 600) = 'not_allowed', 'no longer invited, refresh';
+  assert public.mcp_refresh('rt4', 'claude', false, 'x', 'y', 60, 600) = 'not_allowed', 'no longer invited, refresh';
 end $$;
 
 reset role;
--- A banned admin, and an account that is deleted
+-- A banned, soft-deleted or unconfirmed admin, and an account that is deleted
 update auth.users set banned_until = now() + interval '1 day' where email = 'Admin@example.com';
 do $$ begin
   assert not public.mcp_account_allowed('00000000-0000-0000-0000-00000000000a', false), 'banned';
+end $$;
+update auth.users set banned_until = null, deleted_at = now() where email = 'Admin@example.com';
+do $$ begin
+  assert not public.mcp_account_allowed('00000000-0000-0000-0000-00000000000a', false), 'soft-deleted';
+end $$;
+update auth.users set deleted_at = null, email_confirmed_at = null where email = 'Admin@example.com';
+do $$ begin
+  assert not public.mcp_account_allowed('00000000-0000-0000-0000-00000000000a', false), 'unconfirmed';
+  perform public.mcp_store_tokens((select id from public.mcp_connections limit 1), 'at9', 'rt9', 60, 600);
+  assert not exists (select 1 from public.mcp_tokens where token_hash = 'at1'), 'expired tokens are deleted';
+  assert exists (select 1 from public.mcp_tokens where token_hash = 'rt1'), 'used ones that have not expired are kept';
 end $$;
 delete from auth.users where email = 'Invited@example.com';
 do $$ begin

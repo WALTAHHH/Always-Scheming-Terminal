@@ -1,5 +1,6 @@
 -- Check for 039_mcp_connections.sql. Reads only. One result row: expect
--- tables_ok, rls_ok, private_ok, functions_ok and answers_ok all true.
+-- tables_ok, rls_ok, private_ok, functions_ok and answers_ok all true. An
+-- error saying something "does not exist" means 039 has not run.
 with t(name) as (values ('mcp_connections'), ('mcp_auth_codes'), ('mcp_tokens')),
 f as (
   select oid from pg_proc

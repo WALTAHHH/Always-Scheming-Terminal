@@ -47,6 +47,7 @@ describe("MCP sign-in facts", () => {
     expect(protectedResourceMetadata()).toMatchObject({
       resource: `${ISSUER}/api/mcp`,
       authorization_servers: [server.issuer],
+      scopes_supported: ["ast:read"],
     });
     // RFC 9728: the well-known part goes between the host and the path.
     expect(RESOURCE_METADATA_URL).toBe(`${ISSUER}/.well-known/oauth-protected-resource/api/mcp`);

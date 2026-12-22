@@ -72,7 +72,8 @@ export function protectedResourceMetadata() {
   return {
     resource: MCP_RESOURCE,
     authorization_servers: [ISSUER],
-    scopes_supported: SCOPES,
+    // Without offline_access: that is about signing in, not about this server.
+    scopes_supported: ["ast:read"],
     bearer_methods_supported: ["header"],
     resource_name: "Always Scheming Terminal",
   };

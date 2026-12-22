@@ -29,9 +29,12 @@ export async function handleTokenRequest(request: Request, stage: McpSignInStage
   }
   const body = await request.text();
   if (body.length > MAX_BODY_CHARS) return refuse("invalid_request", "The request is too long.");
-  const form = new URLSearchParams(body);
-  const names = [...form.keys()];
+  const sent = [...new URLSearchParams(body)];
+  const names = sent.map(([name]) => name);
   if (new Set(names).size !== names.length) return refuse("invalid_request", "A parameter was sent twice.");
+
+  // RFC 6749: a parameter without a value counts as not sent.
+  const form = new URLSearchParams(sent.filter(([, value]) => value !== ""));
 
   const app = appForClientId(form.get("client_id"));
   if (!app) return refuse("invalid_client", "Only Claude and ChatGPT can connect.", 401);

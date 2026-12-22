@@ -11,7 +11,7 @@ AST runs a small OAuth 2.1 server of its own on top of the existing sign-in.
 - **Two apps only.** Claude and ChatGPT use fixed, published client ids. Those and their return addresses are written in `src/lib/mcp-oauth.ts`. AST fetches nothing and has no open registration.
 - **Who:** accounts on the invite list, and admins. The database checks this when connecting, on every refresh and on every call.
 - **Codes** work once, within a minute, with PKCE (S256), for the app they were made for.
-- **Access tokens** last an hour and work only on `/api/mcp`. **Refresh tokens** work once. A second use of a code or refresh token ends the connection, since it means a copy exists.
+- **Access tokens** last an hour and work only on `/api/mcp`. **Refresh tokens** work once. A second use of a code or refresh token ends the connection, since it means a copy exists. The exception is a retry: for 30 seconds, while the replacement is unused, the same refresh token gets a new replacement, and using the replaced one ends the connection. Without this, one lost answer would sign the person out.
 - **A connection lasts** until the person disconnects it or it goes 30 days without use.
 - Codes and tokens are random and stored as sha256 hashes. The once-only rules are in Postgres functions (migration 039), so two requests at the same moment cannot both succeed.
 - **`resource`** is required when signing in starts. At the token endpoint a different value is refused and a missing one is accepted, because an AST token can only be for the MCP server.
@@ -26,5 +26,6 @@ API keys keep working as before, and stay the way to connect Claude Code, Claude
 
 ## Consequences
 - Each MCP call from a connected app makes one more database call than reading a session would.
-- An app that loses the answer to a refresh and sends the old token again has to connect again.
+- An app that loses the answer to a refresh and retries after more than 30 seconds has to connect again.
+- `npm test` mocks the database, so the rules in the SQL are covered only by `supabase/ops/039_smoke_test.sql`, run by hand on a local database.
 - Any other app needs a change to a code-owned file.
