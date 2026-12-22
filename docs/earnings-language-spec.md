@@ -1,6 +1,6 @@
 # Earnings language comparison: spec
 
-Status: proposed, 2026-12-22. Nothing is built. Source chosen by Matt: free, public documents first (`docs/owner-decisions.md`).
+Status: the drawer block is built for Roblox and Take-Two with findings read by hand (decision 024). Automatic extraction, storage, REST and MCP are not built. Source chosen by Matt: free, public documents first (`docs/owner-decisions.md`).
 
 ## What it does
 For one company, compare this quarter's document with last quarter's and report the changes an investor would want to know:
