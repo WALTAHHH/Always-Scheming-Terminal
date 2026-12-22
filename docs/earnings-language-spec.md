@@ -1,6 +1,6 @@
 # Earnings language comparison: spec
 
-Status: the drawer block is built for five companies (Roblox, Take-Two, Unity, Playtika, NetEase) with findings read by hand (decision 025). Automatic extraction, storage, REST and MCP are not built. Source chosen by Matt: free, public documents first (`docs/owner-decisions.md`).
+Status: the drawer block is built for five companies (Roblox, Take-Two, Unity, Playtika, NetEase) with findings read by hand (decision 025). Automatic extraction is on trial in the admin page and saves nothing (`src/lib/earnings-diff.ts`). Storage, the daily check, REST and MCP are not built. Source chosen by Matt: free, public documents first (`docs/owner-decisions.md`).
 
 ## What it does
 For one company, compare this quarter's document with last quarter's and report the changes an investor would want to know:
@@ -39,6 +39,8 @@ Two models that had not seen the findings ran the extract and compare steps on t
 - The quote check must ignore spacing and end punctuation: an exact match wrongly rejected 2 genuine quotes. The looser check still rejected all 54 copies with one digit changed.
 - The models also found true changes the hand reading left out, such as Take-Two's first guidance for the Grand Theft Auto VI quarter and Roblox bookings going from +8% to -12% on the year.
 - Their order differs: of the 8 useful changes, the mid-size model put only one in a company's top three. The drawer shows three, so ranking needs work.
+
+The trial version asks for what each document opens with and which comparison period it uses, because both models missed that. It also rejects a change that gives a number found in neither document.
 
 ## Where it shows
 1. Company drawer: a "What changed" block above Recent Coverage. Three changes on desktop, one on phones, the rest behind "Show more", with links to both documents.
