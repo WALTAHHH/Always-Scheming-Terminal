@@ -1,0 +1,86 @@
+"use client";
+
+/**
+ * "What changed" block in the company drawer: this quarter's shareholder letter
+ * or earnings release against last quarter's. Three changes show on wider
+ * screens and one on phones, so Recent Coverage stays near the top there.
+ */
+
+import { useState } from "react";
+import type { EarningsComparison, EarningsDocument } from "@/lib/earnings-changes";
+
+const SHOWN_WIDE = 3;
+const SHOWN_PHONE = 1;
+
+function formatDate(date: string): string {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+function DocumentLink({ doc }: { doc: EarningsDocument }) {
+  return (
+    <a
+      href={doc.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="underline decoration-ast-border underline-offset-2 hover:text-ast-accent"
+    >
+      {doc.period}, {formatDate(doc.date)}
+    </a>
+  );
+}
+
+export default function EarningsChanges({ comparison }: { comparison: EarningsComparison }) {
+  const [expanded, setExpanded] = useState(false);
+  const { document, previous, current, changes } = comparison;
+  const hiddenOnPhone = changes.length - SHOWN_PHONE;
+  const hiddenOnWide = changes.length - SHOWN_WIDE;
+
+  const visibility = (i: number) => {
+    if (expanded || i < SHOWN_PHONE) return "";
+    return i < SHOWN_WIDE ? "hidden sm:block" : "hidden";
+  };
+
+  return (
+    <section className="px-5 py-4 border-b border-ast-border order-2 sm:order-4" data-testid="drawer-earnings-changes">
+      <h3 className="text-xs text-ast-accent uppercase font-semibold">What changed in the {document}</h3>
+      <p className="text-xs text-ast-muted mt-1 mb-3">
+        <DocumentLink doc={current} /> compared with <DocumentLink doc={previous} />
+      </p>
+      <ul className="divide-y divide-ast-border">
+        {changes.map((c, i) => (
+          <li key={c.title} className={`py-3 first:pt-0 ${visibility(i)}`}>
+            <div className="flex flex-wrap items-baseline gap-x-2">
+              <span className="text-sm text-ast-text font-medium">{c.title}</span>
+              <span className="text-[11px] text-ast-muted">{c.kind}</span>
+            </div>
+            <dl className="mt-1.5 grid sm:grid-cols-2 gap-x-6 gap-y-1.5 text-xs leading-relaxed">
+              <div>
+                <dt className="text-ast-muted">{previous.period}</dt>
+                <dd className="text-ast-muted">{c.before}</dd>
+              </div>
+              <div>
+                <dt className="text-ast-muted">{current.period}</dt>
+                <dd className="text-ast-text">{c.after}</dd>
+              </div>
+            </dl>
+          </li>
+        ))}
+      </ul>
+      {!expanded && hiddenOnPhone > 0 && (
+        <button
+          type="button"
+          onClick={() => setExpanded(true)}
+          className={`text-xs text-ast-accent hover:underline mt-1 ${hiddenOnWide > 0 ? "" : "sm:hidden"}`}
+        >
+          <span className="sm:hidden">Show {hiddenOnPhone} more</span>
+          {hiddenOnWide > 0 && <span className="hidden sm:inline">Show {hiddenOnWide} more</span>}
+        </button>
+      )}
+    </section>
+  );
+}

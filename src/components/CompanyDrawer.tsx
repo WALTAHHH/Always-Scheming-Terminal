@@ -10,7 +10,9 @@ import type { StockResponse, StockQuote, StockHistory } from "@/app/api/stock/[t
 import { resolveUsdDisplay, type FxRate } from "@/lib/fx";
 import type { FeedItem } from "@/lib/database.types";
 import { controllingOwner } from "@/lib/ownership";
+import { earningsComparisonFor } from "@/lib/earnings-changes";
 import CompanyOwnership from "@/components/CompanyOwnership";
+import EarningsChanges from "@/components/EarningsChanges";
 
 /** localStorage key for the persisted "Show in USD" preference. */
 const SHOW_USD_STORAGE_KEY = "ast-drawer-show-usd";
@@ -618,6 +620,8 @@ interface DrawerContentProps {
 export function DrawerContent({ companyName, companyData, onClose }: DrawerContentProps) {
   // The current parent (controlling owner), from entity_ownership (033).
   const parent = controllingOwner(companyData);
+  // Only on the company's own page: a subsidiary can carry its parent's ticker.
+  const earnings = parent ? null : earningsComparisonFor(companyData?.ticker);
   const [stockData, setStockData] = useState<StockResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [chartRange, setChartRange] = useState<ChartRange>(DEFAULT_CHART_RANGE);
@@ -1082,6 +1086,8 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
             </>
           )}
 
+          {earnings && <EarningsChanges key={companyData?.id} comparison={earnings} />}
+
           {/* Coverage — always shown, outside both branches */}
           <div className="px-5 py-4 order-3 sm:order-5 border-b border-ast-border sm:border-b-0" data-testid="drawer-coverage">
             <div className="text-xs text-ast-accent uppercase font-semibold mb-3">
@@ -1111,8 +1117,10 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
               </div>
             )}
           </div>
-          <div className="absolute bottom-0 left-0 right-0 h-12 bg-gradient-to-t from-ast-bg to-transparent pointer-events-none" />
         </div>
+        {/* Outside the scroller, so it stays at the bottom edge instead of
+            scrolling up across the text. */}
+        <div className="absolute bottom-0 left-0 right-0 h-12 bg-gradient-to-t from-ast-bg to-transparent pointer-events-none" />
       </div>
     </div>
   );
