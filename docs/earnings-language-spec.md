@@ -24,7 +24,21 @@ Compare like with like only (letter with letter, release with release). Companie
 - Roblox, Q3 against Q2 2026 letter: the opening gives user growth on the quarter (+12%), and the yearly fall (-9%) is on page 11; the 20%+ long-term growth target is not repeated; monthly payers went from +15% to -16% on the year.
 - Take-Two, fiscal Q2 against Q1 2027 release: the headline no longer compares bookings with guidance ($1.60B against $1.62B to $1.67B); recurrent consumer spending went from -1% to -9% on the year.
 
-No automatic version has been tested.
+## First automatic test (2026-12-22)
+Two models that had not seen the findings ran the extract and compare steps on the same Roblox and Take-Two documents, once each. They were a small and a mid-size Claude model. Gemini, which AST runs on, has not been tested.
+
+| | Mid-size model | Small model |
+|---|---|---|
+| Of the 8 changes Matt marked useful, found | 7 | 5 |
+| Found in part | 1 | 2 |
+| Missed | 0 | 1 |
+| Changes returned in all | 20 | 18 |
+| Quotes found in the source | 35 of 35 | 32 of 32 |
+
+- Both models missed that Roblox now opens with user growth on the quarter; the mid-size one reported the yearly fall but not the change of basis. The small one said the letter opens with two-year growth, which is wrong, and its quotes were still genuine. So the quote check does not catch a wrong description.
+- The quote check must ignore spacing and end punctuation: an exact match wrongly rejected 2 genuine quotes. The looser check still rejected all 54 copies with one digit changed.
+- The models also found true changes the hand reading left out, such as Take-Two's first guidance for the Grand Theft Auto VI quarter and Roblox bookings going from +8% to -12% on the year.
+- Their order differs: of the 8 useful changes, the mid-size model put only one in a company's top three. The drawer shows three, so ranking needs work.
 
 ## Where it shows
 1. Company drawer: a "What changed" block above Recent Coverage. Three changes on desktop, one on phones, the rest behind "Show more", with links to both documents.
