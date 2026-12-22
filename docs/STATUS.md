@@ -33,13 +33,13 @@ As of 2026-12-22. Last merge to `main`: 2026-12-22 (smaller feed responses).
 ## Constraints
 - Public repo. `main` is protected by ruleset `protect-main`: PR required, Code Owner review on the paths in `.github/CODEOWNERS`, Vercel check, squash only, linear history, no bypass.
 - Cloud PRs are authored as `WALTAHHH` and cannot get Code Owner approval; code-owned changes go through `waltahhh-claude` on Matt's PC.
-- Matt runs SQL on the live database. Migration files `003` to `039`, with `011` used twice; `030` to `035` are applied live (Matt; `035` dropped `entities.parent_id` on 2026-12-16). `036` (saved filters) and `037` (`content.origin_cluster_id`) applied by Matt on 2026-12-20. The next free number is `040`.
+- Matt runs SQL on the live database. Migration files `003` to `040`, with `011` used twice; `030` to `035` are applied live (Matt; `035` dropped `entities.parent_id` on 2026-12-16). `036` (saved filters) and `037` (`content.origin_cluster_id`) applied by Matt on 2026-12-20. The next free number is `041`.
 - Ingestion and signal extraction run once a day (Vercel crons at 08:00 and 08:15 UTC).
 - Supabase project ref `ekynojgesnxhjtblwbyq`.
 
 ## Next up
 - Launch gate: Matt uses AST himself regularly (`docs/context.md`).
-- Brief quality: `match_content` still misses many of the closest items, mostly with `date_from`, because its index checks a small part of the table (decision 024); fixing it needs a migration Matt runs.
+- Brief quality: `match_content` misses many of the closest items, mostly with `date_from`, because its index checks a small part of the table (decision 024). Migration `040` fixes it; Matt runs it. The app works before and after.
 - Agent-first review (2026-12-18): MCP tool fixes and clearer errors are built (decision 014). Sign-in on MCP for Claude and ChatGPT is approved (decision 023); still to come are the list of connected apps and the setup guide, then a live test in both apps. Still proposed, waiting on Matt: a key path for developers, and MCP registry listing.
 - Earnings changes: Matt marks each finding useful or noise; then more US-listed companies and automatic extraction (`docs/earnings-language-spec.md`).
 - Tester outreach, gated on quality.
