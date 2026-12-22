@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase";
 import { createAuthServerClient } from "@/lib/supabase-server";
 import { rateLimit, getClientIP, RATE_LIMITS } from "@/lib/rate-limit";
+import { FEED_ITEM_SELECT } from "@/lib/feed-columns";
 import type { FeedItem } from "@/lib/database.types";
 
 export const runtime = "nodejs";
@@ -77,7 +78,7 @@ export async function GET(request: Request) {
   // Fetch limit+1 to detect whether another page exists.
   let query = supabase
     .from("content")
-    .select("*, sources!inner(name, url, source_type, active)")
+    .select(FEED_ITEM_SELECT)
     .eq("sources.active", true)
     .order("published_at", { ascending: false, nullsFirst: false })
     .limit(limit + 1);

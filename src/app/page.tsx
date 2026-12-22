@@ -2,6 +2,7 @@ import { createServerClient } from "@/lib/supabase";
 import { LiveFeed } from "@/components/LiveFeed";
 import { CompanyDrawerPortal } from "@/components/CompanyDrawer";
 import { Header } from "@/components/Header";
+import { FEED_ITEM_SELECT } from "@/lib/feed-columns";
 import type { FeedItem } from "@/lib/database.types";
 
 export const dynamic = "force-dynamic"; // Always fetch fresh from Supabase
@@ -16,7 +17,7 @@ async function getItems(): Promise<{ items: FeedItem[]; hasMore: boolean }> {
   const supabase = createServerClient();
   const { data, error } = await supabase
     .from("content")
-    .select("*, sources!inner(name, url, source_type, active)")
+    .select(FEED_ITEM_SELECT)
     .eq("sources.active", true)
     .order("published_at", { ascending: false, nullsFirst: false })
     .limit(PAGE_SIZE + 1); // fetch one extra to detect hasMore
