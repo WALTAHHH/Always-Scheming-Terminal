@@ -19,6 +19,7 @@ import NotificationsCard from "@/components/profile/NotificationsCard";
 import SubscriptionCard from "@/components/profile/SubscriptionCard";
 import AccountCard from "@/components/profile/AccountCard";
 import ApiKeysCard from "@/components/profile/ApiKeysCard";
+import ConnectedAppsCard from "@/components/profile/ConnectedAppsCard";
 import DisplayCard from "@/components/profile/DisplayCard";
 import { validateDisplayName } from "@/lib/display-name";
 import { useUnsavedGuard } from "@/components/profile/useUnsavedGuard";
@@ -536,6 +537,7 @@ export default function ProfilePage() {
           <div className="mt-4">
             <ApiKeysCard />
           </div>
+          <ConnectedAppsCard className="mt-4" />
           </section>
 
           {/* 7. Account — #account */}
