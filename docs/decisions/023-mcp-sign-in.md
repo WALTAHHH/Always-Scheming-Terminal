@@ -27,5 +27,7 @@ API keys keep working as before, and stay the way to connect Claude Code, Claude
 ## Consequences
 - Each MCP call from a connected app makes one more database call than reading a session would.
 - An app that loses the answer to a refresh and retries after more than 30 seconds has to connect again.
+- The 30 seconds cover a lost answer, not refreshes sent side by side: each gets an answer, but only the last refresh token given out stays good.
+- The 30 seconds also cost a little safety. A stolen refresh token replayed right after the app used it works until the app's next refresh, which then ends the connection. If a thief refreshes first and the app retries, the thief's access token still lasts its hour. Accepted, because connections are read-only.
 - `npm test` mocks the database, so the rules in the SQL are covered only by `supabase/ops/039_smoke_test.sql`, run by hand on a local database.
 - Any other app needs a change to a code-owned file.

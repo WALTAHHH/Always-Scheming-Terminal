@@ -58,6 +58,12 @@ begin
   assert exists (select 1 from public.mcp_check_access('at2', false)), 'new access works';
 
   -- A lost answer: the same token again within 30 seconds
+  -- (first refused twice, which must leave the replacement alone)
+  assert public.mcp_refresh('rt1', 'claude', true, 'x', 'y', 60, 600) = 'not_allowed', 'a refused retry';
+  update public.mcp_tokens set expires_at = now() where token_hash = 'rt1';
+  assert public.mcp_refresh('rt1', 'claude', false, 'x', 'y', 60, 600) = 'invalid', 'an expired retry';
+  assert (select used_at from public.mcp_tokens where token_hash = 'rt2') is null, 'refused retries leave the replacement alone';
+  update public.mcp_tokens set expires_at = now() + interval '10 minutes' where token_hash = 'rt1';
   assert public.mcp_refresh('rt1', 'claude', false, 'at2b', 'rt2b', 60, 600) = 'ok', 'a quick retry';
   assert public.mcp_refresh('rt1', 'claude', false, 'at2c', 'rt2c', 60, 600) = 'ok', 'a second quick retry';
   assert public.mcp_refresh('rt2b', 'claude', false, 'x', 'y', 60, 600) = 'reused', 'the replaced replacement';

@@ -156,12 +156,18 @@ declare
   v_connection public.mcp_connections;
   v_retry boolean := false;
 begin
+  -- The connection is locked first, always, so that a retry and a use of its
+  -- replacement wait for each other instead of deadlocking.
+  select c.* into v_connection from public.mcp_connections c
+  where c.id = (select t.connection_id from public.mcp_tokens t where t.token_hash = p_token_hash and t.kind = 'refresh')
+  for update;
+  if not found or v_connection.app <> p_app or v_connection.revoked_at is not null then return 'invalid'; end if;
+
   select * into v_token from public.mcp_tokens
   where token_hash = p_token_hash and kind = 'refresh' for update;
-  if not found then return 'invalid'; end if;
-
-  select * into v_connection from public.mcp_connections where id = v_token.connection_id for update;
-  if not found or v_connection.app <> p_app or v_connection.revoked_at is not null then return 'invalid'; end if;
+  -- Refusals come before the reuse check, so a refused retry changes nothing.
+  if not found or v_token.expires_at <= now() then return 'invalid'; end if;
+  if not public.mcp_account_allowed(v_connection.user_id, p_admins_only) then return 'not_allowed'; end if;
 
   if v_token.used_at is not null then
     if v_token.used_at > now() - interval '30 seconds' then
@@ -174,9 +180,6 @@ begin
       return 'reused';
     end if;
   end if;
-
-  if v_token.expires_at <= now() then return 'invalid'; end if;
-  if not public.mcp_account_allowed(v_connection.user_id, p_admins_only) then return 'not_allowed'; end if;
 
   -- A retry keeps the time of the first use, so the 30 seconds do not restart.
   update public.mcp_tokens set used_at = coalesce(used_at, now()), replaced_by = p_refresh_hash
