@@ -22,5 +22,5 @@ Signals merged reports by title word overlap, and `origin_cluster_id` used the s
 - No migration. Each ingest reads about 11 MB of embeddings (10 days at about 55 items a day).
 - If embeddings can't be read, the run writes nothing and says so in the "Origin clusters" row.
 - `ast_get_signals` over MCP merges by the same links, but its `report_count` still counts only merged signals: its route is code-owned and unchanged here.
-- The news feed's own grouping (`clusterItems` in `Feed.tsx` and `LiveFeed.tsx`) still uses titles.
+- The news feed's own grouping (`clusterItems` in `Feed.tsx` and `LiveFeed.tsx`) still uses titles. (Changed by decision 022.)
 - An item more than 7 days old when it is first stored is never linked.

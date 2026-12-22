@@ -77,7 +77,7 @@ describe("assignOrigins", () => {
     const b = { ...item("b", "Toolmaker announces redundancies to fund a sustainable future", 5), source_id: "s2" };
     expect(assignOrigins([a, b], T0).get("b")).toBeNull(); // titles alone miss it
     expect(assignOrigins([{ ...a, embedding: vec(1) }, { ...b, embedding: vec(0.81) }], T0).get("b")).toBe("a");
-    expect(assignOrigins([{ ...a, embedding: vec(1) }, { ...b, embedding: vec(0.79) }], T0).get("b")).toBeNull();
+    expect(assignOrigins([{ ...a, embedding: vec(1) }, { ...b, embedding: vec(0.78) }], T0).get("b")).toBeNull();
   });
 
   it("does not link alike titles when the embeddings are far apart", () => {
@@ -99,6 +99,82 @@ describe("assignOrigins", () => {
     const b = { ...item("b", "Two", 1), source_id: "s1", embedding: vec(0.9) };
     const c = { ...item("c", "Three", 2), source_id: "s2", embedding: vec(1) };
     expect(assignOrigins([a, b, c], T0).get("c")).toBe("b");
+  });
+
+  describe("joining stories that split", () => {
+    // Cosines measured on the six live reports of the EA and Savvy merger
+    // (2026-12-16). The first two reports sat just under the item threshold, so
+    // each collected two repeats and the story showed twice.
+    const cos = [
+      [1, 0.7996, 0.82, 0.79, 0.83, 0.83],
+      [0.7996, 1, 0.76, 0.87, 0.8, 0.88],
+      [0.82, 0.76, 1, 0.76, 0.8, 0.8],
+      [0.79, 0.87, 0.76, 1, 0.83, 0.91],
+      [0.83, 0.8, 0.8, 0.83, 1, 0.84],
+      [0.83, 0.88, 0.8, 0.91, 0.84, 1],
+    ];
+    /** Vectors whose cosines are the matrix above (its Cholesky factor). */
+    const vectors = (() => {
+      const L = cos.map((r) => r.map(() => 0));
+      for (let i = 0; i < L.length; i++) {
+        for (let j = 0; j <= i; j++) {
+          const rest = cos[i][j] - L[i].reduce((sum, x, k) => (k < j ? sum + x * L[j][k] : sum), 0);
+          L[i][j] = i === j ? Math.sqrt(rest) : rest / L[j][j];
+        }
+      }
+      return L.map(parseEmbedding);
+    })();
+    const hours = [0, 1.2, 1.2, 2.3, 3.3, 17];
+    const reports = (origins: Array<string | null> = []) =>
+      vectors.map((embedding, i) => ({
+        ...item(`r${i}`, `t${i}`, hours[i], origins[i] ?? null),
+        source_id: `s${i}`,
+        embedding,
+      }));
+
+    it("gives every report of a story that split the same origin", () => {
+      const got = assignOrigins(reports(), T0);
+      expect([...got.keys()].sort()).toEqual(["r0", "r1", "r2", "r3", "r4", "r5"]);
+      expect(got.get("r0")).toBeNull();
+      for (const id of ["r1", "r2", "r3", "r4", "r5"]) expect(got.get(id)).toBe("r0");
+    });
+
+    it("joins new reports to a story from before the recheck window", () => {
+      // r0 and its repeat r2 are too old to change; the rest are reassigned.
+      const items = reports([null, null, "r0"]).map((r) => (r.id === "r2" ? { ...r, published_at: at(0.5) } : r));
+      const got = assignOrigins(items, T0 + H);
+      expect(got.has("r0")).toBe(false);
+      expect(got.has("r2")).toBe(false);
+      for (const id of ["r1", "r3", "r4", "r5"]) expect(got.get(id)).toBe("r0");
+    });
+
+    it("keeps two stories apart when only some of their reports are alike", () => {
+      // d0 and d1 are one story, d2 and d3 another. d1 and d2 are 0.82 alike,
+      // but the average over the four pairs is 0.71.
+      const angle = (deg: number) => parseEmbedding([Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)]);
+      const items = [0, 10, 45, 80].map((deg, i) => ({
+        ...item(`d${i}`, `t${i}`, i),
+        source_id: `s${i}`,
+        embedding: angle(deg),
+      }));
+      const got = assignOrigins(items, T0);
+      expect(["d0", "d1", "d2", "d3"].map((id) => got.get(id))).toEqual([null, "d0", null, "d2"]);
+    });
+
+    it("does not join stories that together span more than 72 hours", () => {
+      const at80 = reports().slice(0, 2);
+      at80[1].published_at = at(73);
+      expect(assignOrigins(at80, T0).get("r1")).toBeNull();
+    });
+
+    it("does not join two issues of one source's series", () => {
+      const [a, b] = [vec(1), vec(0.95)].map((embedding, i) => ({
+        ...item(`p${i}`, `Trends, part ${i + 1}`, i),
+        source_id: "s1",
+        embedding,
+      }));
+      expect(assignOrigins([a, b], T0).get("p1")).toBeNull();
+    });
   });
 
   it("leaves out items without a publish date", () => {

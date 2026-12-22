@@ -10,7 +10,7 @@ import { buildCompanySegmentMap, matchesFilter } from "@/lib/feed-filters";
 // Shared with the saved-filter API, so an agent gets the same matches as the feed.
 export { matchesFilter };
 import { ClusterRow } from "./ClusterRow";
-import { clusterItems } from "@/lib/cluster";
+import { groupByStory } from "@/lib/cluster";
 import { scoreCluster } from "@/lib/importance";
 import { groupByDate } from "@/lib/feed-grouping";
 import { WATCHLIST_CHANGED_EVENT } from "@/lib/watchlist";
@@ -437,9 +437,9 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
     [watchApplied, filtered, lastSeen]
   );
 
-  // Cluster filtered items and compute importance scores
+  // Group filtered items by story and compute importance scores
   const clusters = useMemo(() => {
-    const raw = clusterItems(filtered);
+    const raw = groupByStory(filtered);
     return raw.map((c) => ({
       ...c,
       importanceScore: scoreCluster(c),
