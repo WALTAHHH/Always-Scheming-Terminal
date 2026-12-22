@@ -23,3 +23,4 @@ Append-only. One dated line per decision, newest last.
 2026-12-21  The numbers: 60 requests a minute per key, 20 per visitor without one, 7 days back, 50 briefs a day per account.  (default)
 2026-12-22  Let people connect Claude and ChatGPT to the MCP server by signing in, after the API limits. See decisions/023.  (answered)
 2026-12-22  Its defaults: invited accounts and admins; Claude and ChatGPT only; a connection lasts until disconnected or 30 days unused.  (answered)
+2026-12-22  Earnings language comparison starts from free, public documents; full earnings-call transcripts are an investigation for later. See earnings-language-spec.md.  (answered)

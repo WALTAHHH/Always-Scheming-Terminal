@@ -36,7 +36,7 @@ export const MCP_TOOLS = {
     summary:
       "Get recent investment signals (M&A, fundraising, earnings, layoffs, leadership…) extracted from gaming industry news.",
     detail:
-      " Each signal has a relevance score (0-1) with a one-sentence reasoning and the ratings it is computed from (listed_impact 0-3, scale 0-3, certainty 0-2, format), the tagged companies, a source URL, and report_count for how many reports of the same story were merged into it. Ordered newest first by publish date.",
+      " Each signal has a relevance score (0-1) with a one-sentence reasoning and the ratings it is computed from (listed_impact 0-3, scale 0-3, certainty 0-2, format), the tagged companies, a source URL, and report_count for how many reports AST holds of the same story, this one included. Ordered newest first by publish date.",
   },
   ast_get_items: {
     title: "News items",

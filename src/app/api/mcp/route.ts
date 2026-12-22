@@ -16,7 +16,7 @@ import { SERVER_INSTRUCTIONS, toolInfo } from "@/lib/mcp-tools";
 import { SIGNAL_TYPES } from "@/lib/signal-prompt";
 import { KNOWN_THEMES } from "@/lib/tagger";
 import { z } from "zod";
-import { shapeSignals, SIGNAL_SELECT, type RawSignalRow } from "@/lib/signals-api";
+import { loadStorySizes, shapeSignals, SIGNAL_SELECT, type RawSignalRow } from "@/lib/signals-api";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -114,8 +114,9 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
       if (error) throw new Error(error.message);
       let rows = (data ?? []) as RawSignalRow[];
       if (entityId) rows = rowsTaggedWith(rows, entityId);
-      // Same fields and same-story merging as /api/v1/signals.
-      return textResult(shapeSignals(rows, { since }).slice(0, limit), notice);
+      // Same fields, same-story merging and report counts as /api/v1/signals.
+      const storySizes = await loadStorySizes(sb, rows);
+      return textResult(shapeSignals(rows, { since, storySizes }).slice(0, limit), notice);
     }
   );
 
@@ -228,7 +229,9 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
           .order("created_at", { ascending: false })
           .limit(500);
         if (error) throw new Error(error.message);
-        signals = shapeSignals(rowsTaggedWith((data ?? []) as RawSignalRow[], found.id), { since: startFrom() }).slice(0, signals_limit);
+        const rows = rowsTaggedWith((data ?? []) as RawSignalRow[], found.id);
+        const storySizes = await loadStorySizes(sb, rows);
+        signals = shapeSignals(rows, { since: startFrom(), storySizes }).slice(0, signals_limit);
       }
 
       const { entity_aliases, ...profile } = found;
