@@ -91,5 +91,6 @@ export function recentCutoff(now: Date = new Date()): string {
 export function recentStart(requested: string | null | undefined, now: Date = new Date()): string {
   const cutoff = recentCutoff(now);
   const asked = requested ? Date.parse(requested) : NaN;
-  return asked > Date.parse(cutoff) ? (requested as string) : cutoff;
+  // Sent on as the date read here: Postgres reads some text differently.
+  return asked > Date.parse(cutoff) ? new Date(asked).toISOString() : cutoff;
 }

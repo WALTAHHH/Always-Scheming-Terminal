@@ -36,7 +36,9 @@ describe("api limits", () => {
     for (const asked of [null, undefined, "", "nonsense", "2020-01-01"]) {
       expect(recentStart(asked, now)).toBe("2026-12-14T12:00:00.000Z");
     }
-    expect(recentStart("2026-12-20", now)).toBe("2026-12-20");
+    expect(recentStart("2026-12-20", now)).toBe("2026-12-20T00:00:00.000Z");
+    // Postgres reads this one as 2026 BC, so the text itself must not reach it.
+    expect(recentStart("Dec 20 2026 (BC)", now)).toMatch(/^2026-12-\d\dT[\d:.]+Z$/);
   });
 
   it("is described with the same numbers in llms.txt and the OpenAPI spec", () => {
