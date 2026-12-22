@@ -16,7 +16,7 @@ export const SIGNAL_SELECT = `
       reasoning:raw_llm_output->>reasoning,
       factors:raw_llm_output->factors,
       content:content_id (
-        id, title, url, published_at,
+        id, title, url, published_at, origin_cluster_id,
         content_tags (value, dimension, entity_id)
       )
     `;
@@ -35,7 +35,10 @@ export interface ApiSignal {
   url: string;
   published_at: string | null;
   created_at: string;
-  /** Signals on the same story merged into this one (1 = only this report). */
+  /**
+   * Reports on the same story (1 = only this one): the stored items linked to
+   * it when story sizes were loaded, otherwise the signals merged into it.
+   */
   report_count: number;
 }
 
@@ -54,7 +57,7 @@ export interface RawSignalRow {
   created_at: string;
   reasoning?: unknown;
   factors?: unknown;
-  content?: { id?: string; title?: string | null; url?: string | null; published_at?: string | null; content_tags?: RawTag[] | null } | null;
+  content?: { id?: string; title?: string | null; url?: string | null; published_at?: string | null; origin_cluster_id?: string | null; content_tags?: RawTag[] | null } | null;
 }
 
 function readFactors(v: unknown): RelevanceFactors | null {
@@ -70,17 +73,54 @@ export interface ShapeOptions {
   company?: string | null;
   since?: string | null;
   until?: string | null;
+  /** From loadStorySizes: how many stored items report each story. */
+  storySizes?: Map<string, number>;
+}
+
+/** The story an article belongs to: its first report, or itself. */
+function storyId(row: RawSignalRow): string {
+  return row.content?.origin_cluster_id ?? row.content?.id ?? row.id;
+}
+
+const STORY_IDS_PER_READ = 100;
+
+/**
+ * Counts the stored items on each signal's story. Most repeat reports never
+ * become signals (extraction skips a repeat), so counting signals alone would
+ * miss them. If the read fails the map is empty and signals are still returned.
+ */
+export async function loadStorySizes(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  db: any,
+  rows: RawSignalRow[]
+): Promise<Map<string, number>> {
+  const ids = [...new Set(rows.filter((r) => r.content?.id).map(storyId))];
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += STORY_IDS_PER_READ) chunks.push(ids.slice(i, i + STORY_IDS_PER_READ));
+  const reads = await Promise.all(
+    chunks.map((chunk) => db.from("content").select("origin_cluster_id").in("origin_cluster_id", chunk))
+  );
+  const sizes = new Map(ids.map((id) => [id, 1]));
+  for (const { data, error } of reads) {
+    if (error) {
+      console.warn(`[signals] story sizes not loaded: ${error.message}`);
+      return new Map();
+    }
+    for (const { origin_cluster_id: id } of data ?? []) sizes.set(id, (sizes.get(id) ?? 1) + 1);
+  }
+  return sizes;
 }
 
 /**
- * Map raw rows to API signals, filter, merge same-story signals (title
- * clustering within 72h, keeping the highest-scoring one) and order newest
- * first by event date.
+ * Map raw rows to API signals, filter, merge same-story signals (linked to the
+ * same first report by origin_cluster_id, or alike titles within 72h; the
+ * highest-scoring one is kept) and order newest first by event date.
  */
-export function shapeSignals(rows: RawSignalRow[], { company, since, until }: ShapeOptions = {}): ApiSignal[] {
+export function shapeSignals(rows: RawSignalRow[], { company, since, until, storySizes }: ShapeOptions = {}): ApiSignal[] {
   let mapped = rows.map((s) => ({
     id: s.id,
     content_id: s.content?.id ?? s.id,
+    story_id: storyId(s),
     signal_type: s.signal_type,
     summary: s.summary,
     investment_relevance_score: s.investment_relevance_score,
@@ -114,14 +154,27 @@ export function shapeSignals(rows: RawSignalRow[], { company, since, until }: Sh
     .map((s) => ({ id: s.content_id, title: s.title, published_at: s.published_at }) as unknown as FeedItem)
     .sort((a, b) => new Date(b.published_at || 0).getTime() - new Date(a.published_at || 0).getTime());
 
-  const merged = clusterItems(items).map((cluster) => {
-    const candidates = [cluster.lead, ...cluster.related]
-      .map((item) => byContent.get(item.id))
-      .filter((s): s is NonNullable<typeof s> => s != null);
-    const best = candidates.reduce((top, s) => (s.investment_relevance_score > top.investment_relevance_score ? s : top));
+  // Titles alone miss a story retold in other words, so title clusters that
+  // share a first report are joined.
+  const groups: Array<{ stories: Set<string>; signals: typeof mapped }> = [];
+  for (const cluster of clusterItems(items)) {
+    const signals = [cluster.lead, ...cluster.related].map((item) => byContent.get(item.id)!);
+    const group = { stories: new Set(signals.map((s) => s.story_id)), signals };
+    for (let i = groups.length - 1; i >= 0; i--) {
+      if (![...groups[i].stories].some((id) => group.stories.has(id))) continue;
+      const [other] = groups.splice(i, 1);
+      other.stories.forEach((id) => group.stories.add(id));
+      group.signals.push(...other.signals);
+    }
+    groups.push(group);
+  }
+
+  const merged = groups.map(({ stories, signals }) => {
+    const best = signals.reduce((top, s) => (s.investment_relevance_score > top.investment_relevance_score ? s : top));
+    const reports = [...stories].reduce((sum, id) => sum + (storySizes?.get(id) ?? 0), 0);
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { content_id, ...rest } = best;
-    return { ...rest, report_count: candidates.length };
+    const { content_id, story_id, ...rest } = best;
+    return { ...rest, report_count: Math.max(signals.length, reports) };
   });
 
   return sortSignalsByEventDate(merged);
