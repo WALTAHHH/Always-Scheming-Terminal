@@ -59,7 +59,20 @@ The trial card's route ran on all five companies' documents, two runs each on `g
 - A claim can be true of the document and still mislead: it called NetEase's dividend new because the Q2 release does not announce one, but NetEase paid one for Q2.
 - Three genuine quotes from the small model were rejected because the PDF stores its quote marks as letters. The check now ignores those.
 
-The prompt now asks about each kind of miss directly. It has not been measured since that change, and a new measurement on these same documents will flatter it; the next reports are the fair test.
+The prompt then got a direct question for each kind of miss, and the same ten runs were repeated:
+
+| `gemini-3.8-flash`, second prompt | Run 1 | Run 2 | Either run |
+|---|---|---|---|
+| Roblox and Take-Two, of 8 | 4 | 5 | 5 |
+| Unity, of 4 | 2 | 3 | 3 |
+| Playtika, of 5 | 3 | 4 | 4 |
+| NetEase, of 3 | 3 | 2 | 3 |
+| All 20 | 12 | 14 | 15 |
+
+- These counts include Take-Two missing its own bookings forecast. Gemini found it both times, but the number check rejected it for writing the table's 1,620 million as 1.62 billion. The check now accepts that. As shown on the card, the totals were 11 and 13.
+- The gain is small, close to the difference between two runs, and measured on the documents the prompt was adjusted for. It gained at Unity and NetEase and lost Roblox's dropped 20%+ growth target, which both earlier runs had found.
+- Many of the other changes it lists are true and new to the hand reading, such as Roblox beating its bookings forecast. Others are filler, such as a changed accounting definition.
+- So it is useful for drafts and not reliable enough to publish without someone choosing from them.
 
 ## Where it shows
 1. Company drawer: a "What changed" block above Recent Coverage. Three changes on desktop, one on phones, the rest behind "Show more", with links to both documents.

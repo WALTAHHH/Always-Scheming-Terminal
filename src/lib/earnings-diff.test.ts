@@ -32,6 +32,9 @@ describe("checkChanges", () => {
     ["quote marks a PDF stores as letters", { quote_after: 'In Q3’26, "Universal Player" launched.' }],
     ["straight quote marks", { quote_before: '"Payers" rose 15%.' }],
     ["a number written without its thousands comma", { after: "Now 1601.3 million." }],
+    ["billions where the source has millions", { after: "Now $1.6013 billion." }],
+    ["millions where the source has billions", { before: "Was $1,390M." }],
+    ["extra zeros after the decimal point", { after: "Down 12.50%." }],
     ["a number that is only in the other document", { after: "Down from 8%." }],
   ])("accepts %s", (_, over) => {
     expect(reason(over)).toBeNull();
@@ -43,6 +46,8 @@ describe("checkChanges", () => {
     ["a quote from the wrong document", { quote_before: "Payers fell 16%" }, "Quote not found in the earlier document"],
     ["a quote with no words", { quote_before: "..." }, "Quote not found in the earlier document"],
     ["a made-up number in the description", { after: "Down 14%." }, "Number not in either document: 14"],
+    ["a wrong number in billions", { after: "Now $1.7013 billion." }, "Number not in either document: 1.7013"],
+    ["a shifted number with no unit", { after: "Now 1.6013." }, "Number not in either document: 1.6013"],
     ["a missing earlier quote", { quote_before: null }, "No quote from the earlier document"],
     ["a missing later quote", { quote_after: null }, "No quote from the later document"],
   ])("rejects %s", (_, over, expected) => {

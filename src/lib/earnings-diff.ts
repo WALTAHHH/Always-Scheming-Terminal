@@ -129,8 +129,23 @@ function squash(text: string): string {
     .replace(/(?<!\p{N})\.|\.(?!\p{N})/gu, "");
 }
 
-const numbersIn = (text: string): string[] =>
-  (text.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => n.replace(/,/g, ""));
+/** One spelling per value, so 7.9 and 7.900 match. */
+const plain = (n: number): string => String(Number(n.toFixed(6)));
+
+/**
+ * Each number as written, with the spellings that count as the same value.
+ * Tables give $1,620 in millions where a sentence says $1.62 billion.
+ */
+function numbersIn(text: string): Array<{ written: string; same: string[] }> {
+  return [...text.matchAll(/(\d[\d,]*(?:\.\d+)?)(?:\s*(billion|million|[BM])\b)?/gi)].map(([, digits, unit]) => {
+    const written = digits.replace(/,/g, "");
+    const n = Number(written);
+    const same = [plain(n)];
+    if (/^b/i.test(unit ?? "")) same.push(plain(n * 1000));
+    if (/^m/i.test(unit ?? "")) same.push(plain(n / 1000));
+    return { written, same };
+  });
+}
 
 /**
  * Keep the changes the documents support. This proves that quotes and numbers
@@ -139,7 +154,7 @@ const numbersIn = (text: string): string[] =>
 export function checkChanges(changes: FoundChange[], earlier: string, later: string): EarningsDiff {
   const earlierText = squash(earlier);
   const laterText = squash(later);
-  const known = new Set([...numbersIn(earlier), ...numbersIn(later)]);
+  const known = new Set([...numbersIn(earlier), ...numbersIn(later)].map((n) => n.same[0]));
   const result: EarningsDiff = { changes: [], rejected: [] };
 
   const problem = (c: FoundChange): string | null => {
@@ -153,8 +168,8 @@ export function checkChanges(changes: FoundChange[], earlier: string, later: str
       const q = squash(quote);
       if (!q || !text.includes(q)) return `Quote not found in the ${name} document`;
     }
-    const unknown = numbersIn(`${c.title} ${c.before} ${c.after}`).find((n) => !known.has(n));
-    return unknown ? `Number not in either document: ${unknown}` : null;
+    const unknown = numbersIn(`${c.title} ${c.before} ${c.after}`).find((n) => !n.same.some((v) => known.has(v)));
+    return unknown ? `Number not in either document: ${unknown.written}` : null;
   };
 
   for (const change of changes) {
