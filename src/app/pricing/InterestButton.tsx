@@ -1,0 +1,69 @@
+"use client";
+
+import { useState } from "react";
+import { FORMSPREE_ENDPOINT } from "@/lib/feedback";
+import { createAuthBrowserClient } from "@/lib/supabase";
+
+const FOCUS =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ast-accent focus-visible:ring-offset-2 focus-visible:ring-offset-ast-surface";
+
+type Status = "idle" | "sending" | "sent" | "failed";
+
+/** Records that the signed-in person wants a plan, through the feedback form. It takes no payment. */
+export default function InterestButton({
+  plan,
+  label,
+  billing,
+  primary,
+}: {
+  plan: string;
+  label: string;
+  billing: "monthly" | "yearly";
+  primary: boolean;
+}) {
+  const [status, setStatus] = useState<Status>("idle");
+
+  async function send() {
+    setStatus("sending");
+    try {
+      const { data } = await createAuthBrowserClient().auth.getSession();
+      const email = data.session?.user.email;
+      // Without an address nobody could be told, so this is a failure.
+      if (!email) throw new Error("No signed-in email");
+      const body = new FormData();
+      body.append("_subject", `AST plan interest: ${plan}`);
+      body.append("_source", "AST pricing page");
+      body.append("email", email);
+      body.append("message", `Wants the ${plan} plan, ${billing}.`);
+      const res = await fetch(FORMSPREE_ENDPOINT, { method: "POST", body, headers: { Accept: "application/json" } });
+      if (!res.ok) throw new Error(`Formspree answered ${res.status}`);
+      setStatus("sent");
+    } catch {
+      setStatus("failed");
+    }
+  }
+
+  return (
+    <div className="mt-5">
+      <button
+        type="button"
+        onClick={send}
+        disabled={status === "sending" || status === "sent"}
+        className={`flex min-h-11 w-full items-center justify-center rounded px-4 text-sm font-semibold transition-colors ${FOCUS} disabled:cursor-default ${
+          primary
+            ? "bg-ast-accent text-ast-bg hover:bg-ast-accent/90"
+            : "border border-ast-border text-ast-text hover:border-ast-accent"
+        }`}
+      >
+        {status === "sending" ? "Sending..." : status === "sent" ? "Thanks, noted" : label}
+      </button>
+      <p role="status" className="mt-2 text-xs text-ast-muted">
+        {status === "sent"
+          ? "We will be in touch by email."
+          : status === "failed"
+            ? "That did not send. Please try again."
+            : "Sends us your email. No payment."}
+      </p>
+    </div>
+  );
+}

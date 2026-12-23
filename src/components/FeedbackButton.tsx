@@ -1,8 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-
-const FORMSPREE_ENDPOINT = 'https://formspree.io/f/xbdyrbab';
+import { FORMSPREE_ENDPOINT } from '@/lib/feedback';
 
 export function FeedbackButton() {
   const [isOpen, setIsOpen] = useState(false);
