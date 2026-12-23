@@ -8,7 +8,7 @@ import {
 } from "./earnings-diff";
 
 const earlier = "Net bookings grew 8% to $1.39 billion. We still expect 20%+ growth over time. “Payers” rose 15%.";
-const later = "Net bookings fell 12.5% to $1,601.3 million. Payers fell 16%, and spend rose. Playground Everywherein which creators publish games.";
+const later = "Net bookings fell 12.5% to $1,601.3 million. Payers fell 16%, and spend rose. Playground Everywherein which creators publish games. In Q3ʼ26, ˮUniversal Playerˮ launched.";
 
 const change = (over: Partial<FoundChange> = {}): FoundChange => ({
   kind: "Direction changed",
@@ -29,6 +29,7 @@ describe("checkChanges", () => {
   it.each([
     ["a full stop where the source has a comma", { quote_after: "Payers fell 16%." }],
     ["a space the PDF text lost", { quote_after: "Playground Everywhere in which creators publish games." }],
+    ["quote marks a PDF stores as letters", { quote_after: 'In Q3’26, "Universal Player" launched.' }],
     ["straight quote marks", { quote_before: '"Payers" rose 15%.' }],
     ["a number written without its thousands comma", { after: "Now 1601.3 million." }],
     ["a number that is only in the other document", { after: "Down from 8%." }],
