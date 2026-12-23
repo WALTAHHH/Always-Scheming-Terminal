@@ -29,3 +29,4 @@ Append-only. One dated line per decision, newest last.
 2026-12-23  Build the plans page: Free, Pro $29 a month, API $149 a month. Signed-in only, no payment; the buttons record interest. See decisions/026.  (answered)
 2026-12-23  Free plan on the plans page: 100 requests a day as well as 20 a minute. Planned like Free's other limits, not enforced until limits follow the plan.  (answered)
 2026-12-23  Automatic earnings comparisons are drafts that an admin publishes, for now, until publishing without approval is reliable. See decisions/027.  (answered)
+2026-12-23  AST gives the SEC matt@always-scheming.com as its contact when it checks for earnings reports. See decisions/028.  (answered)

@@ -12,6 +12,11 @@ export type ComparisonInsert = Database["public"]["Tables"]["earnings_comparison
 
 export const MAX_PUBLISHED_CHANGES = 10;
 
+export const MISSING_TABLE = "The drafts table is missing. Run migration 041.";
+
+/** PostgREST's code for a table it does not know, and Postgres's own. */
+export const isMissingTable = (error: { code?: string }) => error.code === "PGRST205" || error.code === "42P01";
+
 /** A draft or published comparison as the admin page sees it. */
 export interface AdminComparison {
   id: string;
