@@ -51,17 +51,26 @@ export const lookbackDate = (now: number) => day(now - LOOKBACK_DAYS * 86_400_00
 export async function checkCompany(company: FilingCompany, since: string, deps: CheckDeps): Promise<CheckOutcome> {
   const { ticker } = company;
   const { sec, now = Date.now, compare = compareEarningsDocuments } = deps;
+  const timeLeft = () => deps.deadline - now() - RESERVE_MS;
+  // Before reading the SEC too: a slow comparison can leave no time for that.
+  if (timeLeft() < MIN_COMPARE_MS) return { ticker, status: "waiting" };
   let period: string | undefined;
   try {
     const filings = await listFilings(company, sec);
     const later = await latestReport(company, filings, since, sec);
-    if (!later) return { ticker, status: "nothing new" };
+    if (!later) {
+      // An 8-K listed here says it holds results, so not finding them is a miss.
+      const missed = company.form === "8-K" && filings.some((f) => f.date >= since);
+      return missed
+        ? { ticker, status: "failed", error: "A results filing holds no report the check can read" }
+        : { ticker, status: "nothing new" };
+    }
     period = later.period;
     if (await deps.hasComparison(ticker, later)) return { ticker, status: "already drafted", period };
     const earlier = await reportBefore(company, filings, later, sec);
     if (!earlier) return { ticker, status: "failed", period, error: "The report before it was not found" };
 
-    const left = deps.deadline - now() - RESERVE_MS;
+    const left = timeLeft();
     if (left < MIN_COMPARE_MS) return { ticker, status: "waiting", period };
     const model = EARNINGS_DIFF_MODELS[0];
     const result = await compare(earlier.text, later.text, model, deps.apiKey, { timeoutMs: left });

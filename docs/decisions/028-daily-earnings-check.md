@@ -7,7 +7,7 @@ Drafts (decision 027) needed someone to paste two documents. US companies file t
 
 ## Decision
 - `/api/admin/check-earnings` runs daily at 08:30 UTC, for the companies in `src/lib/filing-companies.ts`. It accepts only the cron secret. It drafts and never publishes.
-- It reads each company's filing list on www.sec.gov, takes exhibit 99.1 of the newest report filed in the last 5 days, and compares it with the report of the quarter before. If that one is missing, it reports a failure and does not compare across a gap.
+- It reads each company's filing list on www.sec.gov, takes exhibit 99.1 of the newest report filed in the last 5 days, and compares it with the report of the quarter before. If that one is missing, or a US filing marked as results holds no readable report, it reports a failure. It never compares across a gap.
 - The quarter comes from the filing date and the month the fiscal year ends, not from headlines, which each company writes its own way. A 6-K counts as the report when it is over 14,000 characters and mentions a quarter near the top.
 - Nothing is spent when a comparison for that quarter exists, the table is missing, or under 100 seconds are left. What does not fit waits for the next day. The starting company moves on each day, so one slow company cannot hold back the rest.
 - An admin can draft a covered company's latest report, whatever its age, from the "Earnings comparisons" card (POST on the same route).

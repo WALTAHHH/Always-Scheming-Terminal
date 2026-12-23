@@ -62,10 +62,11 @@ describe("reading the SEC's pages", () => {
   });
 
   it("skips notices, then finds the report of the quarter before", async () => {
-    const feed = entry("2026-12-04", "n1") + entry("2026-11-19", "r2") + entry("2026-08-28", "n2") + entry("2026-08-20", "r1") + entry("2026-05-21", "r0");
+    const feed = entry("2026-12-05", "n3") + entry("2026-12-04", "n1") + entry("2026-11-19", "r2") + entry("2026-08-28", "n2") + entry("2026-08-20", "r1") + entry("2026-05-21", "r0");
     const sec = pages({
       feed,
-      "n1-index.htm": index("n1"), "n1.htm": "<html><p>Monthly return for the quarter</p></html>",
+      "n3-index.htm": index("n3"), "n3.htm": report("A long circular on the annual meeting"),
+      "n1-index.htm": index("n1"), "n1.htm": "<html><p>Return for the quarter</p></html>",
       "r2-index.htm": index("r2"), "r2.htm": report(),
       "n2-index.htm": "<table></table>",
       "r1-index.htm": index("r1"), "r1.htm": report("Second Quarter Results"),

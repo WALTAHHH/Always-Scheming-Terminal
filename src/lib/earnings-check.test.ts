@@ -47,7 +47,7 @@ describe("checkCompany", () => {
   it("spends nothing when there is no new report, a draft exists, or time is short", async () => {
     const seen = deps({ hasComparison: async () => true });
     expect((await checkCompany(unity, "", seen)).status).toBe("already drafted");
-    const late = deps({ deadline: NOW + 60_000 });
+    const late = deps({ now: vi.fn().mockReturnValueOnce(NOW).mockReturnValue(NOW + 250_000) });
     expect((await checkCompany(unity, "", late)).status).toBe("waiting");
     f.latestReport.mockResolvedValue(null);
     const none = deps();
@@ -63,6 +63,20 @@ describe("checkCompany", () => {
     f.reportBefore.mockResolvedValue(null);
     expect(await checkCompany(unity, "", deps())).toMatchObject({ status: "failed", error: "The report before it was not found" });
     for (const x of [d, empty]) expect(x.save).not.toHaveBeenCalled();
+  });
+
+  it("does not even read the SEC once time is short", async () => {
+    expect(await checkCompany(unity, "", deps({ deadline: NOW + 60_000 }))).toEqual({ ticker: "U", status: "waiting" });
+    expect(f.listFilings).not.toHaveBeenCalled();
+  });
+
+  it("reports a US results filing it could not read, but not a foreign notice", async () => {
+    f.latestReport.mockResolvedValue(null);
+    f.listFilings.mockResolvedValue([{ date: "2026-11-05", url: "", items: "" }]);
+    expect((await checkCompany(unity, "2026-11-01", deps())).status).toBe("failed");
+    expect((await checkCompany(unity, "2026-11-06", deps())).status).toBe("nothing new");
+    const netease = FILING_COMPANIES.find((c) => c.ticker === "NTES")!;
+    expect((await checkCompany(netease, "2026-11-01", deps())).status).toBe("nothing new");
   });
 
   it("treats a draft saved meanwhile as done", async () => {
