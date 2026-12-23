@@ -2113,8 +2113,8 @@ function PipelineDashboard({ onOpenEntities }: { onOpenEntities: () => void }) {
         </div>
       </AdminCard>
 
-      {/* Automatic earnings comparison, on trial (read-only) */}
-      <AdminCard title="Earnings comparison trial">
+      {/* Earnings comparisons: run, save as a draft, publish */}
+      <AdminCard title="Earnings comparisons">
         <EarningsDiffPreview />
       </AdminCard>
 

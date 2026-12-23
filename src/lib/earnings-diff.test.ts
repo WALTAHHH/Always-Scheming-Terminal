@@ -8,7 +8,7 @@ import {
 } from "./earnings-diff";
 
 const earlier = "Net bookings grew 8% to $1.39 billion. We still expect 20%+ growth over time. “Payers” rose 15%.";
-const later = "Net bookings fell 12.5% to $1,601.3 million. Payers fell 16%, and spend rose. Playground Everywherein which creators publish games. In Q3ʼ26, ˮUniversal Playerˮ launched.";
+const later = "Net bookings fell 12.5% to $1,601.3 million. Payers fell 16%, and spend rose. Playground Everywherein which creators publish games. In Q3ʼ26, ˮUniversal Playerˮ launched. Strategic 596,581 and cash 2,651.";
 
 const change = (over: Partial<FoundChange> = {}): FoundChange => ({
   kind: "Direction changed",
@@ -34,6 +34,9 @@ describe("checkChanges", () => {
     ["a number written without its thousands comma", { after: "Now 1601.3 million." }],
     ["billions where the source has millions", { after: "Now $1.6013 billion." }],
     ["millions where the source has billions", { before: "Was $1,390M." }],
+    ["millions rounded from a table in thousands", { after: "Now $596.6M." }],
+    ["billions rounded from a table in millions", { after: "Now $2.65 billion." }],
+    ["a zero, which tables print as a dash", { after: "Guided to $0 million." }],
     ["extra zeros after the decimal point", { after: "Down 12.50%." }],
     ["a number that is only in the other document", { after: "Down from 8%." }],
   ])("accepts %s", (_, over) => {
@@ -48,6 +51,8 @@ describe("checkChanges", () => {
     ["a made-up number in the description", { after: "Down 14%." }, "Number not in either document: 14"],
     ["a wrong number in billions", { after: "Now $1.7013 billion." }, "Number not in either document: 1.7013"],
     ["a shifted number with no unit", { after: "Now 1.6013." }, "Number not in either document: 1.6013"],
+    ["a wrongly rounded number", { after: "Now $596.5M." }, "Number not in either document: 596.5"],
+    ["a table number rounded to two digits", { after: "Now 2.7 billion." }, "Number not in either document: 2.7"],
     ["a missing earlier quote", { quote_before: null }, "No quote from the earlier document"],
     ["a missing later quote", { quote_after: null }, "No quote from the later document"],
   ])("rejects %s", (_, over, expected) => {

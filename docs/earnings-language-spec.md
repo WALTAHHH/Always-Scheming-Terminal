@@ -74,6 +74,23 @@ The prompt then got a direct question for each kind of miss, and the same ten ru
 - Many of the other changes it lists are true and new to the hand reading, such as Roblox beating its bookings forecast. Others are filler, such as a changed accounting definition.
 - So it is useful for drafts and not reliable enough to publish without someone choosing from them.
 
+## Newer Gemini models (2026-12-23)
+Matt suggested the model was the limit. The same prompt ran on two Gemini 4 models, two runs per company, 20 calls. Prices are from Google's pricing page.
+
+| | `gemini-3.8-flash` | `gemini-helium` | `gemini-4-carbon` |
+|---|---|---|---|
+| Found, of 20, run 1 and run 2 | 12, 14 | 17, 17 | 18, 16 |
+| Of the 8 Matt marked useful | 4, 5 | 6, 7 | 7, 6 |
+| Seconds per run | 23 to 68 | 48 to 74 | 60 to 159 |
+| Average cost per comparison | not measured | $0.17 | $0.35 |
+
+- Both found what the older model kept missing: Roblox opening with growth on the quarter, the dropped 20%+ target, Sea of Remnants no longer named, and results against the company's own forecast.
+- 28 changes were rejected. Read one by one, none looked made up. The causes were figures rounded from tables in thousands or millions, "$0" where the table prints a dash, sums the model did itself, and one quote put together from table cells. The check now accepts the first two, and the prompt forbids sums.
+- With that change, a random figure in millions passes the check 3% to 5% of the time and one in billions 9% to 18%, on the Roblox and Take-Two documents. Plain percentages already passed 9% to 24%. The quote check matters more.
+- The lists are still 7 to 10 long with some filler, such as changed accounting definitions. The prompt was adjusted on these documents, so the next reports are the fair test.
+
+`gemini-helium` is the default.
+
 ## Where it shows
 1. Company drawer: a "What changed" block above Recent Coverage. Three changes on desktop, one on phones, the rest behind "Show more", with links to both documents.
 2. REST and MCP: the same changes as structured data, after the drawer version reads well.
@@ -83,7 +100,7 @@ The prompt then got a direct question for each kind of miss, and the same ten ru
 - Two identical documents give no changes.
 - Matt marks each change in the first five comparisons useful or noise. Under half useful means it does not ship. On 2026-12-22 he marked all 8 Roblox and Take-Two changes useful; the 12 for Unity, Playtika and NetEase are not marked yet.
 
-Storing comparisons needs a table (`supabase/`) and a scheduled or admin route, so those PRs wait for Matt.
+Drafts are stored in `earnings_comparisons` and published from admin (decision 027). The scheduled check for new reports is not built.
 
 ## Later investigation: full call transcripts
 They add analyst questions and unscripted answers. Before any use, AST needs a licence that covers showing derived output to paying users.
