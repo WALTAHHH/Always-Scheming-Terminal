@@ -5,6 +5,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import EarningsDiffPreview from "./EarningsDiffPreview";
 
+vi.mock("./EarningsDrafts", () => ({ default: ({ version }: { version: number }) => <p>drafts v{version}</p> }));
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -38,4 +40,20 @@ it("shows the server's error", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "Gemini 429" }, { status: 502 })));
   fill();
   await screen.findByText("Gemini 429");
+});
+
+it("saves the kept changes as a draft with the model that ran, then reloads the list", async () => {
+  const f = vi.fn(async (..._args: Parameters<typeof fetch>) =>
+    Response.json({ changes: [change("Kept one")], rejected: [{ change: change("Bad one"), reason: "x" }] })
+  );
+  vi.stubGlobal("fetch", f);
+  fill();
+  await screen.findByText("Kept one");
+  fireEvent.change(screen.getByLabelText("Model"), { target: { value: "gemini-3.5-flash-lite" } });
+  fireEvent.change(screen.getByLabelText("Ticker"), { target: { value: "u" } });
+  fireEvent.submit(screen.getByRole("button", { name: "Save as draft" }).closest("form")!);
+  await screen.findByText(/Saved as a draft/);
+  screen.getByText("drafts v1");
+  expect(f.mock.calls[1][0]).toBe("/api/admin/earnings-comparisons");
+  expect(JSON.parse(String(f.mock.calls[1][1]?.body))).toMatchObject({ ticker: "U", model: "gemini-3.8-flash", found: [change("Kept one")] });
 });

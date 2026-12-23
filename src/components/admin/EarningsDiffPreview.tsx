@@ -1,11 +1,13 @@
 "use client";
 
 /**
- * Admin trial of the automatic earnings comparison: paste two documents, pick
- * a model, and see the changes it finds. Read-only: nothing is saved.
+ * Admin earnings comparison: paste two documents, pick a model, see the changes
+ * it finds, save them as a draft, then pick what to publish.
  */
 
 import { useState } from "react";
+import EarningsDrafts from "@/components/admin/EarningsDrafts";
+import EarningsSaveDraft from "@/components/admin/EarningsSaveDraft";
 import { EARNINGS_DIFF_MODELS, type EarningsDiff, type FoundChange } from "@/lib/earnings-diff";
 
 const FIELD =
@@ -30,6 +32,9 @@ export default function EarningsDiffPreview() {
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<EarningsDiff | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
+  // The model that made `result`; the menu can change after a run.
+  const [usedModel, setUsedModel] = useState(model);
 
   async function run() {
     setRunning(true);
@@ -43,6 +48,7 @@ export default function EarningsDiffPreview() {
       });
       const data = await res.json().catch(() => ({ error: `Server error ${res.status}` }));
       if (!res.ok) throw new Error(data.error || "Failed");
+      setUsedModel(model);
       setResult(data as EarningsDiff);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed");
@@ -54,7 +60,7 @@ export default function EarningsDiffPreview() {
   return (
     <div>
       <p className="text-[11px] text-ast-muted mb-3">
-        Paste the text of a company&apos;s last two earnings releases or shareholder letters. Saves nothing.
+        Paste the text of a company&apos;s last two earnings releases or shareholder letters. Readers see nothing until you publish.
       </p>
       <div className="grid sm:grid-cols-2 gap-3">
         <label className="text-[11px] text-ast-muted">
@@ -100,8 +106,12 @@ export default function EarningsDiffPreview() {
               <Change key={`r${i}`} change={r.change} note={`Rejected: ${r.reason}`} />
             ))}
           </ol>
+          {result.changes.length > 0 && (
+            <EarningsSaveDraft found={result.changes} model={usedModel} onSaved={() => setVersion((v) => v + 1)} />
+          )}
         </div>
       )}
+      <EarningsDrafts version={version} />
     </div>
   );
 }

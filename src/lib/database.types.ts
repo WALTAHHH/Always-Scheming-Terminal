@@ -219,6 +219,57 @@ export type Database = {
         }
         Relationships: []
       }
+      earnings_comparisons: {
+        Row: {
+          id: string
+          ticker: string
+          document: string
+          earlier_period: string
+          earlier_date: string
+          earlier_url: string
+          later_period: string
+          later_date: string
+          later_url: string
+          model: string
+          found: Json
+          changes: Json | null
+          published_at: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          ticker: string
+          document: string
+          earlier_period: string
+          earlier_date: string
+          earlier_url: string
+          later_period: string
+          later_date: string
+          later_url: string
+          model: string
+          found: Json
+          changes?: Json | null
+          published_at?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          ticker?: string
+          document?: string
+          earlier_period?: string
+          earlier_date?: string
+          earlier_url?: string
+          later_period?: string
+          later_date?: string
+          later_url?: string
+          model?: string
+          found?: Json
+          changes?: Json | null
+          published_at?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
       entities: {
         Row: {
           id: string
