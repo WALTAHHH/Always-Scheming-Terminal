@@ -89,6 +89,8 @@ export default function EarningsDiffPreview() {
         <div className="mt-2">
           <p className="text-[11px] text-ast-muted">
             {result.changes.length} changes passed the checks, {result.rejected.length} rejected.
+            {result.tokens &&
+              ` Used ${result.tokens.input.toLocaleString("en-US")} tokens in, ${result.tokens.output.toLocaleString("en-US")} out.`}
           </p>
           <ol className="divide-y divide-ast-border">
             {result.changes.map((c, i) => (

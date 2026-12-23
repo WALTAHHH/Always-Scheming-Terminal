@@ -79,9 +79,9 @@ describe("compareEarningsDocuments", () => {
   const run = (fetchImpl: typeof fetch) => compareEarningsDocuments(earlier, later, "gemini-3.8-flash", "key", { fetchImpl });
 
   it("sends both documents, keeps the key out of the URL, and checks the reply", async () => {
-    const f = reply({ candidates: [{ content: { parts: [{ text: "thinking", thought: true }, { text: JSON.stringify([change(), change({ after: "Down 99%." })]) }] } }] });
+    const f = reply({ candidates: [{ content: { parts: [{ text: "thinking", thought: true }, { text: JSON.stringify([change(), change({ after: "Down 99%." })]) }] } }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 3, thoughtsTokenCount: 4 } });
     const result = await run(f);
-    expect(result).toMatchObject({ changes: [change()], rejected: [{ reason: "Number not in either document: 99" }] });
+    expect(result).toMatchObject({ changes: [change()], rejected: [{ reason: "Number not in either document: 99" }], tokens: { input: 10, output: 7 } });
     const [url, init] = f.mock.calls[0];
     expect(String(url)).toContain("gemini-3.8-flash:generateContent");
     expect(String(url)).not.toContain("key");

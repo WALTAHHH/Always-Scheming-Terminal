@@ -6,7 +6,13 @@
  * On trial: only the admin preview calls this, and nothing is saved.
  */
 
-export const EARNINGS_DIFF_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"] as const;
+export const EARNINGS_DIFF_MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-3.8-flash",
+  "gemini-helium",
+  "gemini-4-neon",
+  "gemini-4-carbon",
+] as const;
 export type EarningsDiffModel = (typeof EARNINGS_DIFF_MODELS)[number];
 
 /** Longest document accepted. A long earnings release is about 50,000 characters. */
@@ -34,6 +40,8 @@ export interface RejectedChange {
 export interface EarningsDiff {
   changes: FoundChange[];
   rejected: RejectedChange[];
+  /** Tokens billed for the run; output includes the model's thinking. */
+  tokens?: { input: number; output: number };
 }
 
 export type EarningsDiffResult = EarningsDiff | { error: string };
@@ -205,7 +213,14 @@ export async function compareEarningsDocuments(
     const parts: Array<{ text?: string; thought?: boolean }> = data?.candidates?.[0]?.content?.parts ?? [];
     const changes = parseChanges(parts.filter((p) => !p.thought).map((p) => p.text ?? "").join(""));
     if (!changes) return { error: "Unreadable reply" };
-    return checkChanges(changes, earlier, later);
+    const used = data?.usageMetadata;
+    return {
+      ...checkChanges(changes, earlier, later),
+      tokens: {
+        input: used?.promptTokenCount ?? 0,
+        output: (used?.candidatesTokenCount ?? 0) + (used?.thoughtsTokenCount ?? 0),
+      },
+    };
   } catch (err) {
     return { error: (err as Error).name === "AbortError" ? "Timed out" : "Request failed" };
   } finally {
