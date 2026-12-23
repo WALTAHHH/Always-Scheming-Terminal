@@ -27,3 +27,4 @@ Append-only. One dated line per decision, newest last.
 2026-12-22  All 8 changes shown for Roblox and Take-Two are useful; the block goes on to more companies. See decisions/025.  (answered)
 2026-12-22  Build the automatic earnings comparison, and publish Unity, Playtika and NetEase by hand meanwhile. Its database table and SEC contact email still need Matt's approval. See earnings-language-spec.md.  (answered)
 2026-12-23  Build the plans page: Free, Pro $29 a month, API $149 a month. Signed-in only, no payment; the buttons record interest. See decisions/026.  (answered)
+2026-12-23  Free plan on the plans page: 100 requests a day as well as 20 a minute. Planned like Free's other limits, not enforced until limits follow the plan.  (answered)
