@@ -1,0 +1,76 @@
+/// <reference types="vitest" />
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+
+const getSession = vi.fn();
+vi.mock("@/lib/supabase", async (original) => ({
+  ...(await original<typeof import("@/lib/supabase")>()),
+  createAuthBrowserClient: () => ({ auth: { getSession } }),
+}));
+vi.mock("@/components/Header", () => ({ ThemeToggle: () => null }));
+
+import { SELF_SERVE_RATE_LIMIT_RPM } from "@/lib/api-keys";
+import { BRIEFS_PER_DAY } from "@/lib/api-limits";
+import { FORMSPREE_ENDPOINT } from "@/lib/feedback";
+import PricingPage, { metadata } from "./page";
+
+const fetchMock = vi.fn();
+const plan = (name: string) => within(screen.getByRole("region", { name }));
+
+beforeEach(() => {
+  getSession.mockResolvedValue({ data: { session: { user: { email: "reader@example.com" } } } });
+  fetchMock.mockResolvedValue({ ok: true });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<PricingPage />);
+});
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe("/pricing", () => {
+  it("says nothing is on sale, and stays out of search engines", () => {
+    expect(document.body.textContent).toMatch(/Not on sale yet/);
+    expect(metadata.robots).toEqual({ index: false, follow: false });
+  });
+
+  it("shows monthly prices, then yearly ones", () => {
+    expect(plan("Pro").getByText("$29")).toBeTruthy();
+    expect(plan("API").getByText("$149")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Yearly/ }));
+    expect(plan("Pro").getByText("$290")).toBeTruthy();
+    expect(plan("API").getByText("$1,490")).toBeTruthy();
+  });
+
+  it("gives Pro the limits the code enforces", () => {
+    expect(plan("Pro").getByText(`${BRIEFS_PER_DAY} cited briefs a day`)).toBeTruthy();
+    expect(plan("Pro").getByText(`${SELF_SERVE_RATE_LIMIT_RPM} requests a minute`)).toBeTruthy();
+  });
+
+  it("sends the plan, billing period and account email", async () => {
+    fireEvent.click(screen.getByRole("button", { name: /Yearly/ }));
+    fireEvent.click(plan("Pro").getByRole("button", { name: "I want Pro" }));
+    await plan("Pro").findByText("We will be in touch by email.");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(FORMSPREE_ENDPOINT);
+    expect(init.body.get("email")).toBe("reader@example.com");
+    expect(init.body.get("message")).toBe("Wants the Pro plan, yearly.");
+  });
+
+  it("says so when the message is refused, and lets the person retry", async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 500 });
+    fireEvent.click(plan("API").getByRole("button", { name: "Talk to us" }));
+    await plan("API").findByText(/did not send/);
+    expect((plan("API").getByRole("button") as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("does not claim success without an email to answer", async () => {
+    getSession.mockResolvedValue({ data: { session: null } });
+    fireEvent.click(plan("Pro").getByRole("button", { name: "I want Pro" }));
+    await waitFor(() => expect(plan("Pro").getByText(/did not send/)).toBeTruthy());
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

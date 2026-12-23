@@ -11,7 +11,8 @@
  * ("Pro features: API access, priority support, custom feeds"), per §7 R5 and
  * §8 ("don't add a Pro upgrade CTA with no backend"). The "Coming soon" badge
  * and its pink accent went with the CTA, since neither had a referent left.
- * Re-add Pro CTA when monetization is enabled.
+ * Re-add Pro CTA when monetization is enabled. Until then "See plans" goes to
+ * /pricing, which takes no payment (decision 026).
  */
 
 import Link from "next/link";
@@ -32,12 +33,20 @@ export default function SubscriptionCard({ tier }: SubscriptionCardProps) {
             {tier || "free"}
           </span>
         </div>
-        <Link
-          href="/api-explorer"
-          className="text-xs font-mono uppercase tracking-wider text-ast-accent underline underline-offset-2 hover:text-ast-accent/80"
-        >
-          Open API Explorer →
-        </Link>
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
+          <Link
+            href="/pricing"
+            className="text-xs font-mono uppercase tracking-wider text-ast-accent underline underline-offset-2 hover:text-ast-accent/80"
+          >
+            See plans →
+          </Link>
+          <Link
+            href="/api-explorer"
+            className="text-xs font-mono uppercase tracking-wider text-ast-accent underline underline-offset-2 hover:text-ast-accent/80"
+          >
+            Open API Explorer →
+          </Link>
+        </div>
       </div>
     </ProfileCard>
   );
