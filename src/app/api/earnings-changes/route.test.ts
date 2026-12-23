@@ -33,3 +33,10 @@ it("refuses a bad ticker and hides database errors", async () => {
   expect(res.status).toBe(503);
   expect(await res.json()).toEqual({ error: "Unavailable" });
 });
+
+it("has nothing to show when the table is not there yet", async () => {
+  m.result = { data: null, error: { code: "PGRST205", message: "" } };
+  const res = await get("?ticker=U");
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({ comparison: null });
+});

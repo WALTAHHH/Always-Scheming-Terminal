@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
-import { parseDraft, parsePublished, toAdmin } from "@/lib/earnings-comparisons";
+import { MISSING_TABLE, isMissingTable, parseDraft, parsePublished, toAdmin } from "@/lib/earnings-comparisons";
 import type { Json } from "@/lib/database.types";
 import { createServerClient } from "@/lib/supabase";
 
@@ -13,11 +13,11 @@ export const runtime = "nodejs";
  * not published.
  */
 
+const isId = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
 function failed(error: { code?: string; message: string }) {
-  // PostgREST's code for a table it does not know, and Postgres's own.
-  if (error.code === "PGRST205" || error.code === "42P01") return bad("The drafts table is missing. Run migration 041.", 503);
+  if (isMissingTable(error)) return bad(MISSING_TABLE, 503);
   console.error("[earnings-comparisons]", error.message);
   return bad("The database refused that", 500);
 }
@@ -49,7 +49,7 @@ export async function PATCH(req: NextRequest) {
   const auth = await requireAdmin();
   if (auth instanceof NextResponse) return auth;
   const body = await req.json().catch(() => null);
-  if (typeof body?.id !== "string") return bad("Which comparison?");
+  if (!isId(body?.id)) return bad("Which comparison?");
   const changes = body.changes === null ? null : parsePublished(body.changes);
   if (body.changes !== null && !changes) {
     return bad("Pick 1 to 10 changes, each with a different title and no empty text");
@@ -68,7 +68,7 @@ export async function DELETE(req: NextRequest) {
   const auth = await requireAdmin();
   if (auth instanceof NextResponse) return auth;
   const id = req.nextUrl.searchParams.get("id");
-  if (!id) return bad("Which comparison?");
+  if (!isId(id)) return bad("Which comparison?");
   const { data, error } = await createServerClient()
     .from("earnings_comparisons")
     .delete()

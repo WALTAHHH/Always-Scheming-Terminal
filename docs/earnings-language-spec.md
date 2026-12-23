@@ -1,6 +1,6 @@
 # Earnings language comparison: spec
 
-Status: the drawer block is built for five companies (Roblox, Take-Two, Unity, Playtika, NetEase) with findings read by hand (decision 025). Automatic extraction is on trial in the admin page and saves nothing (`src/lib/earnings-diff.ts`). Storage, the daily check, REST and MCP are not built. Source chosen by Matt: free, public documents first (`docs/owner-decisions.md`).
+Status: the drawer block is built for five companies (Roblox, Take-Two, Unity, Playtika, NetEase) with findings read by hand (decision 025). Newer comparisons are drafted by Gemini (`src/lib/earnings-diff.ts`) from reports a daily check finds at the SEC (decision 028), and published by an admin (decision 027). REST and MCP are not built. Source chosen by Matt: free, public documents first (`docs/owner-decisions.md`).
 
 ## What it does
 For one company, compare this quarter's document with last quarter's and report the changes an investor would want to know:
@@ -18,7 +18,7 @@ A model extracts topics and metrics with their source sentence and picks the cha
 | Quarterly earnings release (8-K exhibit 99.1) | US-listed companies | Everything else |
 | Full call transcripts | Licensed | Later investigation, below |
 
-Compare like with like only (letter with letter, release with release). Companies may hold copyright in these documents: show short quotes or a paraphrase with a link, and never return the full text. SEC EDGAR allows up to 10 requests a second and refuses clients whose User-Agent names no contact, so the fetcher needs a contact address that Matt chooses. Companies listed only outside the US have not been checked.
+Compare like with like only (letter with letter, release with release). Companies may hold copyright in these documents: show short quotes or a paraphrase with a link, and never return the full text. SEC EDGAR allows up to 10 requests a second and refuses clients whose User-Agent names no contact, so the check gives the contact address Matt chose. Companies listed only outside the US have not been checked.
 
 ## Samples (read by hand, 2026-12-22)
 - Roblox, Q3 against Q2 2026 letter: the opening gives user growth on the quarter (+12%), and the yearly fall (-9%) is on page 11; the 20%+ long-term growth target is not repeated; monthly payers went from +15% to -16% on the year.
@@ -100,7 +100,7 @@ Matt suggested the model was the limit. The same prompt ran on two Gemini 4 mode
 - Two identical documents give no changes.
 - Matt marks each change in the first five comparisons useful or noise. Under half useful means it does not ship. On 2026-12-22 he marked all 8 Roblox and Take-Two changes useful; the 12 for Unity, Playtika and NetEase are not marked yet.
 
-Drafts are stored in `earnings_comparisons` and published from admin (decision 027). The scheduled check for new reports is not built.
+Drafts are stored in `earnings_comparisons` and published from admin (decision 027). The daily check (decision 028) was tested on real filings on 2026-12-23: for each of the five companies it found all six quarterly reports from mid-2025 to November 2026 (30 of 30), each with the right quarter.
 
 ## Later investigation: full call transcripts
 They add analyst questions and unscripted answers. Before any use, AST needs a licence that covers showing derived output to paying users.
