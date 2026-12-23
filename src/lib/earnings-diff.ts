@@ -49,7 +49,14 @@ Step 2. Match topics across the two lists and look for:
 - Reworded: same topic, meaningfully different wording.
 - Measured differently: same topic, presented on another basis, for example another comparison period.
 - Direction changed: a trend turned, sped up or slowed.
-Search the other document in full, footnotes included, before you call anything new or dropped.
+Search the other document in full, footnotes and tables included, before you call anything new or dropped. A dividend or buyback that the cash flow table shows was already being paid is not new.
+
+Then answer these for every pair, and report each one that shows a change:
+- Forecast against result: did LATER's result land above or below the range EARLIER forecast for it? Does LATER say so?
+- Next forecast: is growth forecast to speed up or slow down, for the company and for each segment?
+- Comparison period: do the headline and the management comments describe a metric by the year in one document and by the quarter in the other?
+- Growth by segment, product and region: which sped up, slowed or turned the most?
+- Named products, targets and acquisitions: which named in EARLIER are missing from LATER, and which are first named in LATER?
 
 Step 3. Return at most 10 changes, most important to an investor first. Skip boilerplate, legal text and routine date changes. Do not split one change into several. Fewer good ones beat ten weak ones.
 
@@ -113,11 +120,12 @@ export function parseChanges(text: unknown): FoundChange[] | null {
 /**
  * Letters, digits, % $ and decimal points only. PDF text loses and adds spaces,
  * and models change quote marks and end punctuation, so those are ignored.
+ * Some PDFs use modifier letters (\p{Lm}, such as U+02BC) as quote marks.
  */
 function squash(text: string): string {
   return text
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}%$.]/gu, "")
+    .replace(/\p{Lm}|[^\p{L}\p{N}%$.]/gu, "")
     .replace(/(?<!\p{N})\.|\.(?!\p{N})/gu, "");
 }
 

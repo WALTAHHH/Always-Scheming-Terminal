@@ -25,7 +25,7 @@ Compare like with like only (letter with letter, release with release). Companie
 - Take-Two, fiscal Q2 against Q1 2027 release: the headline no longer compares bookings with guidance ($1.60B against $1.62B to $1.67B); recurrent consumer spending went from -1% to -9% on the year.
 
 ## First automatic test (2026-12-22)
-Two models that had not seen the findings ran the extract and compare steps on the same Roblox and Take-Two documents, once each. They were a small and a mid-size Claude model. Gemini, which AST runs on, has not been tested.
+Two models that had not seen the findings ran the extract and compare steps on the same Roblox and Take-Two documents, once each. They were a small and a mid-size Claude model. Gemini, which AST runs on, was tested the next day (below).
 
 | | Mid-size model | Small model |
 |---|---|---|
@@ -41,6 +41,25 @@ Two models that had not seen the findings ran the extract and compare steps on t
 - Their order differs: of the 8 useful changes, the mid-size model put only one in a company's top three. The drawer shows three, so ranking needs work.
 
 The trial version asks for what each document opens with and which comparison period it uses, because both models missed that. It also rejects a change that gives a number found in neither document.
+
+## Gemini test (2026-12-23)
+The trial card's route ran on all five companies' documents, two runs each on `gemini-3.8-flash`. `gemini-3.5-flash-lite` ran on Roblox and Take-Two only. The target is the 20 published changes: 8 that Matt marked useful and 12 not marked yet. One person's reading scored them.
+
+| `gemini-3.8-flash` | Run 1 | Run 2 | Either run |
+|---|---|---|---|
+| Roblox and Take-Two, of 8 | 5 | 5 | 6 |
+| Unity, of 4 | 1 | 1 | 1 |
+| Playtika, of 5 | 4 | 2 | 4 |
+| NetEase, of 3 | 2 | 2 | 2 |
+| All 20 | 12 | 10 | 13 |
+
+- `gemini-3.5-flash-lite` found at most 2 of 8 in a run, so it is too weak for this.
+- The larger model takes 23 to 64 seconds a run. The checks rejected none of its changes.
+- It missed results against the company's own forecast, slower or faster segment growth at Unity, a game no longer named (Sea of Remnants), and metrics moved from the quarter to the year or back.
+- A claim can be true of the document and still mislead: it called NetEase's dividend new because the Q2 release does not announce one, but NetEase paid one for Q2.
+- Three genuine quotes from the small model were rejected because the PDF stores its quote marks as letters. The check now ignores those.
+
+The prompt now asks about each kind of miss directly. It has not been measured since that change, and a new measurement on these same documents will flatter it; the next reports are the fair test.
 
 ## Where it shows
 1. Company drawer: a "What changed" block above Recent Coverage. Three changes on desktop, one on phones, the rest behind "Show more", with links to both documents.
