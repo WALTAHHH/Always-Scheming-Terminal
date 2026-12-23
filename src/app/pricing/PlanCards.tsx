@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import InterestButton from "./InterestButton";
-import { PLANS } from "./plans";
+import type { Plan } from "./plans";
 
 const FOCUS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-ast-accent focus-visible:ring-offset-2 focus-visible:ring-offset-ast-bg";
 
-export default function PlanCards() {
+/** `plans` comes from the server page: importing it here would put the API limit code in the browser bundle. */
+export default function PlanCards({ plans }: { plans: Plan[] }) {
   const [yearly, setYearly] = useState(false);
   return (
     <div className="space-y-6">
@@ -27,7 +28,7 @@ export default function PlanCards() {
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
-        {PLANS.map((p) => {
+        {plans.map((p) => {
           const main = p.id === "pro";
           return (
             <section

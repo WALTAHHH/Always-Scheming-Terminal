@@ -8,6 +8,7 @@ import { BRIEFS_PER_DAY, VISITOR_REQUESTS_PER_MINUTE } from "@/lib/api-limits";
  * are read from those limits; Free's and API's are planned.
  */
 const FREE_BRIEFS_PER_DAY = 3;
+const FREE_REQUESTS_PER_DAY = 100;
 const API_BRIEFS_PER_DAY = 250;
 const API_REQUESTS_PER_MINUTE = 300;
 
@@ -34,7 +35,7 @@ export const PLANS: Plan[] = [
       "Company pages, watchlist and markets",
       "Weekly email digest",
       `Your agent: the last ${RECENT_DAYS} days`,
-      `${FREE_BRIEFS_PER_DAY} briefs a day`,
+      `${FREE_BRIEFS_PER_DAY} briefs and ${FREE_REQUESTS_PER_DAY} requests a day`,
     ],
   },
   {
@@ -75,6 +76,7 @@ export const ROWS: [string, string, string, string][] = [
   ["Agent access (MCP and REST)", "Yes", "Yes", "Yes"],
   ["How far back your agent sees", `${RECENT_DAYS} days`, "All", "All"],
   ["Briefs a day", String(FREE_BRIEFS_PER_DAY), String(BRIEFS_PER_DAY), String(API_BRIEFS_PER_DAY)],
+  ["Requests a day", String(FREE_REQUESTS_PER_DAY), "No cap", "No cap"],
   ["Requests a minute", String(VISITOR_REQUESTS_PER_MINUTE), String(SELF_SERVE_RATE_LIMIT_RPM), String(API_REQUESTS_PER_MINUTE)],
   ["Saved filters for your agent", "No", "Yes", "Yes"],
   ["Use in your own product", "No", "No", "Yes"],

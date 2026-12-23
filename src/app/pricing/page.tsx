@@ -37,7 +37,7 @@ export default function PricingPage() {
           </p>
         </div>
 
-        <PlanCards />
+        <PlanCards plans={PLANS} />
 
         <section aria-labelledby="ask" className="space-y-4">
           <h2 id="ask" className={H2}>What you can ask it</h2>

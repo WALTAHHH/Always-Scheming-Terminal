@@ -49,6 +49,12 @@ describe("/pricing", () => {
     expect(plan("Pro").getByText(`${SELF_SERVE_RATE_LIMIT_RPM} requests a minute`)).toBeTruthy();
   });
 
+  it("caps Free at 100 requests a day, and no paid plan", () => {
+    expect(plan("Free").getByText("3 briefs and 100 requests a day")).toBeTruthy();
+    const row = screen.getByRole("row", { name: /Requests a day/ });
+    expect(within(row).getAllByRole("cell").map((c) => c.textContent)).toEqual(["100", "No cap", "No cap"]);
+  });
+
   it("sends the plan, billing period and account email", async () => {
     fireEvent.click(screen.getByRole("button", { name: /Yearly/ }));
     fireEvent.click(plan("Pro").getByRole("button", { name: "I want Pro" }));
