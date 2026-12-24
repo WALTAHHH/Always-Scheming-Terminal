@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, type CSSProperties } from "react";
 import { openCompanyDrawer } from "./CompanyDrawer";
+import { formatPrice } from "./company-cells";
 import styles from "./TickerBar.module.css";
 import { useTickerSpeed } from "./useTickerSpeed";
 import { tickerSeconds } from "@/lib/ticker-speed";
@@ -12,6 +13,7 @@ type Ticker = string;
 interface StockData {
   ticker: Ticker;
   price: number | null;
+  currency: string;
   changePercent: number | null;
   loading: boolean;
   error: boolean;
@@ -40,6 +42,7 @@ export function TickerBar() {
         setStocks(entities.map((entity: Entity) => ({
           ticker: entity.ticker,
           price: null,
+          currency: "USD",
           changePercent: null,
           loading: true,
           error: false,
@@ -60,6 +63,7 @@ export function TickerBar() {
           return {
             ...stock,
             price: data.quote.price ?? null,
+            currency: data.quote.currency,
             changePercent: data.quote.changePercent ?? null,
             loading: false,
             error: false,
@@ -94,10 +98,7 @@ export function TickerBar() {
     };
   }, [entities, fetchAll]);
 
-  const formatPrice = (price: number | null) => {
-    if (price === null) return "–";
-    return `$${price.toFixed(2)}`;
-  };
+  const priceText = ({ price, currency }: StockData) => (price === null ? "–" : formatPrice({ price, currency }));
 
   const formatChangePercent = (change: number | null) => {
     if (change === null) return "–";
@@ -127,7 +128,7 @@ export function TickerBar() {
           <button
             key={`${stock.ticker}-${idx}`}
             type="button"
-            title={`${stock.ticker} · ${stock.loading ? "loading" : formatPrice(stock.price)} · ${stock.loading ? "" : formatChangePercent(stock.changePercent)}`.trim()}
+            title={`${stock.ticker} · ${stock.loading ? "loading" : priceText(stock)} · ${stock.loading ? "" : formatChangePercent(stock.changePercent)}`.trim()}
             className={`group inline-flex items-center h-full px-3 border-r border-ast-border/40 cursor-pointer transition-colors ${styles["ticker-item"]} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ast-accent/50`}
             onClick={() => {
               const entity = entities[idx % entities.length];
@@ -140,7 +141,7 @@ export function TickerBar() {
               </span>
               <span className="text-ast-muted text-[10px]">·</span>
               <span className="text-ast-text font-medium text-[10px]">
-                {stock.loading ? "…" : formatPrice(stock.price)}
+                {stock.loading ? "…" : priceText(stock)}
               </span>
               <span className="text-ast-muted text-[10px]">·</span>
               <span
