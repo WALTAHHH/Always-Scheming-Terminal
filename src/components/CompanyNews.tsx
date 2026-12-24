@@ -5,7 +5,7 @@
  * The chart marks the same stories, so the drawer owns the data (useCompanyNews).
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { TimeAgo } from "@/components/TimeAgo";
 import { getSignalChip, getSignalStripeClass } from "@/lib/chip-styles";
 import type { CompanyNews as News, CompanySignal, CompanyStory } from "@/lib/company-news";
@@ -98,6 +98,15 @@ function StoryRow({ story }: { story: CompanyStory }) {
 export default function CompanyNews({ news, onRetry }: { news: NewsState; onRetry: () => void }) {
   const [all, setAll] = useState(false);
   const { signals, stories, status } = news;
+  const coverage = useRef<HTMLElement>(null);
+  // The button pressed goes away, so focus moves to what it brought.
+  const refocus = useRef<"more" | "retry" | null>(null);
+  useEffect(() => {
+    if (!refocus.current || status === "loading") return;
+    const links = coverage.current?.querySelectorAll<HTMLElement>("a, button");
+    links?.[refocus.current === "more" ? STORIES_SHOWN : 0]?.focus();
+    refocus.current = null;
+  }, [status, all]);
   const shown = all ? stories : stories.slice(0, STORIES_SHOWN);
 
   return (
@@ -112,7 +121,7 @@ export default function CompanyNews({ news, onRetry }: { news: NewsState; onRetr
           </ul>
         </section>
       )}
-      <section data-testid="drawer-coverage">
+      <section ref={coverage} data-testid="drawer-coverage">
         <h3 className={`${HEADING} mb-1`}>Recent coverage</h3>
         {status === "loading" && (
           <div className="animate-pulse space-y-3 py-2" role="status" aria-label="Loading coverage">
@@ -125,7 +134,7 @@ export default function CompanyNews({ news, onRetry }: { news: NewsState; onRetr
         {status === "failed" && (
           <p className="py-2 text-xs text-ast-muted">
             Coverage didn&apos;t load.{" "}
-            <button type="button" onClick={onRetry} className="text-ast-accent hover:underline">
+            <button type="button" onClick={() => { refocus.current = "retry"; onRetry(); }} className="text-ast-accent hover:underline">
               Try again
             </button>
           </p>
@@ -141,7 +150,7 @@ export default function CompanyNews({ news, onRetry }: { news: NewsState; onRetr
           ))}
         </ul>
         {stories.length > shown.length && (
-          <button type="button" onClick={() => setAll(true)} className="min-h-11 text-xs text-ast-accent hover:underline sm:min-h-8">
+          <button type="button" onClick={() => { refocus.current = "more"; setAll(true); }} className="min-h-11 text-xs text-ast-accent hover:underline sm:min-h-8">
             Show {stories.length - shown.length} more
           </button>
         )}

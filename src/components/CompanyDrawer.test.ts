@@ -16,9 +16,7 @@ describe('CompanyDrawer UX fixes', () => {
     expect(content).not.toMatch(
       /<div[^>]*className=["'][^"']*max-h-48[^"']*["'][^>]*>\s*<InteractiveChart/
     );
-    expect(content).toMatch(
-      /<div[^>]*className=["'][^"']*\bh-44 sm:h-52\b[^"']*["'][^>]*>\s*<InteractiveChart/
-    );
+    expect(content).toMatch(/className="relative h-44 sm:h-52" data-testid="drawer-chart-box"/);
     // The chart root fills that box, so the two heights always agree.
     expect(content).toContain(
       'className="h-full w-full relative select-none cursor-crosshair"'

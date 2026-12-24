@@ -33,7 +33,7 @@ function render(companyData: EntityData | null) {
 }
 
 // A public, listed entity — needed for the chart (and its range selector) to
-// render at all; a private entity short-circuits to "no public market data".
+// render at all; a private entity short-circuits to "no share price".
 const listedEntity: EntityData = {
   ...entity,
   id: "ent-listed",

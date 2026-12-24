@@ -2,8 +2,8 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { DrawerContent } from "./CompanyDrawer";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { CompanyDrawerPortal, DrawerContent, openCompanyDrawer } from "./CompanyDrawer";
 import type { EntityData } from "@/lib/entity-client";
 
 vi.mock("@/lib/supabase", () => ({
@@ -20,11 +20,13 @@ const quote = { ticker: "RBLX", price: 90, change: -5, changePercent: -5.3, mark
 const history = [{ date: "2026-11-23", close: 60 }, { date: "2026-12-10", close: 95 }, { date: "2026-12-22", close: 90 }];
 
 let news: () => Response;
+let stock: () => Response | Promise<Response>;
 beforeEach(() => {
+  stock = () => Response.json({ quote, history, fx: null });
   news = () => Response.json({ signals: [signal], stories: [1, 2, 3, 4, 5, 6, 7].map(story) });
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     if (url.startsWith("/api/company-news")) return news();
-    if (url.startsWith("/api/stock")) return Response.json({ quote, history, fx: null });
+    if (url.startsWith("/api/stock")) return stock();
     return Response.json({ comparison: null });
   }));
 });
@@ -48,6 +50,7 @@ describe("company drawer order", () => {
     expect(screen.queryByText("Story 6")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show 2 more" }));
     screen.getByText("Story 7");
+    expect(document.activeElement?.textContent).toContain("Story 6");
   });
 
   it("hides the signals block when there are none", async () => {
@@ -65,6 +68,13 @@ describe("company drawer order", () => {
     news = () => Response.json({ signals: [], stories: [story(1)] });
     fireEvent.click(again);
     await screen.findByText("Story 1");
+    expect(document.activeElement?.textContent).toContain("Story 1");
+  });
+
+  it("asks a signed-out reader to sign in", async () => {
+    news = () => Response.json({ error: "Unauthorized" }, { status: 401 });
+    open(company());
+    await screen.findByText(/Sign in to see/);
   });
 });
 
@@ -77,15 +87,89 @@ describe("company drawer chart", () => {
     screen.getByText("Nov 23");
     screen.getByText("High $95.00");
   });
+
+  it("never shows one range's figures under another range's name", async () => {
+    open(company());
+    await screen.findByText("High $95.00");
+    stock = () => Response.json({ quote: null, history: [], error: "busy" }, { status: 429 });
+    fireEvent.click(screen.getByRole("button", { name: "1Y" }));
+    await screen.findByText("No price history for this range.");
+    expect(screen.queryByTestId("drawer-range-return")).toBeNull();
+    expect(screen.queryByText("High $95.00")).toBeNull();
+    // The price itself is still good.
+    screen.getByText("$90.00");
+  });
+
+  it("marks one story a day, and says what the dots are only when there are some", async () => {
+    open(company());
+    await screen.findByText("stories");
+    expect(document.querySelectorAll("[data-news-marker]")).toHaveLength(1);
+    cleanup();
+    news = () => Response.json({ signals: [], stories: [{ ...story(1), published_at: "2026-09-01T00:00:00Z" }] });
+    open(company());
+    await screen.findByText("High $95.00");
+    await screen.findByText("Story 1");
+    expect(screen.queryByText("stories")).toBeNull();
+  });
+});
+
+describe("switching company", () => {
+  const other = company({ id: "e2", canonical_name: "Unity", ticker: "U" });
+  const show = (c: EntityData) => <DrawerContent companyName={c.canonical_name} companyData={c} onClose={() => {}} />;
+
+  it("drops the first company's late answers", async () => {
+    const late: (() => void)[] = [];
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
+      const mine = url.includes("e1") || url.includes("RBLX");
+      const body = url.startsWith("/api/company-news")
+        ? { signals: [], stories: [{ ...story(1), title: mine ? "Roblox story" : "Unity story" }] }
+        : url.startsWith("/api/stock") ? { quote: { ...quote, price: mine ? 90 : 51 }, history, fx: null } : { comparison: null };
+      return new Promise((ok) => (mine ? late.push(() => ok(Response.json(body))) : ok(Response.json(body))));
+    }));
+    const view = render(show(company()));
+    await waitFor(() => expect(late.length).toBeGreaterThanOrEqual(2));
+    view.rerender(show(other));
+    await screen.findByText("Unity story");
+    await screen.findByText("$51.00");
+    late.forEach((answer) => answer());
+    await new Promise((r) => setTimeout(r, 20));
+    screen.getByText("Unity story");
+    screen.getByText("$51.00");
+    expect(document.body.textContent).not.toMatch(/Roblox story|\$90\.00/);
+  });
+
+  it("does not keep the last company's price while the next one loads", async () => {
+    const view = render(show(company()));
+    await screen.findByText("$90.00");
+    stock = () => new Promise<Response>(() => {});
+    view.rerender(show(other));
+    await waitFor(() => expect(screen.queryByText("$90.00")).toBeNull());
+  });
+
+  it("ignores a slow lookup once another company is open", async () => {
+    let slow = () => {};
+    const base = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
+      if (url.includes("alias=Roblox")) return new Promise((ok) => { slow = () => ok(Response.json({ data: company() })); });
+      if (url.includes("alias=Unity")) return Promise.resolve(Response.json({ data: other }));
+      return base(url);
+    }));
+    render(<CompanyDrawerPortal />);
+    act(() => openCompanyDrawer("Roblox"));
+    act(() => openCompanyDrawer("Unity"));
+    await screen.findByText("U · NYSE");
+    await act(async () => slow());
+    screen.getByText("U · NYSE");
+  });
 });
 
 describe("company drawer while looking a company up", () => {
   it("does not call it unknown or private until the answer is in", () => {
     open(null, true);
     screen.getByText("Loading Roblox...");
-    expect(document.body.textContent).not.toMatch(/Private|no page/);
+    expect(document.body.textContent).not.toMatch(/Private|Couldn/);
     cleanup();
     open(null);
-    screen.getByText(/AST has no page for/);
+    screen.getByText(/Couldn't load a page for/);
   });
 });

@@ -160,6 +160,21 @@ interface NewsMarker {
   item: CompanyStory;
 }
 
+/** Index of the first price point nearest a story's day, or null when none is within two days. */
+function markerPoint(publishedAt: string, points: { date: string }[]): number | null {
+  const day = Date.parse(new Date(publishedAt).toISOString().split("T")[0]);
+  let best: number | null = null;
+  let minDiff = Infinity;
+  points.forEach((point, i) => {
+    const diff = Math.abs(Date.parse(point.date) - day);
+    if (diff < minDiff) {
+      minDiff = diff;
+      best = i;
+    }
+  });
+  return minDiff <= 2 * 24 * 60 * 60 * 1000 ? best : null;
+}
+
 // ── Chart skeleton for loading state ──
 function ChartSkeleton() {
   return (
@@ -239,24 +254,15 @@ function InteractiveChart({
     
     const { points } = chartData;
     const markers: NewsMarker[] = [];
+    // One marker a day: more would stack on the same spot, out of reach.
+    const marked = new Set<number>();
     
     for (const item of newsItems) {
       if (!item.published_at) continue;
-      const itemDate = new Date(item.published_at).toISOString().split("T")[0];
-      
-      let closest = points[0];
-      let minDiff = Infinity;
-      for (const point of points) {
-        const diff = Math.abs(new Date(point.date).getTime() - new Date(itemDate).getTime());
-        if (diff < minDiff) {
-          minDiff = diff;
-          closest = point;
-        }
-      }
-      
-      if (minDiff <= 24 * 60 * 60 * 1000 * 2) {
-        markers.push({ date: itemDate, x: closest.x, y: closest.y, item });
-      }
+      const at = markerPoint(item.published_at, points);
+      if (at === null || marked.has(at)) continue;
+      marked.add(at);
+      markers.push({ date: item.published_at.slice(0, 10), x: points[at].x, y: points[at].y, item });
     }
     
     return markers;
@@ -626,6 +632,8 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
   const earningsTicker = parent ? null : companyData?.ticker;
   const [stockData, setStockData] = useState<StockResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  // A price request for this company has finished, well or badly.
+  const [stockSettled, setStockSettled] = useState(false);
   const [chartRange, setChartRange] = useState<ChartRange>(DEFAULT_CHART_RANGE);
   const [hoverPrice, setHoverPrice] = useState<number | null>(null);
   const [hoverDate, setHoverDate] = useState<string | null>(null);
@@ -714,6 +722,7 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
     setPendingRange(null);
     // Never show the last company's price while this one's loads.
     setStockData(null);
+    setStockSettled(false);
     prevHistoryRef.current = [];
   }, [companyData?.id, companyName]);
 
@@ -730,13 +739,15 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
         const config = RANGE_CONFIG[chartRange];
         const res = await fetch(`/api/stock/${companyData.ticker}?range=${config.range}`);
         const data = await res.json();
-        if (current) setStockData(data);
+        // A range that fails keeps the price already shown.
+        if (current) setStockData((prev) => (data.quote ? data : { ...data, quote: prev?.quote ?? null, fx: prev?.fx ?? null }));
       } catch {
-        if (current) setStockData(null);
+        if (current) setStockData((prev) => prev && { ...prev, history: [] });
       } finally {
         if (current) {
           setLoading(false);
           setPendingRange(null);
+          setStockSettled(true);
         }
       }
     };
@@ -838,8 +849,9 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
   const listed = !!companyData?.ticker && companyData.is_public !== false;
   const quote = stockData?.quote;
   const fx: FxRate | null = stockData?.fx ?? null;
-  // Use cached history during loading to prevent flicker
-  const history = stockData?.history?.length ? stockData.history : prevHistoryRef.current;
+  // The last range's line stays up only while the next one loads (no flicker).
+  const rangeLoading = loading || pendingRange !== null;
+  const history = stockData?.history?.length ? stockData.history : rangeLoading ? prevHistoryRef.current : [];
   const isPositive = (quote?.change ?? 0) >= 0;
 
   // ── Optional USD view (t_4ced94a8) ──
@@ -870,6 +882,11 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
   // The chart is about its range, so its colour and return are too, not the day's.
   const rangeReturn = rangeChangePercent(chartRange, quote, history);
   const closes = chartHistory.map((h) => h.close);
+  const chartMissing = stockSettled && !rangeLoading && history.length < 2;
+  // Figures under a range's name must be that range's, so they wait for it.
+  const showFigures = !rangeLoading && closes.length > 1;
+  const storiesInRange =
+    showFigures && chartStories.some((c) => c.published_at && markerPoint(c.published_at, chartHistory) !== null);
 
   // Drop a lingering hover readout when the currency flips so a stale price is
   // never formatted with the new currency symbol.
@@ -1004,7 +1021,7 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
           <div className={listed ? "lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:grid-rows-[auto_1fr] lg:min-h-full" : ""}>
             <div className="px-5 pt-5 pb-6 space-y-5">
               {resolving && !companyData && <p className="text-sm text-ast-muted">Loading {companyName}...</p>}
-              {!resolving && !companyData && <p className="text-sm text-ast-muted">AST has no page for &quot;{companyName}&quot; yet.</p>}
+              {!resolving && !companyData && <p className="text-sm text-ast-muted">Couldn&apos;t load a page for &quot;{companyName}&quot;.</p>}
               {companyData && !listed && (
                 <div className="space-y-2" data-testid="drawer-unlisted">
                   {companyData.segment && !companyData.description && (
@@ -1043,7 +1060,7 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
               >
                 <div className="flex items-baseline justify-between mb-2">
                   <h3 className="text-xs text-ast-accent uppercase font-semibold">Price, {RANGE_CONFIG[chartRange].title}</h3>
-                  {rangeReturn !== null && !loading && (
+                  {rangeReturn !== null && showFigures && (
                     <span className={`text-xs ${rangeReturn >= 0 ? "text-ast-mint" : "text-ast-pink"}`} data-testid="drawer-range-return">
                       {rangeReturn >= 0 ? "+" : ""}
                       {rangeReturn.toFixed(1)}%
@@ -1053,18 +1070,22 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
                 {/* The chart fills this box, so it can't overflow and overlay
                     the range buttons below (that swallowed clicks). */}
                 <div className="relative h-44 sm:h-52" data-testid="drawer-chart-box">
-                  <InteractiveChart
-                    history={chartHistory}
-                    isPositive={(rangeReturn ?? 0) >= 0}
-                    previousClose={chartRange === "1d" ? displayPreviousClose : undefined}
-                    newsItems={chartStories}
-                    isLoading={loading || pendingRange !== null}
-                    onHover={(price, date) => {
-                      setHoverPrice(price);
-                      setHoverDate(date);
-                    }}
-                  />
-                  {closes.length > 1 && (
+                  {chartMissing ? (
+                    <p className="flex h-full items-center justify-center text-xs text-ast-muted">No price history for this range.</p>
+                  ) : (
+                    <InteractiveChart
+                      history={chartHistory}
+                      isPositive={(rangeReturn ?? 0) >= 0}
+                      previousClose={chartRange === "1d" ? displayPreviousClose : undefined}
+                      newsItems={chartStories}
+                      isLoading={rangeLoading}
+                      onHover={(price, date) => {
+                        setHoverPrice(price);
+                        setHoverDate(date);
+                      }}
+                    />
+                  )}
+                  {showFigures && (
                     <>
                       <span className="pointer-events-none absolute right-0 top-0 text-[11px] text-ast-muted">
                         High {formatCurrency(Math.max(...closes), display.currency)}
@@ -1075,10 +1096,10 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
                     </>
                   )}
                 </div>
-                {chartHistory.length > 1 && (
+                {showFigures && (
                   <div className="mt-1 flex justify-between text-[11px] text-ast-muted">
                     <span>{formatChartDate(chartHistory[0].date, chartRange)}</span>
-                    {chartStories.length > 0 && (
+                    {storiesInRange && (
                       <span>
                         <span aria-hidden="true" className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-amber-400 align-middle" />
                         stories

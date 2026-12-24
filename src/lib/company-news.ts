@@ -5,7 +5,7 @@
  * Unity) cannot pull in other companies' stories and an older headline is not
  * missed because the feed page had not loaded it.
  */
-import { groupByStory } from "@/lib/cluster";
+import { clusterItems, groupByStory } from "@/lib/cluster";
 import type { FeedItem } from "@/lib/database.types";
 import { FEED_ITEM_SELECT } from "@/lib/feed-columns";
 import { rankSignal } from "@/lib/signal-brief";
@@ -14,7 +14,11 @@ import { loadStorySizes, shapeSignals, SIGNAL_SELECT, type ApiSignal, type RawSi
 export const SIGNALS_SHOWN = 3;
 export const SIGNAL_DAYS = 30;
 export const STORIES_SENT = 20;
-/** Items read per company: enough for STORIES_SENT stories with repeat reports. */
+/**
+ * Items read per company: enough for STORIES_SENT stories with repeat reports.
+ * Signals come from these too, so a very busy company's window can be shorter
+ * than SIGNAL_DAYS; ranking favours the newest anyway.
+ */
 const ITEMS_READ = 60;
 const MIN_RELEVANCE = 0.3;
 
@@ -60,11 +64,14 @@ export async function loadCompanyNews(
   const recentIds = items.filter((i) => i.published_at && Date.parse(i.published_at) >= since).map((i) => i.id);
   const signals = recentIds.length ? await loadSignals(db, recentIds, now) : [];
 
-  // A story shown as a signal is not repeated in the list below it.
+  // A story shown as a signal is not repeated in the list below it, linked to
+  // it or only alike in title (shapeSignals merges both).
   const signalUrls = new Set(signals.map((s) => s.url));
+  const signalItems = items.filter((i) => signalUrls.has(i.url));
+  const alike = (item: FeedItem) => signalItems.some((s) => clusterItems([s, item]).length === 1);
   const stories = groupByStory(items)
     .map(({ lead, related }) => ({ lead, all: [lead, ...related] }))
-    .filter(({ all }) => !all.some((i) => signalUrls.has(i.url)))
+    .filter(({ all }) => !all.some((i) => signalUrls.has(i.url) || alike(i)))
     .slice(0, STORIES_SENT)
     .map(({ lead, all }) => ({
       id: lead.id,
