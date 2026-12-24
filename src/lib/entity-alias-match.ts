@@ -6,8 +6,8 @@
  * unit-tested without a live database.
  *
  * Matching rules:
- *  - Word-boundary matched (`\b`), case-insensitive except tickers (see
- *    findOccurrences), so "Niantic" does not
+ *  - Word-boundary matched (`\b`), case-insensitive except tickers and
+ *    abbreviations (see findOccurrences), so "Niantic" does not
  *    match inside "Nianticx" and "Niantic's" does match.
  *  - Longest-match-wins: a longer alias that covers a span consumes it, so
  *    "Niantic Spatial" is resolved to the Niantic Spatial entity and the
@@ -67,10 +67,23 @@ function escapeRegExp(text: string): string {
 }
 
 /**
+ * "NC" is a company (NCSoft's name since 2026), a US state and part of the
+ * NC-17 film rating. These skip the last two: "Cary, NC" and "NC-17".
+ */
+const NC_PLACE_BEFORE =
+  /\b(?:Asheville|Cary|Chapel Hill|Charlotte|Durham|Fayetteville|Greensboro|Morrisville|Raleigh|Wilmington|Winston-Salem),?\s+$/i;
+const NC_RATING_AFTER = /^-17\b/;
+
+function isOtherNc(text: string, start: number, end: number): boolean {
+  return NC_PLACE_BEFORE.test(text.slice(Math.max(0, start - 30), start)) || NC_RATING_AFTER.test(text.slice(end));
+}
+
+/**
  * All word-boundary start offsets of `alias` in `text`. Names match in any
  * case. Tickers are short and often ordinary words ("U" in "U.S.", "APP" in
  * "app"), so they match only in capitals (or title case
- * for 4+ letters) and only at 2+ characters.
+ * for 4+ letters) and only at 2+ characters. Abbreviations ("NC", "SIE") match
+ * as written only.
  */
 function findOccurrences(
   text: string,
@@ -89,11 +102,12 @@ function findOccurrences(
     isTicker && /^[A-Z]{4,}$/.test(trimmed)
       ? `(?:${trimmed}|${trimmed[0]}${trimmed.slice(1).toLowerCase()})`
       : escapeRegExp(trimmed);
-  const re = new RegExp(`\\b${pattern}\\b`, isTicker ? "g" : "gi");
+  const re = new RegExp(`\\b${pattern}\\b`, isTicker || aliasType === "abbreviation" ? "g" : "gi");
   const found: Array<{ start: number; end: number }> = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) !== null) {
-    found.push({ start: m.index, end: m.index + m[0].length });
+    const end = m.index + m[0].length;
+    if (trimmed !== "NC" || !isOtherNc(text, m.index, end)) found.push({ start: m.index, end });
     // Guard against zero-length matches looping forever.
     if (m.index === re.lastIndex) re.lastIndex++;
   }
