@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { requireAdmin } from "@/lib/admin-auth";
 import { hasValidCronSecret, chainDepth, chainHeaders, shouldChain } from "@/lib/cron-auth";
 import { isRepeatSignal, likelySignalTypes } from "@/lib/signal-dedup";
+import { mayRetry } from "@/lib/signal-retry";
 import { fanOutAlerts, sendWeeklyDigests, type WeeklyDigestResult } from "@/lib/alerts";
 import {
   loadCompanyContext,
@@ -89,7 +90,7 @@ async function runExtraction(depth: number) {
   // Change 2: Use signals_extracted_at flag instead of re-scanning all content
   const { data: items, error: fetchError } = await supabase
     .from("content")
-    .select("id, title, body, tags")
+    .select("id, title, body, tags, ingested_at")
     .is("signals_extracted_at", null) // Only items that haven't been processed
     .order("published_at", { ascending: false, nullsFirst: false })
     .limit(100); // Process up to 100 unprocessed items at a time
@@ -110,6 +111,8 @@ async function runExtraction(depth: number) {
   if (companyContext.failed) console.warn("[extract-signals] company context lookup failed; scoring without it");
   // Ids of signals actually inserted this run — the alert fan-out input.
   const insertedSignalIds: string[] = [];
+  // Items left unmarked because scoring or storing failed; a later run retries them.
+  let leftForRetry = 0;
 
   for (const item of eligible) {
     const tags = (item.tags as Record<string, string[]>) || {};
@@ -152,7 +155,10 @@ async function runExtraction(depth: number) {
 
     if ("error" in scoredResult) {
       results.push({ id: item.id, title: item.title.slice(0, 60), status: "llm_error", detail: scoredResult.error });
-      // Still mark as processed to avoid retrying failed items
+      if (mayRetry(item.ingested_at)) {
+        leftForRetry++;
+        continue;
+      }
       await supabase
         .from("content")
         .update({ signals_extracted_at: new Date().toISOString() })
@@ -199,6 +205,10 @@ async function runExtraction(depth: number) {
 
     if (insertError) {
       results.push({ id: item.id, title: item.title.slice(0, 60), status: "insert_error", detail: insertError.message });
+      if (mayRetry(item.ingested_at)) {
+        leftForRetry++;
+        continue;
+      }
     } else {
       const newId = insertedSignal?.[0]?.id;
       if (newId) insertedSignalIds.push(newId);
@@ -218,11 +228,12 @@ async function runExtraction(depth: number) {
     .select("id", { count: "exact", head: true })
     .is("signals_extracted_at", null);
 
-  // Every eligible item is stamped above, so `eligible.length` is the number
-  // of items this batch moved out of the queue. Items without company and
+  // Every eligible item is stamped above, except failed ones left for a retry,
+  // so the difference is the number of items this batch moved out of the
+  // queue. While others move, the next batch retries the failed ones. Items without company and
   // category tags are not stamped; a batch made only of those makes no
   // progress and must not chain (it would re-select the same rows forever).
-  if (shouldChain(depth, eligible.length, remaining)) {
+  if (shouldChain(depth, eligible.length - leftForRetry, remaining)) {
     const baseUrl = process.env.VERCEL_URL
       ? `https://${process.env.VERCEL_URL}`
       : "http://localhost:3000";
@@ -267,7 +278,8 @@ async function runExtraction(depth: number) {
     ok: true,
     summary: {
       eligible: eligible.length,
-      processed: eligible.length,
+      processed: eligible.length - leftForRetry,
+      leftForRetry,
       extracted,
       deduped,
       errors: errors.length,
