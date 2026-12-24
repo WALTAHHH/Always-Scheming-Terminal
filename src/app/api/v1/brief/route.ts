@@ -5,7 +5,7 @@ import { requireApiKey } from '@/lib/api-auth';
 import { isDemoKeyOwner } from '@/lib/api-keys-shared';
 import { BRIEF_LIMIT_ERROR, countBrief, tooManyRequests } from '@/lib/api-limits';
 import { isIsoDate, unknownParam } from '@/lib/api-params';
-import { BRIEF_MODEL, briefSources, retrieveBriefArticles, synthesizeBrief } from '@/lib/brief';
+import { answerBrief } from '@/lib/brief';
 
 export const runtime = 'nodejs';
 
@@ -57,16 +57,7 @@ export async function POST(request: Request) {
   const supabase = createClient<Database>(supabaseUrl, supabaseKey);
   const k = Math.min(limit, 20);
 
-  const articles = await retrieveBriefArticles(supabase, { query, k, date_from, entity });
-
-  const synthesis = await synthesizeBrief(query, articles);
-  if (!synthesis.ok) {
-    return NextResponse.json({ error: synthesis.error }, { status: synthesis.status });
-  }
-
-  return NextResponse.json({
-    brief: synthesis.text,
-    sources: briefSources(articles),
-    model: BRIEF_MODEL,
-  });
+  const result = await answerBrief(supabase, { query, k, date_from, entity });
+  if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+  return NextResponse.json(result.answer);
 }

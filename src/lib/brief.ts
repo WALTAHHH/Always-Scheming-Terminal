@@ -11,12 +11,26 @@ import { parseEmbedding } from "./origin-clusters";
 
 export const BRIEF_MODEL = "gemini-2.5-flash-lite";
 
-/** Answer when retrieval found nothing: said plainly, and no model call is spent. */
-export const NO_SOURCES_BRIEF =
-  "AST has no items that match this question. Try a broader question, an earlier date_from, or check the company name with ast_get_company or /api/v1/entities.";
+/**
+ * What a brief came to, so an agent need not read the text to know (decision 037).
+ * - answered: the sources answer the question.
+ * - not_answered: the sources are close to the question but do not answer it.
+ * - outside_dates: nothing since date_from, but `closest` lists earlier stories.
+ * - outside_company: nothing tagged with `entity`, but `closest` lists stories without that filter.
+ * - no_match: AST has nothing close to the question.
+ */
+export const BRIEF_STATUSES = ["answered", "not_answered", "outside_dates", "outside_company", "no_match"] as const;
+export type BriefStatus = (typeof BRIEF_STATUSES)[number];
+
+/** Said without a model call. */
+export const NO_MATCH_BRIEF =
+  "AST covers gaming industry news and has nothing close to this question. If it is about games, try other words. If not, use another source.";
+
+/** The model opens with this when the articles do not answer the query; it is cut from the text. */
+const NOT_ANSWERED = "NOT_ANSWERED";
 
 export type BriefSynthesis =
-  | { ok: true; text: string }
+  | { ok: true; status: "answered" | "not_answered"; text: string }
   | { ok: false; status: 502 | 503; error: string };
 
 export interface BriefArticle {
@@ -43,7 +57,8 @@ export function briefPrompt(query: string, articles: BriefArticle[], now: Date =
     .join("\n\n");
   return `You are an investment analyst covering the gaming industry. Today is ${day(now.toISOString())}. Answer the query concisely (2-3 paragraphs) based only on the provided articles. Cite article numbers inline, e.g. [1].
 - Give the date of each development you mention, and prefer the most recent articles when they disagree.
-- If the query names a period ("this month", "last week", a quarter), use only articles published in that period. If none are, say so instead of answering from older articles.
+- If the query names a period ("this month", "last week", a quarter), use only articles published in that period. If none are, the articles do not answer it.
+- If the articles do not answer the query, do not guess. Write ${NOT_ANSWERED} on the first line, then say in one or two sentences what is missing and what the closest articles do cover, with citations. If they answer part of it, answer that part and do not write ${NOT_ANSWERED}.
 
 Query: ${query}
 
@@ -57,8 +72,6 @@ export async function synthesizeBrief(
   fetchImpl: typeof fetch = fetch,
   now: Date = new Date()
 ): Promise<BriefSynthesis> {
-  if (articles.length === 0) return { ok: true, text: NO_SOURCES_BRIEF };
-
   const apiKey = process.env.GOOGLE_AI_API_KEY;
   if (!apiKey) return { ok: false, status: 503, error: "Briefs are unavailable right now: the language model is not configured." };
 
@@ -83,7 +96,10 @@ export async function synthesizeBrief(
   if (typeof text !== "string" || text.trim() === "") {
     return { ok: false, status: 502, error: "The language model returned no answer. Try rephrasing the question." };
   }
-  return { ok: true, text };
+  const marker = text.match(/^\W*NOT_ANSWERED\b\W*/);
+  if (!marker) return { ok: true, status: "answered", text };
+  const rest = text.slice(marker[0].length).trim();
+  return { ok: true, status: "not_answered", text: rest || "The closest stories AST has do not answer this question." };
 }
 
 // Minimal shape of the Supabase client used here, so typed and untyped clients both fit.
@@ -173,11 +189,11 @@ export interface BriefRetrieval {
  * tagged items returns nothing rather than unrelated news. Articles too far
  * from the question are dropped, so there can be fewer than k, or none.
  */
-export async function retrieveBriefArticles(
+async function searchArticles(
   client: AnyClient,
-  { query, k, date_from, entity }: BriefRetrieval
+  embedding: number[],
+  { k, date_from, entity }: Omit<BriefRetrieval, "query">
 ): Promise<RetrievedArticle[]> {
-  const embedding = await generateEmbedding(query);
   const embedded = embedding.length === 1536;
   if (embedded) {
     const { data, error } = await client.rpc("match_content", {
@@ -216,6 +232,74 @@ export async function retrieveBriefArticles(
   const { data } = await q;
   const newest = dedupeArticles((data ?? []) as RetrievedArticle[]).slice(0, k);
   return embedded ? keepRelevant(client, embedding, newest) : newest;
+}
+
+/** How many stories to point at when a filter hid them. */
+const CLOSEST_STORIES = 3;
+
+export interface BriefFindings {
+  /** What the brief is written from. */
+  articles: RetrievedArticle[];
+  /** Why there are none, when there are none. */
+  miss: Exclude<BriefStatus, "answered" | "not_answered"> | null;
+  /** The stories a filter hid, closest first. */
+  closest: RetrievedArticle[];
+}
+
+/**
+ * Finds the articles for a brief. With none, looks again without the date and
+ * then without the company, to tell "AST has it, but your filter hid it" from
+ * "AST does not cover this". The question is embedded once.
+ */
+export async function findBriefArticles(client: AnyClient, retrieval: BriefRetrieval): Promise<BriefFindings> {
+  const { query, date_from, entity } = retrieval;
+  const embedding = await generateEmbedding(query);
+  const articles = await searchArticles(client, embedding, retrieval);
+  if (articles.length > 0) return { articles, miss: null, closest: [] };
+  // Without an embedding, a wider search would only give the newest items.
+  if (embedding.length === 1536) {
+    if (date_from) {
+      const closest = await searchArticles(client, embedding, { k: CLOSEST_STORIES, entity });
+      if (closest.length > 0) return { articles, miss: "outside_dates", closest };
+    }
+    if (entity) {
+      const closest = await searchArticles(client, embedding, { k: CLOSEST_STORIES, date_from });
+      if (closest.length > 0) return { articles, miss: "outside_company", closest };
+    }
+  }
+  return { articles, miss: "no_match", closest: [] };
+}
+
+/** The brief's text when nothing was found: what AST does have, and what to change. */
+export function missText({ miss, closest }: BriefFindings, { date_from, entity }: BriefRetrieval): string {
+  const list = closest.map((a) => `"${a.title}" (${day(a.published_at)})`).join("; ");
+  const about = entity ? ` for "${entity}"` : "";
+  if (miss === "outside_dates") {
+    return `AST has nothing on this${about} since ${day(date_from)}, but it has earlier stories. The closest: ${list}. Ask again with an earlier date_from for a brief on them.`;
+  }
+  if (miss === "outside_company") {
+    return `AST has nothing on this${about}, but it has stories without that filter. The closest: ${list}. Ask again without entity, or check the name with ast_get_company or /api/v1/entities.`;
+  }
+  return NO_MATCH_BRIEF;
+}
+
+/** The whole answer, same over REST and MCP. */
+export async function answerBrief(client: AnyClient, retrieval: BriefRetrieval) {
+  const found = await findBriefArticles(client, retrieval);
+  const synthesis: BriefSynthesis | { ok: true; status: BriefStatus; text: string } = found.miss
+    ? { ok: true, status: found.miss, text: missText(found, retrieval) }
+    : await synthesizeBrief(retrieval.query, found.articles);
+  if (!synthesis.ok) return synthesis;
+  return {
+    ok: true as const,
+    answer: {
+      status: synthesis.status,
+      brief: synthesis.text,
+      sources: briefSources(found.articles),
+      closest: briefSources(found.closest),
+      model: BRIEF_MODEL,
+    },
+  };
 }
 
 /** Source list returned beside a brief, same fields over REST and MCP. */

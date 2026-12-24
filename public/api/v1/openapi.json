@@ -145,7 +145,7 @@
                     },
                     "notice": {
                       "type": "string",
-                      "description": "Present when the answer is limited to the last 7 days (no key, or the demo key)"
+                      "description": "Present when the answer is limited to the last 7 days (no key, or the demo key). Says how many older ones match, when any do."
                     }
                   },
                   "required": [
@@ -593,7 +593,7 @@
                     },
                     "notice": {
                       "type": "string",
-                      "description": "Present when the answer is limited to the last 7 days (no key, or the demo key)"
+                      "description": "Present when the answer is limited to the last 7 days (no key, or the demo key). Says how many older ones match, when any do."
                     }
                   },
                   "required": [
@@ -899,7 +899,7 @@
     "/brief": {
       "post": {
         "summary": "Answer a question from recent gaming news",
-        "description": "Retrieval-augmented brief: finds the most relevant recent AST items for the question and writes a 2 to 3 paragraph answer that cites them as [1], [2]. The public demo key cannot call this endpoint. Items only loosely related to the question are left out, so there can be fewer sources than `limit`. When no items match, `brief` says so and `sources` is empty.",
+        "description": "Retrieval-augmented brief: finds the most relevant recent AST items for the question and writes a 2 to 3 paragraph answer that cites them as [1], [2]. The public demo key cannot call this endpoint. Read `status` first: only `answered` means the question was answered. Items only loosely related to the question are left out, so there can be fewer sources than `limit`. When a date or company filter hid the stories, `closest` lists up to 3 of them.",
         "operationId": "create_brief",
         "security": [
           {
@@ -950,17 +950,75 @@
                 "schema": {
                   "type": "object",
                   "required": [
+                    "status",
                     "brief",
                     "sources",
+                    "closest",
                     "model"
                   ],
                   "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "answered",
+                        "not_answered",
+                        "outside_dates",
+                        "outside_company",
+                        "no_match"
+                      ],
+                      "description": "answered: the sources answer the question. not_answered: the sources are close but do not answer it. outside_dates: nothing since date_from, but `closest` lists earlier stories. outside_company: nothing tagged with `entity`, but `closest` lists stories without that filter. no_match: AST has nothing close to the question."
+                    },
                     "brief": {
                       "type": "string",
-                      "description": "Answer text with [n] citations into sources"
+                      "description": "Answer text with [n] citations into sources. For any status but `answered`, says what AST has instead."
                     },
                     "sources": {
                       "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "type": "string",
+                            "format": "uri"
+                          },
+                          "published_at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          },
+                          "similarity": {
+                            "type": [
+                              "number",
+                              "null"
+                            ],
+                            "description": "How close the source is to the question, 0 to 1. Null when it could not be measured."
+                          },
+                          "signal_type": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "summary": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "closest": {
+                      "type": "array",
+                      "description": "Up to 3 stories a filter hid, closest first, with the same fields as `sources`. Empty unless status is outside_dates or outside_company.",
                       "items": {
                         "type": "object",
                         "properties": {
