@@ -7,6 +7,7 @@ import { HeaderAccount } from "@/components/HeaderAccount";
 import AdminCard, { Stat } from "@/components/admin/AdminCard";
 import EarningsDiffPreview from "@/components/admin/EarningsDiffPreview";
 import EntityResolutionPanel from "@/components/admin/EntityResolutionPanel";
+import TagsPanel from "@/components/admin/TagsPanel";
 import EntityEditForm from "@/components/admin/EntityEditForm";
 import EntityAliasList from "@/components/admin/EntityAliasList";
 import EntityMergeForm from "@/components/admin/EntityMergeForm";
@@ -40,7 +41,7 @@ interface IngestionLogRow {
   duration_ms: number;
 }
 
-type Tab = "sources" | "health" | "pipeline" | "entities" | "invites";
+type Tab = "sources" | "health" | "pipeline" | "entities" | "tags" | "invites";
 type SortField = "name" | "type" | "articles" | "last_fetch" | "latest_article" | "status" | "errors";
 type SortDir = "asc" | "desc";
 
@@ -2367,6 +2368,18 @@ export default function AdminPage() {
           </button>
           <button
             role="tab"
+            aria-selected={tab === "tags"}
+            onClick={() => setTab("tags")}
+            className={`shrink-0 whitespace-nowrap px-4 py-2.5 text-xs font-mono uppercase tracking-wider border-b-2 transition-colors ${
+              tab === "tags"
+                ? "border-ast-accent text-ast-accent"
+                : "border-transparent text-ast-muted hover:text-ast-text"
+            }`}
+          >
+            Tags
+          </button>
+          <button
+            role="tab"
             aria-selected={tab === "invites"}
             onClick={() => setTab("invites")}
             className={`shrink-0 whitespace-nowrap px-4 py-2.5 text-xs font-mono uppercase tracking-wider border-b-2 transition-colors ${
@@ -2510,6 +2523,8 @@ export default function AdminPage() {
           )
         ) : tab === "entities" ? (
           <EntitiesDashboard />
+        ) : tab === "tags" ? (
+          <TagsPanel />
         ) : tab === "invites" ? (
           <InvitesDashboard />
         ) : (

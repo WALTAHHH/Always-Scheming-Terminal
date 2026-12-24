@@ -74,7 +74,10 @@ export function parseEmbedding(value: unknown): Float32Array | null {
 type DatedItem = OriginItem & { time: number; words: Set<string> };
 
 /** Cosine similarity of two items, or null when either has no embedding. */
-function similarity(a: OriginItem, b: OriginItem): number | null {
+export function similarity(
+  a: Pick<OriginItem, "embedding">,
+  b: Pick<OriginItem, "embedding">
+): number | null {
   if (!a.embedding || !b.embedding || a.embedding.length !== b.embedding.length) return null;
   let sim = 0;
   for (let i = 0; i < a.embedding.length; i++) sim += a.embedding[i] * b.embedding[i];
