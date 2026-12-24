@@ -127,19 +127,25 @@ const CATEGORY_RULES_FULL: Record<string, string[]> = {
   ],
   "m-and-a": [
     "acquisition", "acquired", "acquires", "merger",
-    "buyout", "takeover", "purchase agreement",
+    "buyout", "takeover", "purchase agreement", "to acquire",
   ],
   fundraising: [
     "funding round", "fundraising", "series a", "series b",
     "series c", "series d", "seed round", "seed funding",
     "investment round", "venture capital",
-    "raised \\$", "raises \\$", "secures \\$",
+    // matchesAny escapes these, so the $ must not be escaped here.
+    "raised $", "raises $", "secures $",
   ],
   layoffs: [
     "layoffs", "laid off", "laying off", "job cuts", "job losses",
     "workforce reduction", "downsizing", "restructuring",
-    "lets go", "let go of", "cutting jobs", "cutting staff",
+    "lets go", "let go of", "cutting jobs", "cutting staff", "lays off",
     "studio closure", "studio closures", "shutting down",
+  ],
+  regulatory: [
+    "federal trade commission", "competition authority", "antitrust",
+    "competition and markets authority", "filed a lawsuit",
+    "files a lawsuit", "class action", "class-action",
   ],
   release: [
     "launches", "now available", "out now", "release date",
@@ -159,6 +165,16 @@ const CATEGORY_RULES_TITLE_ONLY: Record<string, string[]> = {
   ],
   opinion: [
     "opinion", "editorial", "| opinion",
+  ],
+  regulatory: [
+    "sues", "sued", "lawsuit", "lawsuits", "ftc", "regulator", "regulators",
+    "judge rules", "court rules",
+  ],
+  // Never plain "sales" or "sale": store discounts would match.
+  sales: [
+    "copies sold", "million copies", "units sold", "million units",
+    "sales record", "sales records", "retail sales", "video game spending",
+    "circana", "newzoo", "sensor tower", "appmagic",
   ],
 };
 
@@ -181,6 +197,8 @@ export const ALL_CATEGORIES = [
   "m-and-a",
   "fundraising",
   "layoffs",
+  "regulatory",
+  "sales",
   "release",
   "interview",
   "podcast",
@@ -333,6 +351,8 @@ export const AI_CATEGORY_MEANINGS: Record<string, string> = {
   "m-and-a": "an acquisition, merger or sale of a company or studio",
   fundraising: "a funding round or investment in a company",
   layoffs: "job cuts or a studio closure",
+  regulatory: "a lawsuit, court ruling, fine, investigation or new rule from a government or regulator that affects a company or the industry",
+  sales: "sales, revenue, spending or player numbers for a game, platform or market (not a store discount)",
   release: "a game, product, update or tool launching or getting a date",
   interview: "mostly an interview with a named person",
   podcast: "a podcast episode",
