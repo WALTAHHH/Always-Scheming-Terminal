@@ -18,6 +18,7 @@ vi.mock("@/components/HeaderAccount", () => ({ HeaderAccount: () => null }));
 
 import { POST } from "@/app/api/mcp/route";
 import DevelopersPage, { metadata } from "./page";
+import { differences } from "@/app/api/v1/openapi.json/conforms";
 import * as content from "./content";
 import { DEVELOPERS_INDEXABLE } from "./visibility";
 
@@ -41,14 +42,15 @@ const pageText = () => render(<DevelopersPage />).container.textContent ?? "";
 
 describe("/developers sections", () => {
   it.each([
-    ["Two-minute quickstart", /create a key/],
-    ["Try without a key", /cannot run briefs/],
-    ["What you can ask", /Tencent/],
+    ["Try it now, no key", /last 7 days need no key/],
+    ["Connect with your key", /create a key/],
+    ["What is in the data", /can miss one/],
+    ["Example questions, and the tool for each", /Tencent/],
     [`MCP tools (${content.TOOLS.length})`, /ast_get_company/],
     [`REST endpoints (${content.ENDPOINTS.length})`, /\/api\/v1\/items/],
     ["Errors", /401/],
-    ["Limits and etiquette", /08:00 UTC/],
-    ["Status", /\/api\/v1\/health/],
+    ["Rate limits, page sizes and refresh times", /08:00 UTC/],
+    ["Status and help", /\/api\/v1\/health/],
   ])("has %s", (title, text) => {
     render(<DevelopersPage />);
     expect(screen.getByRole("region", { name: title }).textContent).toMatch(text);
@@ -57,7 +59,7 @@ describe("/developers sections", () => {
   it("says what AST is and that access is by invitation", () => {
     const text = pageText();
     expect(text).toMatch(/investment intelligence for the gaming industry/);
-    expect(text).toMatch(/Early access, invite-gated/);
+    expect(text).toMatch(/Early access, by invitation/);
   });
 
   it("keeps headings in order, with one h1 and no skipped level", () => {
@@ -141,22 +143,22 @@ describe("/developers length", () => {
     expect([cursor.tabIndex, claudeCode.tabIndex]).toEqual([0, -1]);
   });
 
-  it("puts every section in a drop-down and opens only the quickstart", () => {
+  it("puts every section in a drop-down and opens only the call that needs no key", () => {
     const { container } = render(<DevelopersPage />);
     const sections = [...container.querySelectorAll("main section")].filter((s) => s.querySelector("h2"));
-    expect(sections).toHaveLength(8);
+    expect(sections).toHaveLength(9);
     const open = sections.filter((s) => s.querySelector("details")!.open);
-    expect(open.map((s) => s.querySelector("summary h2")!.textContent)).toEqual(["Two-minute quickstart"]);
+    expect(open.map((s) => s.querySelector("summary h2")!.textContent)).toEqual(["Try it now, no key"]);
     expect(sections.every((s) => s.querySelector("summary h2"))).toBe(true);
   });
 
-  it.each(["try", "ask", "tools", "endpoints", "errors", "limits", "status"])("opens #%s when a link points to it", (id) => {
+  it.each(["quickstart", "data", "ask", "tools", "endpoints", "errors", "limits", "status"])("opens #%s when a link points to it", (id) => {
     Element.prototype.scrollIntoView = vi.fn();
     window.location.hash = id;
     const { container } = render(<DevelopersPage />);
     window.location.hash = "";
     const open = [...container.querySelectorAll("details[open]")];
-    expect(open.map((d) => d.querySelector(":scope > div")!.id)).toEqual(["quickstart", id]);
+    expect(open.map((d) => d.querySelector(":scope > div")!.id)).toEqual(["try", id]);
     expect(Element.prototype.scrollIntoView).toHaveBeenCalledOnce();
   });
 });
@@ -201,12 +203,20 @@ describe("/developers matches the code", () => {
     expect(JSON.parse(content.UNAUTHORIZED_EXAMPLE)).toEqual(await res.json());
   });
 
+  it("shows a sample signal with the fields the API sends", () => {
+    const spec = JSON.parse(readFileSync("public/api/v1/openapi.json", "utf-8"));
+    expect(differences(spec, "Signal", content.SAMPLE_SIGNAL)).toEqual([]);
+  });
+
   it("states the page sizes and refresh times the code uses", () => {
     const limits = content.LIMITS.join("\n");
     const cap = (route: string, re: RegExp) => re.exec(readFileSync(`src/app/api/v1/${route}/route.ts`, "utf-8"))![1];
     const parse = /parseLimit\(searchParams\.get\("limit"\), \d+, (\d+)\)/;
     expect(limits).toContain(`${cap("signals", parse)} signals`);
     expect(limits).toContain(`${cap("items", parse)} items`);
+    const mcp = readFileSync("src/app/api/mcp/route.ts", "utf-8");
+    const mcpCap = (tool: string) => new RegExp(`"${tool}",[\\s\\S]*?limit: z\\.number\\(\\)\\.int\\(\\)\\.min\\(1\\)\\.max\\((\\d+)\\)`).exec(mcp)![1];
+    expect(limits).toContain(`Over MCP, up to ${mcpCap("ast_get_signals")} signals and ${mcpCap("ast_get_items")} items`);
     expect(limits).toContain(`${cap("brief", /Math\.min\(limit, (\d+)\)/)} sources`);
     const crons = JSON.parse(readFileSync("vercel.json", "utf-8")).crons as { path: string; schedule: string }[];
     const at = (path: string) => crons.find((c) => c.path === path)!.schedule;
@@ -215,6 +225,7 @@ describe("/developers matches the code", () => {
   });
 
   it("makes no claim about scopes or price", () => {
-    expect(pageText()).not.toMatch(/scopes?\b|pric(e|ing)|\$\d|free tier|paid/i);
+    // The sample signal talks about a share price.
+    expect(pageText().replaceAll("share price", "")).not.toMatch(/scopes?\b|pric(e|ing)|\$\d|free tier|paid/i);
   });
 });
