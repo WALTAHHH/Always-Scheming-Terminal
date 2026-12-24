@@ -15,7 +15,7 @@ export type AnalyticsEvents = {
   plan_interest: { plan: string; billing: "monthly" | "yearly"; from: string };
 };
 
-const STORY_PLACES = ["feed", "signals", "company", "alert"] as const;
+const STORY_PLACES = ["feed", "signals", "company", "alert", "watch"] as const;
 export type StoryPlace = (typeof STORY_PLACES)[number];
 
 let started = false;
