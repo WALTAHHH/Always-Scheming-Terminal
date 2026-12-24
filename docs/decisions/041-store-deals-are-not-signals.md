@@ -17,9 +17,9 @@ Date: 2026-12-24. Matt saw "Pikmin 4 is one of Nintendo's best Switch games, and
 - Removing the `sales` category: sales figures would stop becoming signals.
 
 ## Measured
-356 different live titles from 17 to 24 December: 3 match, all store deals. Three other deals are left to the prompt. No news title matched, nor did 29 news headlines written to look like deals, many of them wrongly caught by a first, broader version.
+356 different live titles from 17 to 24 December: 3 match, all store deals. Three other deals are left to the prompt. No news title matched, nor did 36 news headlines written to look like deals, many of them wrongly caught by a first, broader version.
 
 ## Consequences
 - A deal whose title hides it ("our favorite on-sale gifts") depends on the prompt, which could not be tested against the live model.
-- An item that already has such a signal still carries it where items are read with their signals attached: `/api/v1/items`, brief sources and the RSS feed.
+- An item that already has such a signal still carries it where items are read with their signals attached: `/api/v1/items`, brief sources, alerts and the RSS feed.
 - Deals stay in the news feed.

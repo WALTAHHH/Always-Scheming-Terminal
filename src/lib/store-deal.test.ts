@@ -53,6 +53,13 @@ describe("isStoreDeal", () => {
     "Epic takes 12% off its store fees for developers",
     "UK's CMA probes Nintendo over discounts on eShop",
     "Valve sued over discounts on Steam keys",
+    "Nintendo fined over fake 50% off eShop offers",
+    "Google's Project Genie wipes 24% off Unity",
+    "Sony takes $50 off PS5 in US as console demand slows",
+    "Microsoft knocks $100 off Xbox Series X as sales slump",
+    "CD Projekt sinks to lowest price ever",
+    "Roblox now 40% off 52-week high",
+    "Best quarter for gaming deals since 2021, says InvestGame",
   ])("is news: %s", (title) => expect(isStoreDeal(title)).toBe(false));
 });
 

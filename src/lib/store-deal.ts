@@ -27,7 +27,8 @@ const BUSINESS_NEWS = new RegExp(
       "lays? off", "layoffs?", "job cuts", "restructur\\w+",
       "sue[sd]?", "lawsuit", "probes?", "regulators?", "ftc", "cma",
       "fees?", "commissions?", "royalt(?:y|ies)", "developers", "publishers",
-      "price cut", "permanent(?:ly)?", "circana", "newzoo", "outsell\\w*", "outsold", "spending",
+      "price cut", "permanent(?:ly)?", "fine[sd]?", "52-week", "workforce", "delay\\w*", "best (?:year|quarter|month|buy)",
+      "wip(?:es?|ed|ing)", "knock\\w*", "slash\\w*", "shav\\w*", "takes?", "sinks?", "slump\\w*", "sells", "circana", "newzoo", "outsell\\w*", "outsold", "spending",
       "record(?![-\\s]+low)", "(?:million|sold)\\b.*\\b(?:copies|units)", "(?:copies|units) sold",
       "sales (?:up(?! to\\b)|down|ris|rose|fall|fell|grow|grew|jump|drop|surg)\\w*",
     ].join("|") +
