@@ -164,7 +164,7 @@ const CATEGORY_RULES_TITLE_ONLY: Record<string, string[]> = {
   // mention an old one in passing. The AI tagger covers what a title omits.
   "m-and-a": [
     "acquisition", "acquisitions", "acquired", "acquires", "to acquire", "merger",
-    "buyout", "takeover", "purchase agreement", "stake sale", "goes private", "take-private",
+    "buyout", "takeover", "purchase agreement", "stake sale", "goes private", "go private", "take-private",
     "minority stake", "majority stake",
   ],
   layoffs: [
@@ -194,7 +194,8 @@ const CATEGORY_RULES_TITLE_ONLY: Record<string, string[]> = {
 /** Title wordings a fixed keyword cannot catch, such as "cut 1,900 jobs". */
 const CATEGORY_TITLE_PATTERNS: Record<string, RegExp> = {
   "m-and-a":
-    /\b(buys|to buy|buying)\b.*(\b(studio|studios|publisher|developer|maker|stake|company)\b|[$£€]\d)|(?<!\b(have|has|having) a )\bstake in\b/i,
+    // A price guide also says "to buy" and "$50", so the amount must be in millions or more.
+    /^(?!.*\b(how|where|best|deals)\b).*\b(buys|to buy|buying)\b.*(\b(studio|studios|publisher|developer|maker|stake|company)\b|[$£€]\d[\d.,]*\s?(m|bn|b|million|billion)\b)|(?<!\b(have|has|having) a )\bstake in\b/i,
   layoffs: /\b(cuts?|cutting|axes|slash(es)?|eliminates?)\b.{0,25}\b(jobs|roles|staff|positions|workforce|employees)\b/i,
   shutdown: /\bshuts down\b(?! (rumou?rs?|talk|speculation|claims|reports|suggestions)\b)/i,
 };

@@ -106,6 +106,10 @@ describe("everyday stories do not", () => {
     "Sony shuts down rumours of a PS5 price rise",
     "Why players have a stake in game preservation",
     "The best games to buy this Christmas",
+    "Best Switch 2 games to buy under $50",
+    "PS5 Pro price: where to buy it for $599",
+    "Gaming laptops to buy in 2027 for under $1,000",
+    "How to buy a studio in GTA Online",
   ])("reads lookalike wording correctly: %s", (title) => {
     expect(category(title)).toEqual([]);
   });
