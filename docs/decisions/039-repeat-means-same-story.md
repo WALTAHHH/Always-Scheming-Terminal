@@ -24,5 +24,5 @@ The daily extraction skipped an item when any signal of the same type about any 
 - Two similar cases in similar words ("Texas sues Roblox over child safety" after the FTC did) can still count as one, through the embeddings or the summary check.
 - The alert rule is unchanged, but each new signal the daily job stores can alert people who watch the company, so they may get a few more alerts.
 - Some items that were skipped before now cost one Gemini scoring call each.
-- An item whose scoring call failed was marked as processed and lost, until 040.
+- An item whose scoring call failed was marked as processed and lost, until 042.
 - No migration.

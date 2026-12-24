@@ -16,7 +16,7 @@ import {
 export const runtime = "nodejs";
 export const maxDuration = 300;
 /** Stop taking items here, so a slow model leaves time for alerts before the limit. */
-const SCORING_BUDGET_MS = 240_000;
+const SCORING_BUDGET_MS = 220_000;
 
 function jaccardSimilarity(a: string, b: string): number {
   const setA = new Set(a.toLowerCase().split(/\s+/).filter(w => w.length > 3));
