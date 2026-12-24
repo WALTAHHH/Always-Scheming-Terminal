@@ -1,0 +1,98 @@
+// @vitest-environment jsdom
+import { NextResponse } from "next/server";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { WatchReport } from "@/lib/company-watch";
+
+const { requireAdmin, loadWatchReport, openCompanyDrawer } = vi.hoisted(() => ({
+  requireAdmin: vi.fn(), loadWatchReport: vi.fn(), openCompanyDrawer: vi.fn(),
+}));
+vi.mock("@/lib/admin-auth", () => ({ requireAdmin }));
+vi.mock("@/lib/company-watch", () => ({ loadWatchReport }));
+vi.mock("@/lib/supabase", () => ({ createServerClient: () => "db" }));
+vi.mock("@/components/Header", () => ({ Header: () => null }));
+vi.mock("@/components/CompanyDrawer", () => ({ CompanyDrawerPortal: () => null, openCompanyDrawer }));
+vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NOT_FOUND"); } }));
+
+import WatchPage from "./page";
+
+const story = { id: "s", title: "A review", url: "https://e.com/s", source: "Src", published_at: "2026-12-22T10:00:00Z" };
+const quiet = { id: "n", name: "Nintendo", ticker: null, changes: [], stories: [story] };
+const changed = {
+  id: "t", name: "Take-Two", ticker: "TTWO", stories: [],
+  changes: [{ id: "c", kind: "shutdown", title: "A game closes", why: null, url: "https://e.com/c", source: "Src", date: "2026-12-21T10:00:00Z", reports: 4, via: "Zynga" }],
+};
+const report = (over: Partial<WatchReport> = {}): WatchReport => ({
+  since: "2026-12-17T06:00:00Z", until: "2026-12-24T06:00:00Z", lastChecked: "2026-12-24T05:00:00Z", stale: false,
+  sources: { total: 53, failing: 0 }, changed: [], quiet: [], ...over,
+});
+async function open(answer: WatchReport | Error, days?: string) {
+  requireAdmin.mockResolvedValue({ userId: "me" });
+  if (answer instanceof Error) loadWatchReport.mockRejectedValue(answer);
+  else loadWatchReport.mockResolvedValue(answer);
+  render(await WatchPage({ searchParams: Promise.resolve({ days }) }));
+}
+
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
+
+describe("/watch", () => {
+  it.each([401, 403])("is not found for a reader who gets %i, and reads nothing", async (status) => {
+    requireAdmin.mockResolvedValue(NextResponse.json({}, { status }));
+    await expect(WatchPage({ searchParams: Promise.resolve({}) })).rejects.toThrow("NOT_FOUND");
+    expect(loadWatchReport).not.toHaveBeenCalled();
+  });
+
+  it("asks for the signed-in admin's own list, over 7 or 30 days", async () => {
+    await open(report());
+    expect(loadWatchReport).toHaveBeenLastCalledWith("db", "me", 7);
+    expect(screen.getByText("You don’t follow any companies yet")).toBeTruthy();
+    cleanup();
+    await open(report(), "30");
+    expect(loadWatchReport).toHaveBeenLastCalledWith("db", "me", 30);
+    expect(screen.getByText("30 days").getAttribute("aria-current")).toBe("page");
+  });
+
+  it("shows what changed first, then the quiet companies with their stories", async () => {
+    await open(report({ changed: [changed], quiet: [quiet] }));
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("1 of your 2 companies changed");
+    expect(screen.getByText("A game closes").getAttribute("href")).toBe("https://e.com/c");
+    expect(screen.getByText("SHUT DOWN")).toBeTruthy();
+    expect(screen.getByText("4 reports")).toBeTruthy();
+    expect(screen.getByText("Counted here because Take-Two owns Zynga.")).toBeTruthy();
+    expect(screen.getByText("Nothing material")).toBeTruthy();
+    expect(screen.getByText("1 story")).toBeTruthy();
+    fireEvent.click(screen.getByText("Nintendo"));
+    expect(openCompanyDrawer).toHaveBeenCalledWith("Nintendo");
+  });
+
+  it("never says nothing material when the news was not collected", async () => {
+    await open(report({ quiet: [quiet], stale: true }));
+    expect(screen.getByRole("alert").textContent).toContain("has not collected news since");
+    expect(screen.getByText("Not checked")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/nothing material/i);
+  });
+
+  it("says so when the report fails to load", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await open(new Error("down"));
+    expect(screen.getByText("Company watch could not load")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/nothing material/i);
+  });
+
+  it("sends a missed story, and keeps the text when sending fails", async () => {
+    await open(report({ quiet: [quiet] }));
+    fireEvent.click(screen.getByText("Did we miss something?"));
+    const box = screen.getByLabelText(/What did we miss/) as HTMLTextAreaElement;
+    const send = vi.fn<(url: string, init: { body: FormData }) => Promise<Response>>(async () => new Response(null, { status: 500 }));
+    vi.stubGlobal("fetch", send);
+    fireEvent.change(box, { target: { value: "FTC sues Roblox" } });
+    fireEvent.submit(box.form!);
+    await screen.findByText("That did not send. Please try again.");
+    expect(box.value).toBe("FTC sues Roblox");
+    send.mockResolvedValue(new Response(null, { status: 200 }));
+    fireEvent.submit(box.form!);
+    await waitFor(() => expect(screen.getByText("Sent. Thank you.")).toBeTruthy());
+    expect(send.mock.calls[1][1].body.get("message")).toBe("FTC sues Roblox");
+    expect(box.value).toBe("");
+  });
+});

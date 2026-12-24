@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase";
-import { createAuthServerClient } from "@/lib/supabase-server";
+import { currentUserId } from "@/lib/current-user";
 import { rateLimit, getClientIP, RATE_LIMITS } from "@/lib/rate-limit";
 import { FEED_ITEM_SELECT } from "@/lib/feed-columns";
 import type { FeedItem } from "@/lib/database.types";
@@ -31,19 +31,15 @@ const MAX_LIMIT = 200;
  * deliberately skips `/api/*`, so every route under `/api/` owns its own auth.
  * This endpoint previously had none: it read the whole `content` table (with
  * joined source fields) on the service-role client for any anonymous caller.
- * It now requires a valid session up front — the same pattern as
- * `src/app/api/v1/watchlist/route.ts` — and returns `401 {error:"Unauthorized"}`
+ * It now requires a valid session up front — through
+ * `src/lib/current-user.ts` — and returns `401 {error:"Unauthorized"}`
  * otherwise. The data query itself still runs on the service-role client so the
  * row/column shape stays identical to the server-rendered page; the session gate
  * is the access control, not RLS on this path.
  */
 export async function GET(request: Request) {
   // 1. Session gate — must come before any data access.
-  const authClient = await createAuthServerClient();
-  const {
-    data: { session },
-  } = await authClient.auth.getSession();
-  if (!session) {
+  if (!(await currentUserId())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

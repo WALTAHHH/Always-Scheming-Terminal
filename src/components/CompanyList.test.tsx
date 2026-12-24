@@ -41,6 +41,8 @@ let stockHang = false; // stock requests never answer, to look at a retry in fli
 let hangTickers = new Set<string>(); // these tickers' requests never answer
 let held = new Map<string, () => void>(); // these tickers' requests answer when released
 
+let currencies: Record<string, { currency: string; marketCap: number; fx: { rate: number } | null }> = {};
+
 let watched: string[] = ["tt"];
 let signedIn = true;
 const calls: { url: string; method: string }[] = [];
@@ -50,6 +52,7 @@ beforeEach(() => {
   watched = ["tt"];
   signedIn = true;
   stockStatus = {};
+  currencies = {};
   stockHang = false;
   hangTickers = new Set();
   held = new Map();
@@ -84,7 +87,8 @@ beforeEach(() => {
         if (!(t in quotes)) return new Response(JSON.stringify({ quote: null, history: [] }));
         return new Response(
           JSON.stringify({
-            quote: { price: 100 * (1 + quotes[t] / 100), change: 1, changePercent: quotes[t], currency: "USD", marketCap: 1e10 },
+            quote: { price: 100 * (1 + quotes[t] / 100), change: 1, changePercent: quotes[t], currency: "USD", marketCap: 1e10, ...currencies[t] },
+            fx: currencies[t]?.fx ?? null,
             history: [
               // On 1D the window opens after the previous close (100), halfway to today's move.
               { date: "a", close: url.includes("range=1d") ? 100 * (1 + quotes[t] / 200) : 100 },
@@ -429,6 +433,19 @@ describe("CompanyList table view", () => {
     expect(vs.getAttribute("aria-sort")).toBeNull();
     // Sorted by the day's change, shown on the 1D column.
     expect(screen.getByRole("columnheader", { name: /^1D( ↓)?$/ }).getAttribute("aria-sort")).toBe("descending");
+  });
+
+  it("shows the live market cap in USD before the stored one", async () => {
+    watched = ["nx", "tt"];
+    const nexon = entities.find((e) => e.id === "nx") as { market_cap_b: number | null };
+    nexon.market_cap_b = 15;
+    onTestFinished(() => void (nexon.market_cap_b = null));
+    currencies["3659.T"] = { currency: "JPY", marketCap: 2.6e12, fx: { rate: 0.00625 } };
+    render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} variant="table" />);
+    await waitFor(() => expect(tableTickers()).toEqual(["3659.T", "TTWO"]));
+    const row = (i: number) => screen.getAllByTestId("company-row")[i].textContent;
+    await waitFor(() => expect(row(0)).toContain("16B")); // 2.6T yen, not "15B" stored or "2.6T"
+    expect(row(1)).toContain("10B");
   });
 
   it("opens the drawer from a company's name and stars from the first column", async () => {

@@ -1,6 +1,7 @@
 /**
  * Find one tracked company from what an agent is likely to type: its name,
- * an alias ("EA", "Take-Two") or its ticker ("TTWO"). Used by the MCP tools.
+ * an alias ("EA", "Take-Two") or its ticker ("TTWO"). Used by the MCP tools and
+ * the REST `company` filters.
  */
 import type { RawSignalRow } from "./signals-api";
 
@@ -55,6 +56,11 @@ export async function resolveCompany(client: AnyClient, raw: string): Promise<Co
 /** Signal rows whose story is tagged with this entity (by id, so "EA" never matches "Sea"). */
 export function rowsTaggedWith(rows: RawSignalRow[], entityId: string): RawSignalRow[] {
   return rows.filter((r) => (r.content?.content_tags ?? []).some((t) => t.dimension === "company" && t.entity_id === entityId));
+}
+
+/** The REST version of companyNotFound; the alias list needs no key. */
+export function unknownCompanyParam(name: string): string {
+  return `No tracked company matches company "${name}". GET /api/v1/entity-aliases lists every name AST knows (no key needed).`;
 }
 
 export function companyNotFound(name: string): string {

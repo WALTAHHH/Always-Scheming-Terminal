@@ -105,10 +105,8 @@ describe("shapeSignals", () => {
     expect(s.relevance_factors).toBeNull();
   });
 
-  it("filters by company and date range", () => {
+  it("filters by date range", () => {
     const rows = [row("a", "c1", "One story", 0.5, 1), row("b", "c2", "Another different headline", 0.5, 100)];
-    expect(shapeSignals(rows, { company: "activision" })).toHaveLength(2);
-    expect(shapeSignals(rows, { company: "krafton" })).toHaveLength(0);
     expect(shapeSignals(rows, { since: iso(10) }).map((s) => s.id)).toEqual(["a"]);
     expect(shapeSignals(rows, { until: iso(10) }).map((s) => s.id)).toEqual(["b"]);
   });

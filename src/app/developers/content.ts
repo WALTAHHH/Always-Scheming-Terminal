@@ -32,21 +32,38 @@ export interface Snippet {
 export const NO_KEY_CURL: Snippet = {
   id: "curl-no-key",
   label: "Signals, no key",
-  code: `curl "${API_BASE}/signals?limit=3"`,
+  code: `curl "${API_BASE}/signals?signal_type=acquisition&limit=3"`,
+};
+
+/** One signal as the API sent it on 2026-12-24. page.test.tsx checks its fields against the OpenAPI spec. */
+export const SAMPLE_SIGNAL = {
+  id: "ea88c9e9-716b-4f46-8067-4aca79768661",
+  signal_type: "acquisition",
+  summary: "Roblox acquires AI platforms Customuse and Flowstate to enhance creator tools.",
+  investment_relevance_score: 0.73,
+  reasoning:
+    "Roblox, a major platform holder, acquiring AI companies to improve its creator tools could impact its platform's appeal and future growth, potentially affecting its share price.",
+  relevance_factors: { listed_impact: 2, scale: 2, certainty: 2, format: "news" },
+  companies: ["Roblox"],
+  title: "Roblox acquires Customuse and Flowstate to expand AI capabilities",
+  url: "https://www.pocketgamer.biz/roblox-acquires-customuse-and-flowstate-to-expand-ai-capabilities/",
+  published_at: "2026-12-21T10:50:00+00:00",
+  created_at: "2026-12-21T15:29:17.895559+00:00",
+  report_count: 1,
 };
 
 export const REST_SNIPPETS: Snippet[] = [
   {
     id: "curl-signals",
-    label: "Latest signals",
-    code: `curl -H "Authorization: Bearer ${KEY}" \\\n  "${API_BASE}/signals?limit=3"`,
-    note: `Without a key, signals go back ${RECENT_DAYS} days. With yours, all of them.`,
+    label: "Signals about one company",
+    code: `curl -H "Authorization: Bearer ${KEY}" \\\n  "${API_BASE}/signals?company=Nintendo"`,
+    note: `Your own key lifts the ${RECENT_DAYS}-day limit. Signals scoring under 0.3 are left out unless you send min_score.`,
   },
   {
     id: "curl-items",
-    label: "Check your key",
-    code: `curl -H "Authorization: Bearer ${KEY}" \\\n  "${API_BASE}/items?limit=3"`,
-    note: "News items need a key. A 200 here means yours works.",
+    label: "News about one company",
+    code: `curl -H "Authorization: Bearer ${KEY}" \\\n  "${API_BASE}/items?company=Nintendo&limit=20"`,
+    note: "News items need a key, so a 200 here means yours works. For the next page, send next_cursor from the answer as cursor. It is null on the last page.",
   },
 ];
 
@@ -98,7 +115,7 @@ export const QUESTIONS: { question: string; tool: string; answer: string }[] = [
   {
     question: "What is new in world models?",
     tool: "ast_get_items",
-    answer: "Frontier tech (world models, smart glasses, voice AI and the like) has no signals by design",
+    answer: "Most frontier tech (world models, smart glasses, voice AI and the like) does not become a signal",
   },
   {
     question: "What happened with Roblox in the last 30 days?",
@@ -110,6 +127,15 @@ export const QUESTIONS: { question: string; tool: string; answer: string }[] = [
     tool: "ast_run_saved_filter",
     answer: "returns the newest items one matches, the same items the user sees in their feed.",
   },
+];
+
+/** What the data covers. Counts are rounded down from the live API on 2026-12-24 (53 sources, 84 companies). */
+export const COVERAGE: { term: string; detail: string }[] = [
+  { term: "Sources", detail: "More than 50 feeds: games trade press, newsletters, tech news and research papers. /sources lists them all." },
+  { term: "Companies", detail: "More than 80 tracked gaming companies, public and private, with ticker, segment and known owners. /entities lists them all." },
+  { term: "News items", detail: "Each story with its source link, a short excerpt, tags and an importance score. Reports of the same story share an origin_cluster_id." },
+  { term: "Signals", detail: "The stories read as investment events, such as acquisitions, funding, earnings and layoffs, each with a score and the reason for it. A model picks them and can miss one, so check the news items too." },
+  { term: "Good to know", detail: "Company tags cover the names AST recognises. Ownership can be incomplete, and market caps are approximate and undated." },
 ];
 
 /** The MCP server's tools, from the list the server itself registers. */
@@ -147,10 +173,12 @@ export const UNAUTHORIZED_EXAMPLE = json({
 });
 
 export const ERRORS: { status: string; meaning: string }[] = [
-  { status: "400", meaning: "A parameter has a bad value. /items also rejects any parameter it does not know, and names it." },
+  { status: "400", meaning: "A parameter has a bad value, or a name that /signals, /items or /brief does not know. The error says which one and what is accepted." },
   { status: "401", meaning: "The key is missing, unknown or revoked. The body says how to send one and where to get it." },
   { status: "403", meaning: "This needs your own key: a brief, or a signal by id from before the recent window." },
+  { status: "404", meaning: "Nothing with that id or name, or no such endpoint." },
   { status: "429", meaning: "Too many requests or briefs. The Retry-After header says how many seconds to wait." },
+  { status: "500", meaning: "Something failed on our side. Try again later." },
   { status: "502, 503", meaning: "The language model behind briefs failed or is unavailable. You get an error, never a made-up answer." },
 ];
 
@@ -169,6 +197,6 @@ export const LIMITS: string[] = [
   `Your own key: ${SELF_SERVE_RATE_LIMIT_RPM} requests a minute, and ${BRIEFS_PER_DAY} briefs a day for your account.`,
   `No key, or the demo key: ${VISITOR_REQUESTS_PER_MINUTE} requests a minute, and stories and signals from the last ${RECENT_DAYS} days.`,
   `Up to ${MAX_ACTIVE_KEYS} active keys per account. Revoke one to make another.`,
-  `Page size: up to ${maxLimit("/signals")} signals, ${maxLimit("/items")} items, and ${BRIEF_MAX} sources per brief.`,
-  "Data refreshes once a day: news at 08:00 UTC, signals from 08:15 UTC. Polling more often returns the same data, so please cache it.",
+  `Page size: up to ${maxLimit("/signals")} signals, ${maxLimit("/items")} items, and ${BRIEF_MAX} sources per brief. Over MCP, up to 50 signals and 100 items.`,
+  "Data refreshes once a day, from 08:00 UTC for news and 08:15 UTC for signals. A run can take over an hour. Polling more often returns the same data, so please cache it.",
 ];

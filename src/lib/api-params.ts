@@ -27,10 +27,44 @@ export function parseSignalType(raw: string | null): ParamResult<string | null> 
   return { ok: true, value: raw };
 }
 
-/** An ISO date or timestamp, e.g. 2026-12-01. Missing means no bound; anything Date cannot read is an error. */
+/**
+ * The 400 message for the first name a route does not accept, or null. An
+ * ignored name returns an unfiltered answer that looks like a filtered one.
+ */
+export function unknownParam(
+  names: Iterable<string>,
+  accepted: readonly string[],
+  hints: Record<string, string> = {}
+): string | null {
+  for (const name of names) {
+    if (accepted.includes(name)) continue;
+    return `Unknown parameter "${name}".${hints[name] ? ` ${hints[name]}` : ""} Accepted: ${accepted.join(", ")}`;
+  }
+  return null;
+}
+
+/** A score filter: missing means no filter; otherwise a number from 0 to 1. */
+export function parseScore(name: string, raw: string | null): ParamResult<number | null> {
+  if (raw === null || raw === "") return { ok: true, value: null };
+  const n = Number(raw);
+  if (!/^(\d+\.?\d*|\.\d+)$/.test(raw) || n > 1) {
+    return { ok: false, error: `${name} must be a number from 0 to 1; got "${raw}"` };
+  }
+  return { ok: true, value: n };
+}
+
+/** Starts with a year, month and day that exist. Date.parse alone also reads "week 5" and February 30. */
+export function isIsoDate(raw: string): boolean {
+  const day = /^\d{4}-\d{2}-\d{2}/.exec(raw)?.[0];
+  if (!day || Number.isNaN(Date.parse(raw))) return false;
+  const midnight = Date.parse(`${day}T00:00:00Z`);
+  return !Number.isNaN(midnight) && new Date(midnight).toISOString().startsWith(day);
+}
+
+/** An ISO date or timestamp, e.g. 2026-12-01. Missing means no bound; anything else is an error. */
 export function parseIsoDate(name: string, raw: string | null): ParamResult<string | null> {
   if (raw === null || raw === "") return { ok: true, value: null };
-  if (Number.isNaN(Date.parse(raw))) {
+  if (!isIsoDate(raw)) {
     return { ok: false, error: `${name} must be an ISO date, e.g. 2026-12-01; got "${raw}"` };
   }
   return { ok: true, value: raw };

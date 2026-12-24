@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  getSession: vi.fn(),
+  getUser: vi.fn(),
   authFrom: vi.fn(),
   capturedPrefsUpdate: null as Record<string, unknown> | null,
   serviceClient: { rpc: vi.fn(), from: vi.fn() } as {
@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/supabase-server", () => ({
   createAuthServerClient: vi.fn(async () => ({
-    auth: { getSession: mocks.getSession },
+    auth: { getUser: mocks.getUser },
     from: mocks.authFrom,
   })),
 }));
@@ -68,15 +68,15 @@ function patchRequest(body: Record<string, unknown>) {
   }) as never;
 }
 
-const session = () => ({
-  data: { session: { user: { id: "u1", email: "u@example.com" } } },
+const signedIn = () => ({
+  data: { user: { id: "u1", email: "u@example.com" } },
   error: null,
 });
 
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.capturedPrefsUpdate = null;
-  mocks.getSession.mockResolvedValue(session());
+  mocks.getUser.mockResolvedValue(signedIn());
   // Happy path: catalogue contains "mobile" and "AI".
   mocks.serviceClient.rpc.mockResolvedValue({
     data: [
@@ -89,7 +89,7 @@ beforeEach(() => {
 
 describe("PATCH /api/user/preferences — interest validation", () => {
   it("returns 401 when unauthenticated", async () => {
-    mocks.getSession.mockResolvedValue({ data: { session: null }, error: null });
+    mocks.getUser.mockResolvedValue({ data: { user: null }, error: null });
     wireAuthClient(null);
 
     const res = await PATCH(patchRequest({ interests: ["mobile"] }));

@@ -49,6 +49,18 @@ describe("splitOwnership", () => {
     expect(own.holdings.map((l) => l.entity.canonical_name)).toEqual(["Pipeworks"]);
   });
 
+  it("lists companies it controls before minority stakes", () => {
+    const own = splitOwnership(
+      JAGEX,
+      [
+        row({ owner_id: JAGEX, owned_id: CARLYLE, role: "minority" }),
+        row({ owner_id: JAGEX, owned_id: RUNESCAPE_CO, role: "controlling" }),
+      ],
+      names
+    );
+    expect(own.holdings.map((l) => l.entity.canonical_name)).toEqual(["Pipeworks", "Carlyle"]);
+  });
+
   it("drops rows whose other side has no name or an unknown role", () => {
     const own = splitOwnership(JAGEX, [row({ owner_id: "x" }), row({ role: "friend" })], names);
     expect(own.owners).toEqual([]);

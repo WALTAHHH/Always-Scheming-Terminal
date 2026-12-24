@@ -16,7 +16,7 @@ PostHog has been on the site for some time, recording first page loads and click
 | `filter_saved`, `filter_applied` | Saved filters used | `saved_count` on save |
 | `watchlist_changed` | A company followed or unfollowed | `action` |
 | `api_key_created` | A key made on the profile page | none |
-| `plan_interest` | A plan button sent its message | `plan`, `billing` |
+| `plan_interest` | A plan button sent its message | `plan`, `billing`, `from` (the page) |
 | `access_requested` | An access request sent | `from` |
 | `account_created` | A sign-up or an accepted invite | `how`: code or invite |
 | `api_request` | A REST call with a working key | `route`, `method`, `status`, `ok`, `duration_ms`, `user_agent`, `access` |
