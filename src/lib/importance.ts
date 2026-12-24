@@ -21,7 +21,9 @@ import type { StoryCluster } from "./cluster";
 const CATEGORY_WEIGHTS: Record<string, number> = {
   earnings: 0.30,
   "m-and-a": 0.30,
+  regulatory: 0.30,
   fundraising: 0.25,
+  sales: 0.20,
   analysis: 0.08,
   opinion: 0.04,
   podcast: 0.04,

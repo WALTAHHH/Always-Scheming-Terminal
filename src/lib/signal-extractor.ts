@@ -30,7 +30,7 @@ export interface ItemForGate {
  * Determine if an item should have a signal extracted.
  *
  * Gate fires if:
- * - importance_score >= 0.4 AND category is one of [earnings, m-and-a, fundraising, layoffs, leadership, regulatory]
+ * - importance_score >= 0.4 AND category is one of [earnings, m-and-a, fundraising, layoffs, leadership, regulatory, sales]
  * - OR: at least one entity is resolved (company tag with entity_id) AND category is not null
  */
 export function shouldExtractSignal(
@@ -39,7 +39,7 @@ export function shouldExtractSignal(
   hasResolvedEntity: boolean
 ): boolean {
   const categories = item.tags.category || [];
-  const highValueCategories = ["earnings", "m-and-a", "fundraising", "layoffs", "leadership", "regulatory"];
+  const highValueCategories = ["earnings", "m-and-a", "fundraising", "layoffs", "leadership", "regulatory", "sales"];
 
   // Path 1: High importance + high value category
   if (importanceScore >= 0.4 && categories.some((cat) => highValueCategories.includes(cat))) {
