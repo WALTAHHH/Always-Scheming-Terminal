@@ -15,7 +15,7 @@ A developer had to piece AST together from `llms.txt`, `/api-explorer`, the Open
 - `robots.txt` repeats the rule for each named crawler, because a crawler follows only its own group. A crawler that obeys it never sees the `noindex`, so a search engine could still list the bare address if another site links to it.
 - Claude Desktop goes through the `mcp-remote` package, because its config file starts local commands. The page shows it only since the bridge listed all 7 tools against the live site (2026-12-21); every snippet shown has to be run that way.
 - `/signals` answers without a key, so the quickstart adds an `/items` call that shows whether a key works.
-- The MCP setups are tabs and the two reference lists start closed (2026-12-24), because the page was too long to scroll. All of it stays in the HTML, so an agent that reads the source misses nothing.
+- The MCP setups are tabs, and every section is a drop-down with only the quickstart open at first (2026-12-24, Matt's ask), because the page was too long to scroll. All of it stays in the HTML, so an agent that reads the source misses nothing. A link such as `/developers#errors` opens its section (`OpenLinkedSection.tsx`).
 
 ## Alternatives
 - Write `mcp.json` with a build script: one more step to run and remember, where a failing test says the same thing.
