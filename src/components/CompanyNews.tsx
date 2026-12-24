@@ -103,9 +103,12 @@ export default function CompanyNews({ news, onRetry }: { news: NewsState; onRetr
   const refocus = useRef<"more" | "retry" | null>(null);
   useEffect(() => {
     if (!refocus.current || status === "loading") return;
-    const links = coverage.current?.querySelectorAll<HTMLElement>("a, button");
-    links?.[refocus.current === "more" ? STORIES_SHOWN : 0]?.focus();
+    const more = refocus.current === "more";
     refocus.current = null;
+    // The reader may have moved on while a retry loaded.
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const links = coverage.current?.querySelectorAll<HTMLElement>("a, button");
+    links?.[more ? STORIES_SHOWN : 0]?.focus();
   }, [status, all]);
   const shown = all ? stories : stories.slice(0, STORIES_SHOWN);
 

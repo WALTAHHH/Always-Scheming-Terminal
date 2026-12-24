@@ -48,6 +48,7 @@ describe("company drawer order", () => {
     open(company());
     await screen.findByText("Story 5");
     expect(screen.queryByText("Story 6")).toBeNull();
+    screen.getByRole("button", { name: "Show 2 more" }).focus();
     fireEvent.click(screen.getByRole("button", { name: "Show 2 more" }));
     screen.getByText("Story 7");
     expect(document.activeElement?.textContent).toContain("Story 6");
@@ -66,6 +67,7 @@ describe("company drawer order", () => {
     const again = await screen.findByRole("button", { name: "Try again" });
     expect(screen.queryByText(/No stories/)).toBeNull();
     news = () => Response.json({ signals: [], stories: [story(1)] });
+    again.focus();
     fireEvent.click(again);
     await screen.findByText("Story 1");
     expect(document.activeElement?.textContent).toContain("Story 1");
@@ -93,10 +95,26 @@ describe("company drawer chart", () => {
     await screen.findByText("High $95.00");
     stock = () => Response.json({ quote: null, history: [], error: "busy" }, { status: 429 });
     fireEvent.click(screen.getByRole("button", { name: "1Y" }));
-    await screen.findByText("No price history for this range.");
+    await screen.findByText(/Price history didn't load/);
     expect(screen.queryByTestId("drawer-range-return")).toBeNull();
     expect(screen.queryByText("High $95.00")).toBeNull();
     // The price itself is still good.
+    screen.getByText("$90.00");
+    stock = () => Response.json({ quote, history, fx: null });
+    fireEvent.click(screen.getByRole("button", { name: "1Y" }));
+    await screen.findByText("High $95.00");
+  });
+
+  it("drops the hovered price when the range changes", async () => {
+    open(company());
+    await screen.findByText("High $95.00");
+    const chart = document.querySelector('[data-testid="drawer-chart-box"] svg[viewBox]')!;
+    chart.getBoundingClientRect = () => ({ left: 0, width: 100 }) as DOMRect;
+    fireEvent.mouseMove(chart, { clientX: 1 });
+    await screen.findByText("$60.00");
+    stock = () => Response.json({ quote: null, history: [] }, { status: 429 });
+    fireEvent.click(screen.getByRole("button", { name: "1Y" }));
+    await screen.findByText(/Price history didn't load/);
     screen.getByText("$90.00");
   });
 

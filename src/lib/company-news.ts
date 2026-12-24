@@ -62,16 +62,17 @@ export async function loadCompanyNews(
 
   const since = now - SIGNAL_DAYS * 86_400_000;
   const recentIds = items.filter((i) => i.published_at && Date.parse(i.published_at) >= since).map((i) => i.id);
-  const signals = recentIds.length ? await loadSignals(db, recentIds, now) : [];
+  const { signals, reported } = recentIds.length ? await loadSignals(db, recentIds, now) : NO_SIGNALS;
 
-  // A story shown as a signal is not repeated in the list below it, linked to
-  // it or only alike in title (shapeSignals merges both).
+  // A story shown as a signal is not repeated in the list below it, nor is
+  // another signal that was merged into it for its title. Ordinary stories are
+  // not compared by title: one company's headlines are too alike for that.
   const signalUrls = new Set(signals.map((s) => s.url));
   const signalItems = items.filter((i) => signalUrls.has(i.url));
-  const alike = (item: FeedItem) => signalItems.some((s) => clusterItems([s, item]).length === 1);
+  const merged = (item: FeedItem) => reported.has(item.id) && signalItems.some((s) => clusterItems([s, item]).length === 1);
   const stories = groupByStory(items)
     .map(({ lead, related }) => ({ lead, all: [lead, ...related] }))
-    .filter(({ all }) => !all.some((i) => signalUrls.has(i.url) || alike(i)))
+    .filter(({ all }) => !all.some((i) => signalUrls.has(i.url) || merged(i)))
     .slice(0, STORIES_SENT)
     .map(({ lead, all }) => ({
       id: lead.id,
@@ -84,8 +85,15 @@ export async function loadCompanyNews(
   return { signals, stories };
 }
 
+interface LoadedSignals {
+  signals: CompanySignal[];
+  /** Ids of every item that has a signal, shown or not. */
+  reported: Set<string>;
+}
+const NO_SIGNALS: LoadedSignals = { signals: [], reported: new Set() };
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function loadSignals(db: any, contentIds: string[], now: number): Promise<CompanySignal[]> {
+async function loadSignals(db: any, contentIds: string[], now: number): Promise<LoadedSignals> {
   const { data, error } = await db
     .from("signals")
     .select(SIGNAL_SELECT)
@@ -93,12 +101,13 @@ async function loadSignals(db: any, contentIds: string[], now: number): Promise<
     .gte("investment_relevance_score", MIN_RELEVANCE);
   if (error) throw new Error(`company signals: ${error.message}`);
   const rows = (data ?? []) as RawSignalRow[];
-  if (!rows.length) return [];
+  if (!rows.length) return NO_SIGNALS;
   const nobody = new Set<string>();
-  return shapeSignals(rows, { storySizes: await loadStorySizes(db, rows) })
+  const signals = shapeSignals(rows, { storySizes: await loadStorySizes(db, rows) })
     .sort((a, b) => rankSignal(b, now, nobody) - rankSignal(a, now, nobody))
     .slice(0, SIGNALS_SHOWN)
     .map(({ id, signal_type, summary, reasoning, url, published_at, report_count }) => ({
       id, signal_type, summary, reasoning, url, published_at, report_count,
     }));
+  return { signals, reported: new Set(rows.flatMap((r) => r.content?.id ?? [])) };
 }

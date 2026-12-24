@@ -64,6 +64,15 @@ describe("loadCompanyNews", () => {
     expect(news.stories.map((s) => s.id)).toEqual(["c"]);
   });
 
+  it("keeps an ordinary story that only shares words with a signal", async () => {
+    const pairs = [["Epic Games sues Apple", "Epic Games buys studio"], ["Unity raises prices", "Unity raises guidance"]];
+    for (const [shown, other] of pairs) {
+      const a = item("a", { title: shown }), b = item("b", { title: other });
+      const news = await loadCompanyNews(db({ content: [ok([a, b]), ok([])], signals: ok([signal("a", a)]) }), "e", NOW);
+      expect(news.stories.map((s) => s.title)).toEqual([other]);
+    }
+  });
+
   it("asks for signals only on the last 30 days and shows three at most", async () => {
     const recent = ["Alpha buys studio", "Beta cuts jobs", "Gamma raises prices", "Delta opens office"].map((title, i) => item(`r${i}`, { title, published_at: day(i * 5 + 1) }));
     const old = item("old", { published_at: day(45) });

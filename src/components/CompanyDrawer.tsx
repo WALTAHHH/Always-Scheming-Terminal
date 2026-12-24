@@ -152,6 +152,8 @@ const NEWS_MARKER_HOVER_PX = 9;
 const NEWS_MARKER_HIT_PX = 16;
 const NEWS_MARKER_OUTLINE = "#0d1117";
 
+const NO_HISTORY: StockHistory[] = [];
+
 // ── News marker type ──
 interface NewsMarker {
   date: string;
@@ -634,6 +636,8 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
   const [loading, setLoading] = useState(false);
   // A price request for this company has finished, well or badly.
   const [stockSettled, setStockSettled] = useState(false);
+  const [stockFailed, setStockFailed] = useState(false);
+  const [stockAttempt, setStockAttempt] = useState(0);
   const [chartRange, setChartRange] = useState<ChartRange>(DEFAULT_CHART_RANGE);
   const [hoverPrice, setHoverPrice] = useState<number | null>(null);
   const [hoverDate, setHoverDate] = useState<string | null>(null);
@@ -724,6 +728,8 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
     setStockData(null);
     setStockSettled(false);
     prevHistoryRef.current = [];
+    setHoverPrice(null);
+    setHoverDate(null);
   }, [companyData?.id, companyName]);
 
   useEffect(() => {
@@ -739,10 +745,14 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
         const config = RANGE_CONFIG[chartRange];
         const res = await fetch(`/api/stock/${companyData.ticker}?range=${config.range}`);
         const data = await res.json();
+        if (!current) return;
+        setStockFailed(!res.ok || !data.quote);
         // A range that fails keeps the price already shown.
-        if (current) setStockData((prev) => (data.quote ? data : { ...data, quote: prev?.quote ?? null, fx: prev?.fx ?? null }));
+        setStockData((prev) => (data.quote ? data : { ...data, quote: prev?.quote ?? null, fx: prev?.fx ?? null }));
       } catch {
-        if (current) setStockData((prev) => prev && { ...prev, history: [] });
+        if (!current) return;
+        setStockFailed(true);
+        setStockData((prev) => prev && { ...prev, history: [] });
       } finally {
         if (current) {
           setLoading(false);
@@ -756,7 +766,7 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
     return () => {
       current = false;
     };
-  }, [companyData, chartRange]);
+  }, [companyData, chartRange, stockAttempt]);
 
   // Keyboard shortcuts for chart ranges
   useEffect(() => {
@@ -840,7 +850,11 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
   }, [companyData?.id, isAuthed, isWatched, watchPending]);
 
   const handleRangeChange = (newRange: ChartRange) => {
-    if (newRange === chartRange) return;
+    // Picking the same range again retries it when it failed.
+    if (newRange === chartRange && !stockFailed) return;
+    setHoverPrice(null);
+    setHoverDate(null);
+    if (newRange === chartRange) setStockAttempt((n) => n + 1);
     setPendingRange(newRange);
     setChartRange(newRange);
   };
@@ -851,7 +865,7 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
   const fx: FxRate | null = stockData?.fx ?? null;
   // The last range's line stays up only while the next one loads (no flicker).
   const rangeLoading = loading || pendingRange !== null;
-  const history = stockData?.history?.length ? stockData.history : rangeLoading ? prevHistoryRef.current : [];
+  const history = stockData?.history?.length ? stockData.history : rangeLoading ? prevHistoryRef.current : NO_HISTORY;
   const isPositive = (quote?.change ?? 0) >= 0;
 
   // ── Optional USD view (t_4ced94a8) ──
@@ -1071,7 +1085,7 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
                     the range buttons below (that swallowed clicks). */}
                 <div className="relative h-44 sm:h-52" data-testid="drawer-chart-box">
                   {chartMissing ? (
-                    <p className="flex h-full items-center justify-center text-xs text-ast-muted">No price history for this range.</p>
+                    <p className="flex h-full items-center justify-center text-xs text-ast-muted">{stockFailed ? "Price history didn't load. Pick a range to try again." : "No price history for this range."}</p>
                   ) : (
                     <InteractiveChart
                       history={chartHistory}
@@ -1096,8 +1110,8 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
                     </>
                   )}
                 </div>
-                {showFigures && (
-                  <div className="mt-1 flex justify-between text-[11px] text-ast-muted">
+                {chartHistory.length > 1 && (
+                  <div className={`mt-1 flex justify-between text-[11px] text-ast-muted ${showFigures ? "" : "invisible"}`}>
                     <span>{formatChartDate(chartHistory[0].date, chartRange)}</span>
                     {storiesInRange && (
                       <span>
