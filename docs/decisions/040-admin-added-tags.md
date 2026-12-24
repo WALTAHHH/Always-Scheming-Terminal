@@ -1,4 +1,4 @@
-# 039: Admins add tags from AI suggestions, stored in a table
+# 040: Admins add tags from AI suggestions, stored in a table
 
 Date: 2026-12-24. Matt asked for a way to suggest new tags from untagged items and loose fits, and for the next step to be covered: accepting a suggestion, or accepting it under another name.
 

@@ -26,7 +26,7 @@ export async function GET(request: Request) {
   const limit = parseLimit(searchParams.get("limit"), DEFAULT_STORIES, MAX_STORIES);
   if (!limit.ok) return badRequest(limit.error);
   const rawTheme = searchParams.get("theme");
-  // Admin-added themes (decision 039) are read only when a theme was asked for.
+  // Admin-added themes (decision 040) are read only when a theme was asked for.
   const addedThemes = rawTheme
     ? Object.keys(
         (await getActiveTaxonomy(createClient<Database>(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } }))).themes

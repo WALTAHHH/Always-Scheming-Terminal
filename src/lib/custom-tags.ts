@@ -10,7 +10,7 @@ import {
 export * from "./custom-tags-shared";
 
 /**
- * Tags an admin added from the Admin > Tags suggestions (decision 039).
+ * Tags an admin added from the Admin > Tags suggestions (decision 040).
  * Built-in tags stay in code (tagger.ts); these live in the custom_tags table
  * (migration 044) so an admin can add, rename or remove one without a deploy.
  * Only themes and categories can be added: platforms are a fixed list.

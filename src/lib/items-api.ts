@@ -90,7 +90,7 @@ export function itemsCursorFilter(c: ItemsCursor): string {
 
 /**
  * Theme filter: missing means no filter; unknown values are an error that
- * lists the known ones. `extra` is the themes an admin added (decision 039).
+ * lists the known ones. `extra` is the themes an admin added (decision 040).
  */
 export function parseTheme(raw: string | null, extra: readonly string[] = []): ParamResult<string | null> {
   if (raw === null || raw === "") return { ok: true, value: null };
