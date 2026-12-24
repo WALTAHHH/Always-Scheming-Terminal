@@ -35,6 +35,7 @@ describe("checkChanges", () => {
     ["billions where the source has millions", { after: "Now $1.6013 billion." }],
     ["millions where the source has billions", { before: "Was $1,390M." }],
     ["millions rounded from a table in thousands", { after: "Now $596.6M." }],
+    ["the three-digit rounding the prompt asks for", { after: "Now $597 million." }],
     ["billions rounded from a table in millions", { after: "Now $2.65 billion." }],
     ["a zero, which tables print as a dash", { after: "Guided to $0 million." }],
     ["extra zeros after the decimal point", { after: "Down 12.50%." }],
