@@ -67,12 +67,16 @@ describe("parseTheme", () => {
   });
 });
 
-describe("OpenAPI theme enum", () => {
-  it("lists exactly the themes the API accepts", async () => {
+describe("OpenAPI theme parameter", () => {
+  it("names every built-in theme and has no closed enum, since admins can add themes", async () => {
     const { readFileSync } = await import("node:fs");
     const { KNOWN_THEMES } = await import("./tagger");
     const spec = JSON.parse(readFileSync("public/api/v1/openapi.json", "utf-8"));
-    const param = spec.paths["/items"].get.parameters.find((p: { name: string }) => p.name === "theme");
-    expect([...param.schema.enum].sort()).toEqual([...KNOWN_THEMES].sort());
+    for (const path of ["/items", "/new-stories"]) {
+      const param = spec.paths[path].get.parameters.find((p: { name: string }) => p.name === "theme");
+      expect(param.schema.enum, path).toBeUndefined();
+      const listed = /Built-in themes: ([^.]+)\./.exec(param.description)![1].split(", ");
+      expect(listed.sort(), path).toEqual([...KNOWN_THEMES].sort());
+    }
   });
 });

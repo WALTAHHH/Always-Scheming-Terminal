@@ -29,6 +29,7 @@ export const maxDuration = 60;
  */
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MISSING = "The tags table is missing. Run migration 044.";
 
 function failed(error: { code?: string; message: string }) {
@@ -150,6 +151,7 @@ export async function DELETE(req: NextRequest) {
   if (auth instanceof NextResponse) return auth;
   const id = req.nextUrl.searchParams.get("id");
   if (!id) return bad("id is required");
+  if (!UUID.test(id)) return bad("No such tag", 404);
   const { data, error } = await createServerClient().rpc("admin_remove_custom_tag", { p_id: id });
   if (error) {
     if (/not found/.test(error.message)) return bad("No such tag", 404);

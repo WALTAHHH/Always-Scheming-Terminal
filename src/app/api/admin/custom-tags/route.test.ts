@@ -125,9 +125,15 @@ describe("/api/admin/custom-tags", () => {
     expect(m.calls.find((c) => c[0] === "rpc")).toBeUndefined();
   });
 
+  it("answers 404 for an id that is not a uuid, without calling the database", async () => {
+    expect((await DELETE(req("DELETE", undefined, "?id=nope"))).status).toBe(404);
+    expect(m.calls).toEqual([]);
+  });
+
   it("removes a tag from every item through the database function", async () => {
-    const res = await DELETE(req("DELETE", undefined, "?id=t1"));
+    const id = "11111111-2222-3333-4444-555555555555";
+    const res = await DELETE(req("DELETE", undefined, `?id=${id}`));
     expect(await res.json()).toEqual({ ok: true, removed: 3 });
-    expect(m.calls).toContainEqual(["rpc", "admin_remove_custom_tag", { p_id: "t1" }]);
+    expect(m.calls).toContainEqual(["rpc", "admin_remove_custom_tag", { p_id: id }]);
   });
 });
