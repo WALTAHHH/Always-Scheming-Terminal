@@ -255,12 +255,12 @@ describe("CompanyDrawer 'Show in USD' toggle (t_4ced94a8)", () => {
   });
 
   it("converts price, change, market cap, 52W range and chart via the shared helper", () => {
-    expect(source).toContain('import { resolveUsdDisplay, type FxRate } from "@/lib/fx"');
+    expect(source).toContain('import { marketCapRate, resolveUsdDisplay, type FxRate } from "@/lib/fx"');
     expect(source).toContain("resolveUsdDisplay(quote?.currency, showUsd, fx)");
     // Every displayed figure is scaled by the resolved rate, not the raw value.
     expect(source).toContain("(quote?.price ?? 0) * rate");
     expect(source).toContain("(quote?.change ?? 0) * rate");
-    expect(source).toContain("(quote?.marketCap ?? 0) * rate");
+    expect(source).toContain("(quote?.marketCap ?? 0) * marketCapRate(quote?.currency, display)");
     expect(source).toContain("(quote?.fiftyTwoWeekHigh ?? 0) * rate");
     expect(source).toContain("(quote?.fiftyTwoWeekLow ?? 0) * rate");
     // Chart history is converted before it reaches the chart.

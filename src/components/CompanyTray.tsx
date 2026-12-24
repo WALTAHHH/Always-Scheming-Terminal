@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from "react"
 import { createPortal } from "react-dom";
 import { fetchEntityByAlias, type EntityData } from "@/lib/entity-client";
 import type { FeedItem } from "@/lib/database.types";
+import { marketCapUsd, type FxRate } from "@/lib/fx";
 import { CompanyList } from "./CompanyList";
 
 interface CompanyTrayProps {
@@ -51,6 +52,7 @@ interface StockData {
   quote: StockQuote | null;
   history: StockHistory[];
   loading: boolean;
+  fx?: FxRate | null;
 }
 
 function formatCurrency(value: number, currency: string = "USD"): string {
@@ -506,15 +508,15 @@ export function CompanyTray({ items, variant = "list" }: CompanyTrayProps) {
         try {
           const res = await fetch(`/api/stock/${ticker}?range=${config.range}&interval=${config.interval}`);
           const data = await res.json();
-          return { ticker, quote: data.quote || null, history: data.history || [] };
+          return { ticker, quote: data.quote || null, history: data.history || [], fx: data.fx ?? null };
         } catch {
-          return { ticker, quote: null, history: [] };
+          return { ticker, quote: null, history: [], fx: null };
         }
       })
     ).then((results) => {
       const updates: Record<string, StockData> = {};
       for (const r of results) {
-        updates[r.ticker] = { quote: r.quote, history: r.history, loading: false };
+        updates[r.ticker] = { quote: r.quote, history: r.history, loading: false, fx: r.fx };
       }
       setStockDataMap((prev) => ({ ...prev, ...updates }));
     });
@@ -554,7 +556,9 @@ export function CompanyTray({ items, variant = "list" }: CompanyTrayProps) {
     for (const stock of validStocks) {
       priceMaps[stock.ticker] = {};
       // Prefer live API market cap, fall back to market_cap_b from entities table
-      const apiMcap = stock.stockData.quote?.marketCap || 0;
+      // Both in USD, so a company quoted in HKD is not counted as if in dollars.
+      const quote = stock.stockData.quote;
+      const apiMcap = marketCapUsd(quote?.marketCap, quote?.currency, stock.stockData.fx) ?? 0;
       const staticMcap = (stock.companyData.market_cap_b || 0) * 1e9;
       marketCaps[stock.ticker] = apiMcap > 0 ? apiMcap : (staticMcap || 1e9);
       
