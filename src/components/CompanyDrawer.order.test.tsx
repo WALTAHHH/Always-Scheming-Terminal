@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { CompanyDrawerPortal, DrawerContent, openCompanyDrawer } from "./CompanyDrawer";
+import { earningsComparisonFor } from "@/lib/earnings-written";
 import type { EntityData } from "@/lib/entity-client";
 
 vi.mock("@/lib/supabase", () => ({
@@ -27,7 +28,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     if (url.startsWith("/api/company-news")) return news();
     if (url.startsWith("/api/stock")) return stock();
-    return Response.json({ comparison: null });
+    return Response.json({ comparison: earningsComparisonFor("RBLX"), locked: null });
   }));
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -46,6 +47,7 @@ describe("company drawer order", () => {
   it("reads price, signals, coverage, chart, then the letter changes", async () => {
     open(company());
     await screen.findByText("Regulator sues");
+    await screen.findByTestId("drawer-earnings-changes");
     const ids = [...document.querySelectorAll("[data-testid]")].map((e) => e.getAttribute("data-testid"));
     const order = ["drawer-price", "drawer-signals", "drawer-coverage", "drawer-chart-section", "drawer-earnings-changes"];
     expect(ids.filter((id) => order.includes(id!))).toEqual(order);
