@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { requireAdmin } from "@/lib/admin-auth";
 import { hasValidCronSecret, chainDepth, chainHeaders, shouldChain } from "@/lib/cron-auth";
+import { isRepeatSignal } from "@/lib/signal-dedup";
 import { fanOutAlerts, sendWeeklyDigests, type WeeklyDigestResult } from "@/lib/alerts";
 import {
   loadCompanyContext,
@@ -45,66 +46,6 @@ function getServiceClient() {
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
     { auth: { persistSession: false } }
   );
-}
-
-async function checkDuplicateSignal(
-  supabase: ReturnType<typeof getServiceClient>,
-  companies: string[],
-  entityIds: string[],
-  signalType: string
-): Promise<boolean> {
-  if (companies.length === 0) return false;
-
-  // Get the last 48 hours timestamp
-  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-
-  // Step 1: Find recent signals (last 7 days) with the same signal_type
-  const { data: recentSignals, error } = await supabase
-    .from("signals")
-    .select("content_id")
-    .eq("signal_type", signalType)
-    .gte("created_at", sevenDaysAgo)
-
-  if (error) {
-    console.error("Deduplication query (step 1) failed:", error);
-    return false;
-  }
-
-  if (!recentSignals || recentSignals.length === 0) {
-    return false;
-  }
-
-  // Step 2: Get company content_tags for those content_ids
-  const signalItemIds = recentSignals.map((s) => s.content_id);
-  const { data: companyTags, error: tagsError } = await supabase
-    .from("content_tags")
-    .select("value, content_id, entity_id")
-    .in("content_id", signalItemIds)
-    .eq("dimension", "company");
-
-  if (tagsError) {
-    console.error("Deduplication query (step 2) failed:", tagsError);
-    return false;
-  }
-
-  if (!companyTags || companyTags.length === 0) {
-    return false;
-  }
-
-  // Step 3: Check for company overlap
-  const newKeys = new Set([
-    ...entityIds.map((id) => `eid:${id}`),
-    ...companies.map((c) => `name:${c.toLowerCase()}`),
-  ]);
-  const existingKeys = new Set(
-    companyTags.map((t: any) =>
-      t.entity_id ? `eid:${t.entity_id}` : `name:${t.value.toLowerCase()}`
-    )
-  );
-  for (const key of Array.from(newKeys)) {
-    if (existingKeys.has(key)) return true;
-  }
-  return false;
 }
 
 async function checkDuplicateSummary(
@@ -200,13 +141,14 @@ async function runExtraction(depth: number) {
       .eq("dimension", "company")
       .not("entity_id", "is", null);
     const entityIds = (itemTags || []).map((t: any) => t.entity_id);
+    const dedupItem = { id: item.id, companies, entityIds };
 
-    // Pre-dedup: skip Gemini if company already has a recent signal of a likely type
+    // Pre-dedup: skip Gemini if a recent signal of a likely type already covers this story
     const likelyTypes = inferLikelySignalTypes(categories);
     if (likelyTypes.length > 0) {
       let preDeduped = false;
       for (const type of likelyTypes) {
-        const preDedup = await checkDuplicateSignal(supabase, companies, entityIds, type);
+        const preDedup = await isRepeatSignal(supabase, dedupItem, type);
         if (preDedup) {
           results.push({ id: item.id, title: item.title.slice(0, 60), status: "deduped", detail: `Pre-dedup: ${type}` });
           await supabase.from("content").update({ signals_extracted_at: new Date().toISOString() }).eq("id", item.id);
@@ -238,7 +180,7 @@ async function runExtraction(depth: number) {
     const signal = scoredResult.scored;
 
     // Deduplication based on actual signal_type (post-Gemini)
-    const isDuplicate = await checkDuplicateSignal(supabase, companies, entityIds, signal.signal_type);
+    const isDuplicate = await isRepeatSignal(supabase, dedupItem, signal.signal_type);
     if (isDuplicate) {
       results.push({ id: item.id, title: item.title.slice(0, 60), status: "deduped", detail: `Duplicate for ${signal.signal_type}` });
       await supabase.from("content").update({ signals_extracted_at: new Date().toISOString() }).eq("id", item.id);
