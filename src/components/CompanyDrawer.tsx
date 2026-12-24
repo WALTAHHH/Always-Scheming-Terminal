@@ -8,7 +8,7 @@ import { notifyWatchlistChanged } from "@/lib/watchlist";
 import { track } from "@/lib/analytics";
 import { createAuthBrowserClient } from "@/lib/supabase";
 import type { StockResponse, StockHistory } from "@/app/api/stock/[ticker]/route";
-import { resolveUsdDisplay, type FxRate } from "@/lib/fx";
+import { marketCapRate, resolveUsdDisplay, type FxRate } from "@/lib/fx";
 import type { CompanyStory } from "@/lib/company-news";
 import { rangeChangePercent } from "@/lib/companies-list";
 import { controllingOwner } from "@/lib/ownership";
@@ -880,7 +880,7 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
 
   const displayPrice = (quote?.price ?? 0) * rate;
   const displayChange = (quote?.change ?? 0) * rate;
-  const displayMarketCap = (quote?.marketCap ?? 0) * rate;
+  const displayMarketCap = (quote?.marketCap ?? 0) * marketCapRate(quote?.currency, display);
   const displayHigh = (quote?.fiftyTwoWeekHigh ?? 0) * rate;
   const displayLow = (quote?.fiftyTwoWeekLow ?? 0) * rate;
   const displayPreviousClose =
@@ -983,9 +983,11 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
                       ) : (
                         <span className="text-ast-muted text-sm">{hoverDate}</span>
                       )}
-                      <span className="text-xs text-ast-muted">
-                        Cap <span className="text-ast-text">{formatMarketCap(displayMarketCap, display.currency)}</span>
-                      </span>
+                      {displayMarketCap > 0 && (
+                        <span className="text-xs text-ast-muted">
+                          Cap <span className="text-ast-text">{formatMarketCap(displayMarketCap, display.currency)}</span>
+                        </span>
+                      )}
                       <span className="text-xs text-ast-muted">
                         52W{" "}
                         <span className="text-ast-text">

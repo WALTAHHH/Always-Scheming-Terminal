@@ -261,3 +261,32 @@ describe("ticker aliases", () => {
     expect(names("NIANTIC SPATIAL raises funds", [NIANTIC_SPATIAL])).toEqual(["Niantic Spatial"]);
   });
 });
+
+describe("abbreviation aliases", () => {
+  const abbreviation = (alias: string, name: string): AliasCandidate => ({
+    alias,
+    entity_id: `ent-${name}`,
+    canonical_name: name,
+    entity_type: "company",
+    alias_type: "abbreviation",
+  });
+  const ALIASES = [abbreviation("NC", "NCSoft"), abbreviation("SIE", "Sony Interactive Entertainment")];
+  const names = (text: string) => resolveAliasMatches(text, ALIASES).map((m) => m.canonical_name);
+
+  it("finds NC as a company", () => {
+    expect(names("NC to acquire Scrambly for $126m to expand mobile casual business")).toEqual(["NCSoft"]);
+    expect(names("Results from Krafton, NC and Netmarble")).toEqual(["NCSoft"]);
+    expect(names("NC's subsidiary VeroPlay")).toEqual(["NCSoft"]);
+  });
+
+  it("skips the state, the film rating and other cases", () => {
+    expect(names("Epic Games, based in Cary, NC, sued Apple")).toEqual([]);
+    expect(names("The film got an NC-17 rating")).toEqual([]);
+    expect(names("nc files on the disk")).toEqual([]);
+    expect(names("Wie sie spielen")).toEqual([]);
+  });
+
+  it("still finds the company in a story that also names the state", () => {
+    expect(names("From Raleigh, NC: NC opens a studio")).toEqual(["NCSoft"]);
+  });
+});

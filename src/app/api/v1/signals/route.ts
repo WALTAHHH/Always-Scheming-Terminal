@@ -4,30 +4,50 @@ import type { Database } from "@/lib/database.types";
 import { loadStorySizes, shapeSignals, SIGNAL_SELECT, type RawSignalRow } from "@/lib/signals-api";
 import { requireSignalAccess } from "@/lib/api-auth";
 import { hiddenRange, recentOnlyNotice, recentStart } from "@/lib/api-limits";
-import { parseLimit, parseSignalType } from "@/lib/api-params";
+import { parseIsoDate, parseLimit, parseScore, parseSignalType, unknownParam } from "@/lib/api-params";
+import { resolveCompany, rowsTaggedWith, unknownCompanyParam } from "@/lib/company-lookup";
 
 export const runtime = "nodejs";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 
+const SIGNALS_PARAMS = ["limit", "min_score", "signal_type", "company", "since", "until"];
+
+const badRequest = (error: string) => NextResponse.json({ error }, { status: 400 });
+
 export async function GET(request: Request) {
   const access = await requireSignalAccess(request);
   if (access instanceof NextResponse) return access;
 
   const { searchParams } = new URL(request.url);
+  const unknown = unknownParam(searchParams.keys(), SIGNALS_PARAMS, {
+    type: "Use signal_type.",
+    date_from: "Use since.",
+    date_to: "Use until.",
+    entity: "Use company.",
+  });
+  if (unknown) return badRequest(unknown);
   const limitParam = parseLimit(searchParams.get("limit"), 50, 200);
-  if (!limitParam.ok) return NextResponse.json({ error: limitParam.error }, { status: 400 });
+  if (!limitParam.ok) return badRequest(limitParam.error);
   const typeParam = parseSignalType(searchParams.get("signal_type"));
-  if (!typeParam.ok) return NextResponse.json({ error: typeParam.error }, { status: 400 });
+  if (!typeParam.ok) return badRequest(typeParam.error);
+  const scoreParam = parseScore("min_score", searchParams.get("min_score"));
+  if (!scoreParam.ok) return badRequest(scoreParam.error);
+  const sinceParam = parseIsoDate("since", searchParams.get("since"));
+  if (!sinceParam.ok) return badRequest(sinceParam.error);
+  const untilParam = parseIsoDate("until", searchParams.get("until"));
+  if (!untilParam.ok) return badRequest(untilParam.error);
   const limit = limitParam.value;
   const signalType = typeParam.value;
-  const minScore = parseFloat(searchParams.get("min_score") || "0.3");
-  const company = searchParams.get("company") || null;
-  const sinceParam = searchParams.get("since") || null;
-  const since = access.recentOnly ? recentStart(sinceParam) : sinceParam;
-  const until = searchParams.get("until") || null;
+  const minScore = scoreParam.value ?? 0.3;
+  const since = access.recentOnly ? recentStart(sinceParam.value) : sinceParam.value;
+  const until = untilParam.value;
   const supabase = createClient<Database>(supabaseUrl, supabaseKey);
+
+  const companyName = searchParams.get("company");
+  const company = companyName ? await resolveCompany(supabase, companyName) : null;
+  if (companyName && !company) return badRequest(unknownCompanyParam(companyName));
 
   let query = supabase
     .from("signals")
@@ -35,25 +55,26 @@ export async function GET(request: Request) {
     .gte("investment_relevance_score", minScore);
 
   if (signalType) query = query.eq("signal_type", signalType);
-  // Without their own key, older rows are read too, only to count them in the notice.
-  if (since && !access.recentOnly) query = query.gte("content.published_at", since);
-  if (until) query = query.lte("content.published_at", until);
 
+  // Company and dates are matched after the read, so read past the page size:
+  // otherwise a match older than the newest `limit` signals is missed.
+  const filtered = Boolean(company || since || until);
   const { data: signalsData, error: signalsError } = await query
     .order("created_at", { ascending: false })
-    .limit(limit);
+    .limit(filtered ? 500 : limit);
 
   if (signalsError) {
     return NextResponse.json({ error: signalsError.message }, { status: 500 });
   }
 
-  const rows = (signalsData ?? []) as unknown as RawSignalRow[];
+  let rows = (signalsData ?? []) as unknown as RawSignalRow[];
+  if (company) rows = rowsTaggedWith(rows, company.id);
   const storySizes = await loadStorySizes(supabase, rows);
-  const signalsWithDetails = shapeSignals(rows, { company, since, until, storySizes });
+  const signalsWithDetails = shapeSignals(rows, { since, until, storySizes }).slice(0, limit);
 
-  const hidden = access.recentOnly ? hiddenRange(sinceParam) : null;
+  const hidden = access.recentOnly ? hiddenRange(sinceParam.value) : null;
   const older = hidden
-    ? shapeSignals(rows, { company, since: hidden.from, until: until && Date.parse(until) < Date.parse(hidden.before) ? until : hidden.before }).length
+    ? shapeSignals(rows, { since: hidden.from, until: until && Date.parse(until) < Date.parse(hidden.before) ? until : hidden.before }).length
     : 0;
 
   return NextResponse.json({

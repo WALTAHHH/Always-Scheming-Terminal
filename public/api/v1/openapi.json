@@ -3,7 +3,7 @@
   "info": {
     "title": "Always Scheming Terminal API",
     "version": "1.0.0",
-    "description": "REST API for Always Scheming Terminal (AST): gaming-industry news, investment signals, companies and briefs. Health needs no key, and signals from the last 7 days need none. Limits: 60 requests a minute per key and 50 briefs a day per account; without a key, or with the public demo key, 20 requests a minute and the last 7 days of stories and signals. Other endpoints need an API key sent as `Authorization: Bearer <key>`; signed-in users create keys on their profile page (Plan & API). The same data is available over MCP at /api/mcp (see /.well-known/mcp.json). Errors are JSON objects with an `error` message. Last verified: 2026-12-18"
+    "description": "REST API for Always Scheming Terminal (AST): gaming-industry news, investment signals, companies and briefs. Health needs no key, and signals from the last 7 days need none. Limits: 60 requests a minute per key and 50 briefs a day per account; without a key, or with the public demo key, 20 requests a minute and the last 7 days of stories and signals. Other endpoints need an API key sent as `Authorization: Bearer <key>`; signed-in users create keys on their profile page (Plan & API). The same data is available over MCP at /api/mcp (see /.well-known/mcp.json). Errors are JSON objects with an `error` message. A parameter name /signals, /items or /brief does not know gets a 400. Last verified: 2026-12-24"
   },
   "servers": [
     {
@@ -71,7 +71,9 @@
             "schema": {
               "type": "number",
               "format": "float",
-              "default": 0.3
+              "default": 0.3,
+              "minimum": 0,
+              "maximum": 1
             }
           },
           {
@@ -97,7 +99,7 @@
           {
             "name": "company",
             "in": "query",
-            "description": "Filter to signals mentioning this company name (case-insensitive substring match)",
+            "description": "Only signals about this company. Company name, alias or ticker, ignoring case, e.g. Take-Two or TTWO. A name AST does not track gets a 400; /entity-aliases lists the names it knows",
             "required": false,
             "schema": {
               "type": "string"
@@ -106,7 +108,7 @@
           {
             "name": "since",
             "in": "query",
-            "description": "Return signals published on or after this ISO 8601 date (e.g. 2026-10-01)",
+            "description": "Published on or after this date. An ISO 8601 date or timestamp; anything else gets a 400",
             "required": false,
             "schema": {
               "type": "string",
@@ -116,7 +118,7 @@
           {
             "name": "until",
             "in": "query",
-            "description": "Return signals published on or before this ISO 8601 date (e.g. 2026-10-31)",
+            "description": "Published on or before this moment; a bare date means its first minute, in UTC. An ISO 8601 date or timestamp; anything else gets a 400",
             "required": false,
             "schema": {
               "type": "string",
@@ -165,7 +167,7 @@
             }
           },
           "400": {
-            "description": "Bad query parameter (unknown signal_type, or limit that is not a whole number)",
+            "description": "Bad query parameter: an unknown name, signal_type or company, a bad limit or min_score, or a date that is not ISO 8601",
             "content": {
               "application/json": {
                 "schema": {
@@ -200,12 +202,12 @@
     },
     "/entities": {
       "get": {
-        "summary": "List entities or lookup by alias",
+        "summary": "List companies, or look one up by alias",
         "parameters": [
           {
             "name": "alias",
             "in": "query",
-            "description": "Lookup entity by alias or canonical name (case-insensitive). If provided, auth is optional.",
+            "description": "Look one company up by exact name or alias, ignoring case. This lookup needs no key. `data` is null when nothing matches, and the answer adds `owners` and `holdings`.",
             "required": false,
             "schema": {
               "type": "string"
@@ -257,7 +259,37 @@
                       "type": "object",
                       "properties": {
                         "data": {
-                          "$ref": "#/components/schemas/Entity"
+                          "oneOf": [
+                            {
+                              "allOf": [
+                                {
+                                  "$ref": "#/components/schemas/Entity"
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "owners": {
+                                      "type": "array",
+                                      "description": "Known owners. Can be incomplete.",
+                                      "items": {
+                                        "type": "object"
+                                      }
+                                    },
+                                    "holdings": {
+                                      "type": "array",
+                                      "description": "Known holdings. Can be incomplete.",
+                                      "items": {
+                                        "type": "object"
+                                      }
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -277,7 +309,11 @@
                           "type": "integer"
                         },
                         "next_cursor": {
-                          "type": "string"
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Cursor for the next page, or null on the last page"
                         }
                       },
                       "required": [
@@ -409,8 +445,8 @@
             "description": "Filter by source ID",
             "required": false,
             "schema": {
-              "type": "integer",
-              "format": "int64"
+              "type": "string",
+              "format": "uuid"
             }
           },
           {
@@ -434,23 +470,32 @@
             }
           },
           {
+            "name": "company",
+            "in": "query",
+            "description": "Only items about this company. Company name, alias or ticker, ignoring case, e.g. Take-Two or TTWO. A name AST does not track gets a 400; /entity-aliases lists the names it knows",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "date_from",
             "in": "query",
-            "description": "Filter by published date (ISO 8601)",
+            "description": "Published on or after this date. An ISO 8601 date or timestamp; anything else gets a 400",
             "required": false,
             "schema": {
               "type": "string",
-              "format": "date-time"
+              "format": "date"
             }
           },
           {
             "name": "date_to",
             "in": "query",
-            "description": "Filter by published date (ISO 8601)",
+            "description": "Published on or before this moment; a bare date means its first minute, in UTC. An ISO 8601 date or timestamp; anything else gets a 400",
             "required": false,
             "schema": {
               "type": "string",
-              "format": "date-time"
+              "format": "date"
             }
           },
           {
@@ -582,7 +627,7 @@
             }
           },
           "400": {
-            "description": "Bad query parameter: unknown parameter (offset included), unknown signal_type, bad limit, min_importance outside 0 to 1, unknown theme, or a cursor this API did not issue",
+            "description": "Bad query parameter: an unknown name (offset included), signal_type or company, a date that is not ISO 8601, bad limit, min_importance outside 0 to 1, unknown theme, or a cursor this API did not issue",
             "content": {
               "application/json": {
                 "schema": {
@@ -799,10 +844,24 @@
         ],
         "responses": {
           "200": {
-            "description": "Signal object"
+            "description": "The signal, with the same fields as in the list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Signal"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Signal not found"
+            "description": "Signal not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "429": {
             "description": "Too many requests. Retry-After gives the seconds to wait",
@@ -1011,7 +1070,7 @@
             }
           },
           "400": {
-            "description": "Body is not JSON, has no query, or limit is not a whole number of at least 1",
+            "description": "Body is not a JSON object, has no query or has an unknown field, limit is not a whole number of at least 1, or date_from is not an ISO date",
             "content": {
               "application/json": {
                 "schema": {
@@ -1227,20 +1286,28 @@
                             "type": "string"
                           },
                           "url": {
-                            "type": "string",
-                            "nullable": true
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "source": {
-                            "type": "string",
-                            "nullable": true
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "published_at": {
-                            "type": "string",
-                            "nullable": true
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "importance_score": {
-                            "type": "number",
-                            "nullable": true
+                            "type": [
+                              "number",
+                              "null"
+                            ]
                           },
                           "tags": {
                             "type": "object",
@@ -1266,8 +1333,10 @@
                       "description": "True when every item in the date range was read"
                     },
                     "scanned_back_to": {
-                      "type": "string",
-                      "nullable": true,
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "description": "Publish date of the oldest item read"
                     }
                   },
@@ -1368,8 +1437,10 @@
             "format": "float"
           },
           "reasoning": {
-            "type": "string",
-            "nullable": true,
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "A short explanation (one or two sentences) of why the signal scored as it did, when available."
           },
           "report_count": {
@@ -1377,8 +1448,10 @@
             "description": "How many stored reports cover the same story, this one included."
           },
           "relevance_factors": {
-            "type": "object",
-            "nullable": true,
+            "type": [
+              "object",
+              "null"
+            ],
             "description": "The ratings the relevance score is computed from (null for signals scored before rubric v2, introduced 2026-12-16). Score = 0.05 + 0.55 x listed_impact/3 + 0.25 x scale/3 + 0.15 x certainty/2; roundups and commentary are capped at 0.35.",
             "properties": {
               "listed_impact": {
@@ -1419,7 +1492,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Tracked companies tagged on the story. Empty when none was recognised."
           },
           "title": {
             "type": "string"
@@ -1428,7 +1502,10 @@
             "type": "string"
           },
           "published_at": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
           },
           "created_at": {
@@ -1441,12 +1518,14 @@
           "signal_type",
           "summary",
           "investment_relevance_score",
+          "reasoning",
           "relevance_factors",
           "companies",
           "title",
           "url",
           "published_at",
-          "created_at"
+          "created_at",
+          "report_count"
         ]
       },
       "EntityAlias": {
@@ -1456,7 +1535,10 @@
             "type": "string"
           },
           "alias_type": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -1468,39 +1550,67 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string",
+            "format": "uuid"
           },
           "canonical_name": {
             "type": "string"
           },
           "entity_type": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "ticker": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "exchange": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "is_public": {
-            "type": "boolean"
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "description": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "ir_url": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "sec_url": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "segment": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "market_cap_b": {
-            "type": "number",
-            "format": "float"
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "Approximate market cap in billions of USD, entered by hand and not dated. Do not use it for valuation."
           },
           "entity_aliases": {
             "type": "array",
@@ -1528,8 +1638,8 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string",
+            "format": "uuid"
           },
           "name": {
             "type": "string"
@@ -1547,9 +1657,37 @@
             "type": "string",
             "format": "date-time"
           },
-          "updated_at": {
-            "type": "string",
+          "feed_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_fetched_at": {
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
+          },
+          "last_success_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "consecutive_errors": {
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -1558,8 +1696,7 @@
           "url",
           "source_type",
           "active",
-          "created_at",
-          "updated_at"
+          "created_at"
         ]
       },
       "ContentTag": {
@@ -1572,8 +1709,12 @@
             "type": "string"
           },
           "entity_id": {
-            "type": "integer",
-            "format": "int64"
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The tracked company this tag names, or null."
           }
         },
         "required": [
@@ -1586,8 +1727,8 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string",
+            "format": "uuid"
           },
           "signal_type": {
             "type": "string"
@@ -1616,8 +1757,8 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string",
+            "format": "uuid"
           },
           "title": {
             "type": "string"
@@ -1626,13 +1767,22 @@
             "type": "string"
           },
           "body": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "author": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "published_at": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
           },
           "ingested_at": {
@@ -1640,11 +1790,11 @@
             "format": "date-time"
           },
           "source_id": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string",
+            "format": "uuid"
           },
           "sources": {
-            "$ref": "#/components/schemas/Source"
+            "$ref": "#/components/schemas/ItemSource"
           },
           "content_tags": {
             "type": "array",
@@ -1684,7 +1834,9 @@
           "source_id",
           "sources",
           "content_tags",
-          "signals"
+          "signals",
+          "importance_score",
+          "origin_cluster_id"
         ]
       },
       "FilterSet": {
@@ -1771,14 +1923,18 @@
             "description": "One readable line, e.g. \"Company: Tencent · Category: M&A · matches all\""
           },
           "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           },
           "updated_at": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         },
         "required": [
@@ -1786,6 +1942,26 @@
           "name",
           "filters",
           "description"
+        ]
+      },
+      "ItemSource": {
+        "type": "object",
+        "description": "The source an item came from.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "source_type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "source_type"
         ]
       }
     },

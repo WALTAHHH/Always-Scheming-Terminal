@@ -61,7 +61,8 @@ export function isOwnershipRole(value: unknown): value is OwnershipRole {
 /**
  * Split raw rows into owners and holdings of `entityId`, naming the other
  * side from `names`. Rows whose other side has no name (deleted entity) are
- * dropped. Current rows come first, then history; each group by name.
+ * dropped. Current rows come first, then history; each group with parents
+ * before co-owners before minority stakes, then by name.
  */
 export function splitOwnership(
   entityId: string,
@@ -88,7 +89,9 @@ export function splitOwnership(
     (isOwned ? owners : holdings).push(link);
   }
   const order = (a: OwnershipLink, b: OwnershipLink) =>
-    Number(!!a.until) - Number(!!b.until) || a.entity.canonical_name.localeCompare(b.entity.canonical_name);
+    Number(!!a.until) - Number(!!b.until) ||
+    OWNERSHIP_ROLES.indexOf(a.role) - OWNERSHIP_ROLES.indexOf(b.role) ||
+    a.entity.canonical_name.localeCompare(b.entity.canonical_name);
   owners.sort(order);
   holdings.sort(order);
   return { owners, holdings };

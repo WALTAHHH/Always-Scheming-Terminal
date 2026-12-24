@@ -192,12 +192,11 @@ export default function ApiExplorerPage() {
         requiresKey: true
       },
       { 
-        path: "GET /api/v1/signals (deals)", 
-        description: "Recent deals (client-side filtered)",
-        url: "/api/v1/signals",
+        path: "GET /api/v1/signals?signal_type=acquisition", 
+        description: "Recent acquisitions (public)",
+        url: "/api/v1/signals?signal_type=acquisition",
         requiresAuth: false,
-        requiresKey: false,
-        isDeals: true
+        requiresKey: false
       },
     ];
 
@@ -227,28 +226,6 @@ export default function ApiExplorerPage() {
       setStatus(res.status);
       const data = await res.json();
       setResponse(data);
-    } catch (err) {
-      setStatus(0);
-      setResponse({ error: String(err) });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleRecentDeals = async () => {
-    // Special handling: fetch signals then filter client-side for signal_type=deal
-    const url = "/api/v1/signals";
-    setLoading(true);
-    setRequestUrl(url);
-    setResponse(null);
-    setStatus(null);
-    try {
-      const res = await fetch(url);
-      setStatus(res.status);
-      const data = await res.json();
-      // Filter for deals
-      const deals = Array.isArray(data) ? data.filter((item: any) => item.signal_type === "deal") : [];
-      setResponse(deals);
     } catch (err) {
       setStatus(0);
       setResponse({ error: String(err) });
@@ -447,7 +424,7 @@ export default function ApiExplorerPage() {
                   {endpoint.requiresKey ? "API key" : "public"}
                 </span>
                 <button
-                  onClick={() => endpoint.isDeals ? handleRecentDeals() : handlePreset(endpoint.url)}
+                  onClick={() => handlePreset(endpoint.url)}
                   disabled={loading}
                   className="px-3 py-1 text-xs border border-ast-accent/40 text-ast-accent rounded hover:bg-ast-accent/10 disabled:opacity-50 transition-colors"
                 >

@@ -111,4 +111,19 @@ describe('POST /api/v1/brief', () => {
       expect((await res.json()).error).toMatch(/limit must be a whole number of at least 1/);
     }
   });
+
+  it('refuses a field it does not know, or a bad date, before counting or spending anything', async () => {
+    mocks.owner = 'user:11111111-1111-1111-1111-111111111111';
+    mocks.allowance = { ok: false, retryAfter: 3600 };
+    const send = (body: unknown) => POST(new Request('http://x/api/v1/brief', { method: 'POST', body: JSON.stringify(body) }));
+    for (const [body, error] of [
+      [{ query: 'q', company: 'Roblox' }, /"company".*Use entity/],
+      [{ query: 'q', date_from: 'lastweek' }, /date_from/],
+      [null, /JSON object/],
+    ] as const) {
+      const res = await send(body);
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toMatch(error);
+    }
+  });
 });

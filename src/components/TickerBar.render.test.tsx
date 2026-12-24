@@ -17,11 +17,13 @@ const entities = [
   { canonical_name: "Electronic Arts", ticker: "EA" },
 ];
 let limited = new Set<string>();
+let currencies: Record<string, string> = {};
 const stockCalls: string[] = [];
 
 beforeEach(() => {
   resetStockClient();
   limited = new Set();
+  currencies = {};
   stockCalls.length = 0;
   vi.stubGlobal(
     "fetch",
@@ -33,7 +35,7 @@ beforeEach(() => {
         stockCalls.push(url);
         const t = decodeURIComponent(m[1]);
         if (limited.has(t)) return new Response("{}", { status: 429, headers: { "Retry-After": "10" } });
-        return new Response(JSON.stringify({ quote: { price: 50, changePercent: 2 }, history: [] }));
+        return new Response(JSON.stringify({ quote: { price: 50, changePercent: 2, currency: currencies[t] ?? "USD" }, history: [] }));
       }
       return new Response("{}", { status: 404 });
     })
@@ -48,6 +50,13 @@ afterEach(() => {
 const ttwo = () => screen.getAllByTitle(/^TTWO ·/)[0].getAttribute("title");
 
 describe("TickerBar quotes", () => {
+  it("shows a price in the currency it is quoted in", async () => {
+    currencies = { TTWO: "GBp", EA: "JPY" };
+    render(<TickerBar />);
+    await waitFor(() => expect(ttwo()).toBe("TTWO · 50p · ▲+2.00%"));
+    expect(screen.getAllByTitle(/^EA ·/)[0].getAttribute("title")).toContain("¥50");
+  });
+
   it("asks for each ticker's 1D quote once, and nothing again on the next page", async () => {
     render(<TickerBar />);
     await waitFor(() => expect(ttwo()).toBe("TTWO · $50.00 · ▲+2.00%"));
