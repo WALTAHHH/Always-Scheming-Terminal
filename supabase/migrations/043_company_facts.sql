@@ -6,6 +6,8 @@
 --     part of Skydance) had symbols with no live quote
 --   * Keywords Studios and Devolver Digital are no longer listed
 --   * "NC" is NCSoft: its name since March 2026. Stories tagged NC are linked
+--   * Zynga and 2K Games are Take-Two, like Rockstar Games. Matt runs this part
+--     separately, after the rest
 --   * Tencent's stakes, with a source each; Coffee Stain left Embracer
 --   * market values: every hand-typed figure is cleared, and listed companies get
 --     that day's value in USD (Yahoo price data, converted at the day's rate)
@@ -74,6 +76,30 @@ set entity_id = e.id
 from public.entities e
 where e.canonical_name = 'NCSoft' and e.entity_type = 'company'
   and t.dimension = 'company' and t.value = 'NC' and t.entity_id is null;
+
+insert into public.entity_aliases (entity_id, alias, alias_type)
+select e.id, v.alias, 'common'
+from (values ('Zynga'), ('2K Games')) as v(alias)
+join public.entities e on e.canonical_name = 'Take-Two Interactive' and e.entity_type = 'company'
+on conflict (alias) do nothing;
+
+insert into public.content_tags (content_id, dimension, value, entity_id, manual)
+select distinct t.content_id, 'company', e.canonical_name, e.id, false
+from public.content_tags t
+join public.entities e on e.canonical_name = 'Take-Two Interactive' and e.entity_type = 'company'
+where t.dimension = 'company' and t.value in ('Zynga', '2K Games') and t.entity_id is null
+on conflict (content_id, dimension, value) do nothing;
+
+update public.content c
+set tags = jsonb_set(coalesce(c.tags, '{}'::jsonb), '{company}', coalesce(c.tags -> 'company', '[]'::jsonb) || '["Take-Two Interactive"]'::jsonb)
+where exists (select 1 from public.content_tags t where t.content_id = c.id and t.dimension = 'company' and t.value in ('Zynga', '2K Games'))
+  and not coalesce(c.tags -> 'company', '[]'::jsonb) ? 'Take-Two Interactive';
+
+update public.content_tags t
+set entity_id = e.id
+from public.entities e
+where e.canonical_name = 'Take-Two Interactive' and e.entity_type = 'company'
+  and t.dimension = 'company' and t.value in ('Zynga', '2K Games') and t.entity_id is null;
 
 update public.entity_ownership o
 set until = '2025-12-11', source_url = 'https://coffeestain.com/?p=3328'

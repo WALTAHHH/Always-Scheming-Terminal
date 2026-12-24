@@ -1,6 +1,7 @@
 -- Undo 043_company_facts.sql: puts back the tickers, descriptions, aliases,
 -- ownership and hand-typed market values from before 2026-12-24. Roll the app
--- back first: it reads market_cap_as_of. Tags linked to NCSoft stay linked.
+-- back first: it reads market_cap_as_of. Tags linked to
+-- NCSoft and Take-Two stay linked.
 begin;
 update public.entities e set ticker = v.ticker, exchange = v.exchange, is_public = true, description = v.description
 from (values
@@ -23,7 +24,7 @@ from (values
   ('462870.KQ', '462870.KS'), ('EMBRACB.ST', 'EMBRAC-B.ST')
 ) as v(old, new)
 where a.alias = v.new;
-delete from public.entity_aliases where alias in ('NC', 'Everplay', 'EVPL.L', 'SKYD');
+delete from public.entity_aliases where alias in ('NC', 'Everplay', 'EVPL.L', 'SKYD', 'Zynga', '2K Games');
 
 delete from public.entity_ownership o
 using public.entities a, public.entities b, (values
