@@ -11,13 +11,13 @@ vi.mock("@/lib/supabase", () => ({
 }));
 
 // --- Mock the auth-scoped client (session gate) ---
-// getSession resolves to whatever `mockSession` currently holds; tests flip it
-// between a valid session and null to exercise the 401/200 paths.
-let mockSession: unknown = { user: { id: "user-1" } };
-const mockGetSession = vi.fn(async () => ({ data: { session: mockSession }, error: null }));
+// getUser resolves to whatever `mockUser` currently holds; tests flip it
+// between a signed-in user and null to exercise the 401/200 paths.
+let mockUser: unknown = { id: "user-1" };
+const mockGetUser = vi.fn(async () => ({ data: { user: mockUser }, error: null }));
 
 vi.mock("@/lib/supabase-server", () => ({
-  createAuthServerClient: vi.fn(async () => ({ auth: { getSession: mockGetSession } })),
+  createAuthServerClient: vi.fn(async () => ({ auth: { getUser: mockGetUser } })),
 }));
 
 // --- Neutralise rate limiting so tests are deterministic ---
@@ -46,12 +46,12 @@ function createMockBuilder(result: { data?: unknown; error?: unknown }) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockSession = { user: { id: "user-1" } };
+  mockUser = { id: "user-1" };
 });
 
 describe("GET /api/feed — auth gate", () => {
   it("returns 401 Unauthorized for an anonymous caller and never touches content", async () => {
-    mockSession = null;
+    mockUser = null;
 
     const res = await GET(new Request("http://localhost/api/feed"));
 

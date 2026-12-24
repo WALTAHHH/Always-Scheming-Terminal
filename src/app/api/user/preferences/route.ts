@@ -49,11 +49,11 @@ export async function GET(req: NextRequest) {
 
   // Get the authenticated user
   const {
-    data: { session },
-    error: sessionError,
-  } = await supabase.auth.getSession();
+    data: { user },
+    error: userError,
+  } = await supabase.auth.getUser();
 
-  if (sessionError || !session) {
+  if (userError || !user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -63,13 +63,13 @@ export async function GET(req: NextRequest) {
     (supabase as any)
       .from("profiles")
       .select("*")
-      .eq("id", session.user.id)
+      .eq("id", user.id)
       .single(),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (supabase as any)
       .from("user_preferences")
       .select("*")
-      .eq("user_id", session.user.id)
+      .eq("user_id", user.id)
       .single(),
   ]);
 
@@ -86,7 +86,7 @@ export async function GET(req: NextRequest) {
     // Not found - create default preferences
     const { data: newPrefs, error: createError } = await (supabase as any)
       .from("user_preferences")
-      .insert({ user_id: session.user.id })
+      .insert({ user_id: user.id })
       .select()
       .single();
 
@@ -107,7 +107,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     profile: profileResult.data,
     preferences,
-    email: session.user.email,
+    email: user.email,
   });
 }
 
@@ -116,11 +116,11 @@ export async function PATCH(req: NextRequest) {
 
   // Get the authenticated user
   const {
-    data: { session },
-    error: sessionError,
-  } = await supabase.auth.getSession();
+    data: { user },
+    error: userError,
+  } = await supabase.auth.getUser();
 
-  if (sessionError || !session) {
+  if (userError || !user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -161,7 +161,7 @@ export async function PATCH(req: NextRequest) {
         (supabase as any)
           .from("user_preferences")
           .select("interests")
-          .eq("user_id", session.user.id)
+          .eq("user_id", user.id)
           .maybeSingle(),
       ]);
       const stored: string[] = Array.isArray(storedResult?.data?.interests)
@@ -208,7 +208,7 @@ export async function PATCH(req: NextRequest) {
       const { data, error } = await (supabase as any)
         .from("user_preferences")
         .select("segments")
-        .eq("user_id", session.user.id)
+        .eq("user_id", user.id)
         .maybeSingle();
       if (error) throw error;
       storedSegments = Array.isArray(data?.segments) ? data.segments : [];
@@ -255,7 +255,7 @@ export async function PATCH(req: NextRequest) {
       const { data, error } = await (supabase as any)
         .from("user_preferences")
         .select("notification_prefs")
-        .eq("user_id", session.user.id)
+        .eq("user_id", user.id)
         .maybeSingle();
       if (error) throw error;
       const storedBlob = data?.notification_prefs;
@@ -298,7 +298,7 @@ export async function PATCH(req: NextRequest) {
     const { error: profileError } = await (supabase as any)
       .from("profiles")
       .update({ display_name: name.value, updated_at: new Date().toISOString() })
-      .eq("id", session.user.id);
+      .eq("id", user.id);
 
     if (profileError) {
       return NextResponse.json(
@@ -335,7 +335,7 @@ export async function PATCH(req: NextRequest) {
     const { error: prefsError } = await (supabase as any)
       .from("user_preferences")
       .update(prefsUpdate)
-      .eq("user_id", session.user.id);
+      .eq("user_id", user.id);
 
     if (prefsError) {
       return NextResponse.json(

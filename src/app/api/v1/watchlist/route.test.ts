@@ -2,14 +2,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { GET, POST, DELETE } from './route';
 
 // --- Mock supabase-server (auth-scoped client: watchlists rows) ---
-const mockAuthGetSession = vi.fn();
+const mockAuthGetUser = vi.fn();
 const mockFrom = vi.fn();
 // --- Mock supabase (service-role client: the `entities` existence probe) ---
 const mockServiceFrom = vi.fn();
 
 vi.mock('@/lib/supabase-server', () => ({
   createAuthServerClient: vi.fn(() => ({
-    auth: { getSession: mockAuthGetSession },
+    auth: { getUser: mockAuthGetUser },
     from: mockFrom,
   })),
 }));
@@ -64,7 +64,7 @@ beforeEach(() => {
 
 describe('GET /api/v1/watchlist', () => {
   it('returns 401 when user is not authenticated', async () => {
-    mockAuthGetSession.mockResolvedValue({ data: { session: null }, error: null });
+    mockAuthGetUser.mockResolvedValue({ data: { user: null }, error: null });
 
     const response = await GET();
     expect(response.status).toBe(401);
@@ -73,8 +73,8 @@ describe('GET /api/v1/watchlist', () => {
   });
 
   it('returns empty watchlist when user has none', async () => {
-    mockAuthGetSession.mockResolvedValue({
-      data: { session: { user: { id: 'user-123' } } },
+    mockAuthGetUser.mockResolvedValue({
+      data: { user: { id: 'user-123' } },
       error: null,
     });
     const mockBuilder = createMockBuilder({ data: [], error: null });
@@ -101,8 +101,8 @@ describe('GET /api/v1/watchlist', () => {
   // `entity: null` and the UI fell back to the raw UUID. Details are now
   // resolved with the service-role client, keyed by the caller's own rows.
   it('resolves watched entity details via the service-role client', async () => {
-    mockAuthGetSession.mockResolvedValue({
-      data: { session: { user: { id: 'user-123' } } },
+    mockAuthGetUser.mockResolvedValue({
+      data: { user: { id: 'user-123' } },
       error: null,
     });
     const watchlistBuilder = createMockBuilder({
@@ -170,8 +170,8 @@ describe('GET /api/v1/watchlist', () => {
   });
 
   it('ignores is_public: a non-public entity still resolves its name', async () => {
-    mockAuthGetSession.mockResolvedValue({
-      data: { session: { user: { id: 'user-123' } } },
+    mockAuthGetUser.mockResolvedValue({
+      data: { user: { id: 'user-123' } },
       error: null,
     });
     mockFrom.mockReturnValue(
@@ -210,8 +210,8 @@ describe('GET /api/v1/watchlist', () => {
   });
 
   it('returns entity: null (never a UUID) when the entity row is gone', async () => {
-    mockAuthGetSession.mockResolvedValue({
-      data: { session: { user: { id: 'user-123' } } },
+    mockAuthGetUser.mockResolvedValue({
+      data: { user: { id: 'user-123' } },
       error: null,
     });
     mockFrom.mockReturnValue(
@@ -237,8 +237,8 @@ describe('GET /api/v1/watchlist', () => {
   });
 
   it('degrades to entity: null when the detail lookup fails', async () => {
-    mockAuthGetSession.mockResolvedValue({
-      data: { session: { user: { id: 'user-123' } } },
+    mockAuthGetUser.mockResolvedValue({
+      data: { user: { id: 'user-123' } },
       error: null,
     });
     mockFrom.mockReturnValue(
@@ -267,8 +267,8 @@ describe('GET /api/v1/watchlist', () => {
   });
 
   it('returns 500 on database error', async () => {
-    mockAuthGetSession.mockResolvedValue({
-      data: { session: { user: { id: 'user-123' } } },
+    mockAuthGetUser.mockResolvedValue({
+      data: { user: { id: 'user-123' } },
       error: null,
     });
     const mockBuilder = createMockBuilder({
@@ -286,7 +286,7 @@ describe('GET /api/v1/watchlist', () => {
 
 describe('POST /api/v1/watchlist', () => {
   it('returns 401 when user is not authenticated', async () => {
-    mockAuthGetSession.mockResolvedValue({ data: { session: null }, error: null });
+    mockAuthGetUser.mockResolvedValue({ data: { user: null }, error: null });
 
     const response = await POST(new Request('http://localhost/api/v1/watchlist', {
       method: 'POST',
@@ -298,8 +298,8 @@ describe('POST /api/v1/watchlist', () => {
   });
 
   it('returns 400 when entity_id missing', async () => {
-    mockAuthGetSession.mockResolvedValue({
-      data: { session: { user: { id: 'user-123' } } },
+    mockAuthGetUser.mockResolvedValue({
+      data: { user: { id: 'user-123' } },
       error: null,
     });
 
@@ -313,8 +313,8 @@ describe('POST /api/v1/watchlist', () => {
   });
 
   it('returns 400 when entity_id is empty string', async () => {
-    mockAuthGetSession.mockResolvedValue({
-      data: { session: { user: { id: 'user-123' } } },
+    mockAuthGetUser.mockResolvedValue({
+      data: { user: { id: 'user-123' } },
       error: null,
     });
 
@@ -328,8 +328,8 @@ describe('POST /api/v1/watchlist', () => {
   });
 
   it('returns 400 on invalid JSON', async () => {
-    mockAuthGetSession.mockResolvedValue({
-      data: { session: { user: { id: 'user-123' } } },
+    mockAuthGetUser.mockResolvedValue({
+      data: { user: { id: 'user-123' } },
       error: null,
     });
 
@@ -344,8 +344,8 @@ describe('POST /api/v1/watchlist', () => {
 
   // --- UUID validation (acceptance criterion 1) ---
   it('returns 400 for a malformed (non-UUID) entity_id without querying', async () => {
-    mockAuthGetSession.mockResolvedValue({
-      data: { session: { user: { id: 'user-123' } } },
+    mockAuthGetUser.mockResolvedValue({
+      data: { user: { id: 'user-123' } },
       error: null,
     });
     const { entityBuilder, watchlistBuilder } = wirePostMocks({ data: { id: 'x' } });
@@ -365,8 +365,8 @@ describe('POST /api/v1/watchlist', () => {
   });
 
   it('returns 400 for a UUID-shaped string of the wrong length', async () => {
-    mockAuthGetSession.mockResolvedValue({
-      data: { session: { user: { id: 'user-123' } } },
+    mockAuthGetUser.mockResolvedValue({
+      data: { user: { id: 'user-123' } },
       error: null,
     });
 
@@ -381,8 +381,8 @@ describe('POST /api/v1/watchlist', () => {
 
   // --- Existence gate (acceptance criterion 2) ---
   it('returns 404 when the entity does not exist', async () => {
-    mockAuthGetSession.mockResolvedValue({
-      data: { session: { user: { id: 'user-123' } } },
+    mockAuthGetUser.mockResolvedValue({
+      data: { user: { id: 'user-123' } },
       error: null,
     });
     // maybeSingle with a non-matching filter yields { data: null, error: null }.
@@ -409,8 +409,8 @@ describe('POST /api/v1/watchlist', () => {
   // no is_public filter). A non-public / RLS-hidden row must therefore still be
   // followable, otherwise the star can only ever flash and revert.
   it('regression: follows an entity that exists but is NOT public', async () => {
-    mockAuthGetSession.mockResolvedValue({
-      data: { session: { user: { id: 'user-123' } } },
+    mockAuthGetUser.mockResolvedValue({
+      data: { user: { id: 'user-123' } },
       error: null,
     });
     // The probe returns the row → the entity exists, whatever is_public says.
@@ -431,8 +431,8 @@ describe('POST /api/v1/watchlist', () => {
   });
 
   it('regression: the existence probe never uses the auth-scoped client', async () => {
-    mockAuthGetSession.mockResolvedValue({
-      data: { session: { user: { id: 'user-123' } } },
+    mockAuthGetUser.mockResolvedValue({
+      data: { user: { id: 'user-123' } },
       error: null,
     });
     // RLS on `entities` (even once tightened) must not be able to turn a
@@ -451,8 +451,8 @@ describe('POST /api/v1/watchlist', () => {
   });
 
   it('returns 500 when the entity verification query fails', async () => {
-    mockAuthGetSession.mockResolvedValue({
-      data: { session: { user: { id: 'user-123' } } },
+    mockAuthGetUser.mockResolvedValue({
+      data: { user: { id: 'user-123' } },
       error: null,
     });
     const { watchlistBuilder } = wirePostMocks({ data: null, error: new Error('DB error') });
@@ -471,8 +471,8 @@ describe('POST /api/v1/watchlist', () => {
 
   // --- Success path: public entity ---
   it('creates watchlist entry for a public entity and returns 201', async () => {
-    mockAuthGetSession.mockResolvedValue({
-      data: { session: { user: { id: 'user-123' } } },
+    mockAuthGetUser.mockResolvedValue({
+      data: { user: { id: 'user-123' } },
       error: null,
     });
     const { watchlistBuilder } = wirePostMocks({ data: { id: PUBLIC_ENTITY_ID }, error: null });
@@ -495,8 +495,8 @@ describe('POST /api/v1/watchlist', () => {
   });
 
   it('is idempotent — returns 201 even when row already exists', async () => {
-    mockAuthGetSession.mockResolvedValue({
-      data: { session: { user: { id: 'user-123' } } },
+    mockAuthGetUser.mockResolvedValue({
+      data: { user: { id: 'user-123' } },
       error: null,
     });
     wirePostMocks({ data: { id: PUBLIC_ENTITY_ID }, error: null });
@@ -510,8 +510,8 @@ describe('POST /api/v1/watchlist', () => {
   });
 
   it('returns 500 on watchlist database error', async () => {
-    mockAuthGetSession.mockResolvedValue({
-      data: { session: { user: { id: 'user-123' } } },
+    mockAuthGetUser.mockResolvedValue({
+      data: { user: { id: 'user-123' } },
       error: null,
     });
     wirePostMocks(
@@ -531,7 +531,7 @@ describe('POST /api/v1/watchlist', () => {
 
 describe('DELETE /api/v1/watchlist', () => {
   it('returns 401 when user is not authenticated', async () => {
-    mockAuthGetSession.mockResolvedValue({ data: { session: null }, error: null });
+    mockAuthGetUser.mockResolvedValue({ data: { user: null }, error: null });
 
     const response = await DELETE(new Request(`http://localhost/api/v1/watchlist?entity_id=${PUBLIC_ENTITY_ID}`));
     expect(response.status).toBe(401);
@@ -540,8 +540,8 @@ describe('DELETE /api/v1/watchlist', () => {
   });
 
   it('returns 400 when entity_id query param missing', async () => {
-    mockAuthGetSession.mockResolvedValue({
-      data: { session: { user: { id: 'user-123' } } },
+    mockAuthGetUser.mockResolvedValue({
+      data: { user: { id: 'user-123' } },
       error: null,
     });
 
@@ -553,8 +553,8 @@ describe('DELETE /api/v1/watchlist', () => {
 
   // --- UUID validation (acceptance criterion 3) ---
   it('returns 400 for a malformed entity_id query param without querying', async () => {
-    mockAuthGetSession.mockResolvedValue({
-      data: { session: { user: { id: 'user-123' } } },
+    mockAuthGetUser.mockResolvedValue({
+      data: { user: { id: 'user-123' } },
       error: null,
     });
     const mockBuilder = createMockBuilder({ data: null, error: null });
@@ -569,8 +569,8 @@ describe('DELETE /api/v1/watchlist', () => {
   });
 
   it('deletes watchlist entry and returns 200', async () => {
-    mockAuthGetSession.mockResolvedValue({
-      data: { session: { user: { id: 'user-123' } } },
+    mockAuthGetUser.mockResolvedValue({
+      data: { user: { id: 'user-123' } },
       error: null,
     });
     const mockBuilder = createMockBuilder({ data: null, error: null });
@@ -590,8 +590,8 @@ describe('DELETE /api/v1/watchlist', () => {
   });
 
   it('is idempotent — returns 200 even when row does not exist', async () => {
-    mockAuthGetSession.mockResolvedValue({
-      data: { session: { user: { id: 'user-123' } } },
+    mockAuthGetUser.mockResolvedValue({
+      data: { user: { id: 'user-123' } },
       error: null,
     });
     const mockBuilder = createMockBuilder({ data: null, error: null });
@@ -604,8 +604,8 @@ describe('DELETE /api/v1/watchlist', () => {
   });
 
   it('returns 500 on database error', async () => {
-    mockAuthGetSession.mockResolvedValue({
-      data: { session: { user: { id: 'user-123' } } },
+    mockAuthGetUser.mockResolvedValue({
+      data: { user: { id: 'user-123' } },
       error: null,
     });
     const mockBuilder = createMockBuilder({
