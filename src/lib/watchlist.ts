@@ -7,6 +7,8 @@
  * so an optimistic UI can simply revert on error.
  */
 
+import { track } from "./analytics";
+
 export interface WatchedEntity {
   id: string;
   canonical_name: string;
@@ -60,7 +62,10 @@ export async function watchEntity(entityId: string): Promise<boolean> {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ entity_id: entityId }),
     });
-    if (res.ok) notifyWatchlistChanged();
+    if (res.ok) {
+      notifyWatchlistChanged();
+      track("watchlist_changed", { action: "added" });
+    }
     return res.ok;
   } catch {
     return false;
@@ -74,7 +79,10 @@ export async function unwatchEntity(entityId: string): Promise<boolean> {
       `/api/v1/watchlist?entity_id=${encodeURIComponent(entityId)}`,
       { method: "DELETE" }
     );
-    if (res.ok) notifyWatchlistChanged();
+    if (res.ok) {
+      notifyWatchlistChanged();
+      track("watchlist_changed", { action: "removed" });
+    }
     return res.ok;
   } catch {
     return false;

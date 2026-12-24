@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { track } from "@/lib/analytics";
 import { FORMSPREE_ENDPOINT } from "@/lib/feedback";
 import { createAuthBrowserClient } from "@/lib/supabase";
 
@@ -40,6 +41,7 @@ export default function InterestButton({
       if (!res.ok) throw new Error(`Formspree answered ${res.status}`);
       setSentEmail(email);
       setStatus("sent");
+      track("plan_interest", { plan, billing });
     } catch {
       setStatus("failed");
     }

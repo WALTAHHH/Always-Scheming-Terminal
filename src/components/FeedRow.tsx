@@ -179,6 +179,7 @@ export function FeedRow({ item, isRelated = false, importanceBadge }: FeedRowPro
         target="_blank"
         rel="noopener noreferrer"
         data-feed-item
+        data-story="feed"
         className={`block py-3 px-3 transition-colors group ${expanded ? 'bg-ast-mint/5 border-l-2 border-ast-accent' : 'hover:bg-ast-mint/5'}`}
       >
         <div className="flex items-start gap-2 sm:gap-3">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { isStoryPlace, track } from "@/lib/analytics";
 
 /**
  * Keyboard shortcuts:
@@ -84,6 +85,8 @@ export function KeyboardNav() {
         case "Enter": {
           if (current >= 0 && items[current]) {
             e.preventDefault();
+            const place = items[current].getAttribute("data-story");
+            if (isStoryPlace(place)) track("story_opened", { from: place });
             window.open(items[current].href, "_blank");
           }
           break;

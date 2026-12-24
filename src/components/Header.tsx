@@ -8,6 +8,7 @@ import { AccountMenu } from "./AccountMenu";
 import { TickerBar } from "./TickerBar";
 import { useTheme } from "./ThemeProvider";
 import { useAccount } from "./useAccount";
+import { track } from "@/lib/analytics";
 
 /** Minimal shape of an alert row from GET /api/v1/alerts (spec §3.5, §5.3). */
 interface AlertSignal {
@@ -200,7 +201,10 @@ export function Header() {
     const { url } = describeAlert(alert);
     void markAlertsRead([alert.id]);
     setAlertsOpen(false);
-    if (url) window.open(url, "_blank", "noopener,noreferrer");
+    if (url) {
+      track("story_opened", { from: "alert" });
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
   };
 
   return (

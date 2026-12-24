@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import ProfileCard from "./ProfileCard";
+import { track } from "@/lib/analytics";
 import { MAX_LABEL_LENGTH } from "@/lib/api-keys-shared";
 import { BTN_DANGER, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL, TEXT_INPUT } from "./styles";
 
@@ -83,6 +84,7 @@ export default function ApiKeysCard() {
       const body = await res.json();
       if (!res.ok) throw new Error(body.error || "Could not create key");
       setNewKey(body.key);
+      track("api_key_created", {});
       setCopied(false);
       setName("");
       await load();
@@ -128,7 +130,7 @@ export default function ApiKeysCard() {
       </p>
 
       {newKey && (
-        <div role="status" className="mb-4 rounded border border-ast-accent bg-ast-accent/5 p-3">
+        <div role="status" className="ph-no-capture mb-4 rounded border border-ast-accent bg-ast-accent/5 p-3">
           <p className="text-[10px] font-mono uppercase tracking-wider text-ast-accent mb-2">
             Copy your new key now. It won&apos;t be shown again.
           </p>

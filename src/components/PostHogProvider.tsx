@@ -2,7 +2,8 @@
 
 import posthog from 'posthog-js';
 import { useEffect } from 'react';
-import { scrubConnectUrls } from '@/lib/analytics-scrub';
+import { analyticsStarted, trackStoryLinks } from '@/lib/analytics';
+import { scrubUrls } from '@/lib/analytics-scrub';
 import { createAuthBrowserClient } from '@/lib/supabase';
 
 // iOS Navigator extension for standalone detection
@@ -33,10 +34,11 @@ export function PostHogProvider({ children }: { children: React.ReactNode }) {
       posthog.init(key, {
         api_host: process.env.NEXT_PUBLIC_POSTHOG_HOST || 'https://us.i.posthog.com',
         person_profiles: 'identified_only',
-        capture_pageview: true,
+        // Also counts moves between pages, which load no new document.
+        capture_pageview: 'history_change',
         capture_pageleave: true,
         autocapture: true,
-        before_send: (event) => scrubConnectUrls(event),
+        before_send: (event) => scrubUrls(event),
       });
 
       // Register PWA status as a super property (attached to all events)
@@ -52,15 +54,21 @@ export function PostHogProvider({ children }: { children: React.ReactNode }) {
         sessionStorage.setItem('pwa_launch_tracked', 'true');
       }
 
-      // Identify authenticated user so events are tied to a person profile
+      analyticsStarted();
+      const stopStoryLinks = trackStoryLinks();
+
+      // Tie events to the account from the moment it signs in, and stop when it
+      // signs out, so the next person on this browser is someone else.
       const supabase = createAuthBrowserClient();
-      supabase.auth.getSession().then(({ data: { session } }) => {
-        if (session?.user) {
-          posthog.identify(session.user.id, {
-            email: session.user.email,
-          });
-        }
+      const { data } = supabase.auth.onAuthStateChange((event, session) => {
+        if (session?.user) posthog.identify(session.user.id, { email: session.user.email });
+        else if (event === 'SIGNED_OUT') posthog.reset();
       });
+
+      return () => {
+        stopStoryLinks();
+        data.subscription.unsubscribe();
+      };
     }
   }, []);
 
