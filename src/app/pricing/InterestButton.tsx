@@ -16,11 +16,14 @@ export default function InterestButton({
   label,
   billing,
   primary,
+  from = "AST pricing page",
 }: {
   plan: string;
   label: string;
   billing: "monthly" | "yearly";
   primary: boolean;
+  /** Where the button is, for the message. */
+  from?: string;
 }) {
   const [status, setStatus] = useState<Status>("idle");
   const [sentEmail, setSentEmail] = useState("");
@@ -34,7 +37,7 @@ export default function InterestButton({
       if (!email) throw new Error("No signed-in email");
       const body = new FormData();
       body.append("_subject", `AST plan interest: ${plan}`);
-      body.append("_source", "AST pricing page");
+      body.append("_source", from);
       body.append("email", email);
       body.append("message", `Wants the ${plan} plan, ${billing}.`);
       const res = await fetch(FORMSPREE_ENDPOINT, { method: "POST", body, headers: { Accept: "application/json" } });
