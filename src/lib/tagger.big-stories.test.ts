@@ -22,6 +22,16 @@ const MISSED: [string, string | null, string][] = [
   ["NC to acquire rewards platform Scrambly for $126m", null, "m-and-a"],
   ["GameMaker lays off staff as it changes its business model", null, "layoffs"],
   ["Studio raises $12m to build co-op games", null, "fundraising"],
+  [
+    "Tencent puts $487m more into Ubisoft and keeps Vantage valued at EUR 3.8B",
+    "China-based internet and technology company Tencent (SEHK: 700) is investing $486.7m (EUR 448m) in France-based Ubisoft.",
+    "fundraising",
+  ],
+  ["Destiny: Rising to shut down in February 2027", null, "shutdown"],
+  ["NetEase-Bungie collab Destiny: Rising is shutting down", null, "shutdown"],
+  ["Myst creator Rand Miller retires, Cyan Worlds taps new CEO", null, "leadership"],
+  ["Halo Studios head Pierre Hintze departs, exec producer Damon Conn appointed as co-head", null, "leadership"],
+  ["UK filings reveal VC payday from $2.4bn Dream Games stake sale", null, "m-and-a"],
 ];
 
 describe("big stories get a category", () => {
@@ -54,6 +64,7 @@ describe("signal extraction", () => {
   it("keeps game sales apart from earnings, whose repeats are skipped for a week", () => {
     const prompt = buildSignalPrompt({ title: "t", body: null, companies: [], categories: [] });
     expect(prompt).toMatch(/numbers for a game or a market are macro; earnings is only for a company's own/);
+    expect(prompt).toContain("A game or service closing down is platform_change, never product_launch");
   });
 
   it("does not tag a regulator as a company", async () => {
@@ -74,6 +85,18 @@ describe("everyday stories do not", () => {
     "Create Realistic Grass in Unity That Sways & Gets Trampled",
   ])("%s", (title) => {
     expect(category(title)).toEqual([]);
+  });
+
+  it.each([
+    ["Zynga's Scott Koenigsberg to speak at PGC London", "He led the $12.7 billion acquisition by Take-Two Interactive in 2022."],
+    ["Doom studio head shoots down talk of a Fallout FPS", "id Software was heavily impacted by recent mass layoffs."],
+    ["Mobile gaming’s next growth era: Why acquisition, retention and AI must work together", null],
+  ])("is not misled by a passing mention: %s", (title, body) => {
+    expect(category(title, body)).toEqual([]);
+  });
+
+  it("does not call a game closing a layoff", () => {
+    expect(category("NetEase-Bungie collab Destiny: Rising is shutting down")).toEqual(["shutdown"]);
   });
 
   it("ignores deal and funding words that only appear in the text", () => {

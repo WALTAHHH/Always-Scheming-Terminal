@@ -125,20 +125,12 @@ const CATEGORY_RULES_FULL: Record<string, string[]> = {
     "operating income", "operating loss", "net income",
     "year-on-year", "year-over-year", "yoy",
   ],
-  "m-and-a": [
-    "acquisition", "acquired", "acquires", "merger",
-    "buyout", "takeover", "purchase agreement",
-  ],
   fundraising: [
     "funding round", "fundraising", "series a", "series b",
     "series c", "series d", "seed round", "seed funding",
     "investment round", "venture capital",
-      ],
-  layoffs: [
-    "layoffs", "laid off", "laying off", "job cuts", "job losses",
-    "workforce reduction", "downsizing", "restructuring",
-    "lets go", "let go of", "cutting jobs", "cutting staff", "lays off",
-    "studio closure", "studio closures", "shutting down",
+    // matchesAny escapes these, so the $ must not be escaped here.
+    "is investing $", "to invest $", "will invest $",
   ],
   regulatory: [
     "federal trade commission", "competition authority", "antitrust",
@@ -168,7 +160,27 @@ const CATEGORY_RULES_TITLE_ONLY: Record<string, string[]> = {
     "sues", "sued", "lawsuit", "lawsuits", "ftc", "regulator", "regulators",
     "judge rules", "court rules",
   ],
-  "m-and-a": ["to acquire"],
+  // Deals and layoffs read the title only: articles about something else often
+  // mention an old one in passing. The AI tagger covers what a title omits.
+  "m-and-a": [
+    "acquisition", "acquisitions", "acquired", "acquires", "to acquire", "merger",
+    "buyout", "takeover", "purchase agreement", "stake sale", "stake in",
+    "minority stake", "majority stake",
+  ],
+  layoffs: [
+    "layoffs", "laid off", "laying off", "lays off", "job cuts", "job losses",
+    "workforce reduction", "downsizing", "restructuring",
+    "lets go", "let go of", "cutting jobs", "cutting staff",
+    "studio closure", "studio closures",
+  ],
+  leadership: [
+    "appoints", "appointed", "new ceo", "named ceo", "steps down", "stepping down",
+    "to step down", "departs", "departing", "resigns", "ousted",
+  ],
+  shutdown: [
+    "shutting down", "to shut down", "shuts down", "end of service",
+    "ceases operations", "to cease operations", "servers to close",
+  ],
   // matchesAny escapes these, so the $ must not be escaped here.
   fundraising: ["raised $", "raises $", "secures $"],
   // Never plain "sales" or "sale": store discounts would match.
@@ -178,6 +190,9 @@ const CATEGORY_RULES_TITLE_ONLY: Record<string, string[]> = {
     "circana", "newzoo", "sensor tower", "appmagic",
   ],
 };
+
+/** Marketing sense of "acquisition": getting players, not buying companies. */
+const USER_ACQUISITION = /\b(user|player|customer) acquisition\b|\bacquisition(,| and| &) (retention|moneti[sz]ation)\b/i;
 
 // ── Negative patterns for earnings headlines (exclude analysis/opinion pieces) ──
 const EARNINGS_NEGATIVE_PATTERNS: string[] = [
@@ -198,6 +213,8 @@ export const ALL_CATEGORIES = [
   "m-and-a",
   "fundraising",
   "layoffs",
+  "leadership",
+  "shutdown",
   "regulatory",
   "sales",
   "release",
@@ -289,6 +306,7 @@ export function tagItem(
 
   // Title-only matching for categories prone to false positives in body text
   for (const [cat, keywords] of Object.entries(CATEGORY_RULES_TITLE_ONLY)) {
+    if (cat === "m-and-a" && USER_ACQUISITION.test(title)) continue;
     if (matchesAny(title, keywords)) {
       categories.add(cat);
     }
@@ -349,9 +367,11 @@ export const AI_PLATFORM_MEANINGS: Record<string, string> = {
 
 export const AI_CATEGORY_MEANINGS: Record<string, string> = {
   earnings: "a company's financial results or guidance",
-  "m-and-a": "an acquisition, merger or sale of a company or studio",
+  "m-and-a": "an acquisition, merger or sale of a company or studio, or buying a stake in one",
   fundraising: "a funding round or investment in a company",
   layoffs: "job cuts or a studio closure",
+  leadership: "a chief executive, studio head, founder or board member joining, leaving or being replaced",
+  shutdown: "a game, service or platform closing down for good",
   regulatory: "a lawsuit, court ruling, fine, investigation or new rule from a government or regulator that affects a company or the industry",
   sales: "sales, revenue, spending or player numbers for a game, platform or market (not a store discount)",
   release: "a game, product, update or tool launching or getting a date",
