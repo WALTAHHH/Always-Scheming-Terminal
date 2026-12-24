@@ -1,15 +1,14 @@
 /// <reference types="vitest" />
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { renderToString } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import EarningsChanges from "./EarningsChanges";
 import { DrawerContent } from "./CompanyDrawer";
-import { COMPARED_TICKERS, earningsComparisonFor } from "@/lib/earnings-changes";
+import { earningsComparisonFor } from "@/lib/earnings-written";
 import type { EntityData } from "@/lib/entity-client";
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const company = (over: Partial<EntityData>): EntityData => ({
   id: "x",
@@ -25,25 +24,6 @@ const company = (over: Partial<EntityData>): EntityData => ({
   market_cap_b: null,
   entity_aliases: [],
   ...over,
-});
-const drawer = (c: EntityData) =>
-  renderToString(<DrawerContent companyName={c.canonical_name} companyData={c} onClose={() => {}} />);
-
-describe("earnings comparisons", () => {
-  it("covers the five trial companies, by ticker in any case", () => {
-    expect(COMPARED_TICKERS).toEqual(["RBLX", "TTWO", "U", "PLTK", "NTES"]);
-    expect(earningsComparisonFor("rblx")?.document).toBe("shareholder letter");
-    expect(earningsComparisonFor("EA")).toBeNull();
-    expect(earningsComparisonFor("constructor")).toBeNull();
-    expect(earningsComparisonFor(null)).toBeNull();
-  });
-
-  it.each(COMPARED_TICKERS)("%s compares an older document with a newer one, over https", (ticker) => {
-    const c = earningsComparisonFor(ticker)!;
-    expect(c.previous.date < c.current.date).toBe(true);
-    for (const d of [c.previous, c.current]) expect(new URL(d.url).protocol).toBe("https:");
-    expect(new Set(c.changes.map((x) => x.title)).size).toBe(c.changes.length);
-  });
 });
 
 describe("EarningsChanges", () => {
@@ -70,13 +50,25 @@ describe("EarningsChanges", () => {
 });
 
 describe("in the company drawer", () => {
-  it("shows for Roblox and not for a company without a comparison", () => {
-    expect(drawer(company({}))).toContain("drawer-earnings-changes");
-    expect(drawer(company({ canonical_name: "Electronic Arts", ticker: "EA" }))).not.toContain("drawer-earnings-changes");
+  const opened = async (c: EntityData) => {
+    const f = vi.fn(async (url: string) =>
+      Response.json(url.startsWith("/api/earnings-changes") ? { comparison: earningsComparisonFor("RBLX"), locked: null } : {})
+    );
+    vi.stubGlobal("fetch", f);
+    render(<DrawerContent companyName={c.canonical_name} companyData={c} onClose={() => {}} />);
+    await waitFor(() => expect(f).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 10));
+    return f.mock.calls.filter(([url]) => url.startsWith("/api/earnings-changes")).map(([url]) => url);
+  };
+
+  it("asks for the company's own ticker", async () => {
+    expect(await opened(company({}))).toEqual(["/api/earnings-changes?ticker=RBLX"]);
+    screen.getByTestId("drawer-earnings-changes");
   });
 
-  it("does not show on a subsidiary that carries its parent's ticker", () => {
+  it("does not ask for a subsidiary that carries its parent's ticker", async () => {
     const owner = { id: "o", role: "controlling" as const, stake_pct: 100, since: null, until: null, source_url: null, entity: { id: "p", canonical_name: "Take-Two Interactive" } };
-    expect(drawer(company({ canonical_name: "Zynga", ticker: "TTWO", owners: [owner] }))).not.toContain("drawer-earnings-changes");
+    expect(await opened(company({ canonical_name: "Zynga", ticker: "TTWO", owners: [owner] }))).toEqual([]);
+    expect(screen.queryByTestId("drawer-earnings-changes")).toBeNull();
   });
 });

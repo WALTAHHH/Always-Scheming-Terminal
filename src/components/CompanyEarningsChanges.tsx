@@ -1,34 +1,36 @@
 "use client";
 
-/**
- * Picks the comparison to show for a company: the newest published one, or the
- * hand-written one in code when that is newer or nothing is published.
- */
+/** Fetches what this reader may see of a company's earnings comparison. The server decides (decision 031). */
 
 import { useEffect, useState } from "react";
 import EarningsChanges from "@/components/EarningsChanges";
-import { earningsComparisonFor, type EarningsComparison } from "@/lib/earnings-changes";
+import type { EarningsAnswer } from "@/lib/earnings-changes";
 
 export default function CompanyEarningsChanges({ ticker }: { ticker: string }) {
-  const [published, setPublished] = useState<EarningsComparison | null>(null);
+  const [answer, setAnswer] = useState<EarningsAnswer | null>(null);
 
   useEffect(() => {
     let current = true;
-    setPublished(null);
+    setAnswer(null);
     fetch(`/api/earnings-changes?ticker=${encodeURIComponent(ticker)}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (current && data?.comparison) setPublished(data.comparison as EarningsComparison);
+        if (current) setAnswer(data);
       })
       .catch(() => {
-        /* the hand-written comparison, if any, stays */
+        /* most companies have none, so a failure shows nothing */
       });
     return () => {
       current = false;
     };
   }, [ticker]);
 
-  const written = earningsComparisonFor(ticker);
-  const comparison = published && (!written || published.current.date >= written.current.date) ? published : written;
-  return comparison ? <EarningsChanges key={`${ticker} ${comparison.current.date}`} comparison={comparison} /> : null;
+  if (!answer?.comparison) return null;
+  return (
+    <EarningsChanges
+      key={`${ticker} ${answer.comparison.current.date}`}
+      comparison={answer.comparison}
+      locked={answer.locked}
+    />
+  );
 }

@@ -12,7 +12,7 @@ export type AnalyticsEvents = {
   filter_applied: Record<string, never>;
   watchlist_changed: { action: "added" | "removed" };
   api_key_created: Record<string, never>;
-  plan_interest: { plan: string; billing: "monthly" | "yearly" };
+  plan_interest: { plan: string; billing: "monthly" | "yearly"; from: string };
 };
 
 const STORY_PLACES = ["feed", "signals", "company", "alert"] as const;

@@ -12,7 +12,7 @@ import { parseEmbedding } from "./origin-clusters";
 export const BRIEF_MODEL = "gemini-2.5-flash-lite";
 
 /**
- * What a brief came to, so an agent need not read the text to know (decision 030).
+ * What a brief came to, so an agent need not read the text to know (decision 033).
  * - answered: the sources answer the question.
  * - not_answered: the sources are close to the question but do not answer it.
  * - outside_dates: nothing since date_from, but `closest` lists earlier stories.

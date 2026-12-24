@@ -118,7 +118,7 @@ export function defaultList(watchedIds: Set<string> | null): ListId {
  * longer ranges compare the first and last close in the history.
  */
 export function rangeChangePercent(
-  range: ChartRange,
+  range: string,
   quote: Quote | null | undefined,
   history: HistoryPoint[] | null | undefined
 ): number | null {
