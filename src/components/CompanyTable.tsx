@@ -79,7 +79,7 @@ export function CompanyTable({ rows, rangeLabel, sort, onSort, spChange, watched
           <th scope="col" className="px-3 py-2 font-normal text-right uppercase tracking-wider">
             vs S&amp;P {rangeLabel}
           </th>
-          <SortHeader label="Mkt cap" sortKey="mcap" {...head} />
+          <SortHeader label="Cap (USD)" sortKey="mcap" {...head} />
           <SortHeader label="Mentions 7d" sortKey="mentions" {...head} />
           <th scope="col" className="px-3 py-2 font-normal text-left uppercase tracking-wider">
             {rangeLabel} trend

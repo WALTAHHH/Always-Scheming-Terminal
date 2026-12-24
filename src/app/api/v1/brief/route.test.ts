@@ -74,8 +74,16 @@ describe('POST /api/v1/brief', () => {
     const res = await ask();
     expect(res.status).toBe(200);
     const json = await res.json();
-    expect(json.brief).toMatch(/no items that match/);
-    expect(json.sources).toEqual([]);
+    expect(json).toMatchObject({ status: 'no_match', sources: [], closest: [] });
+    expect(json.brief).toMatch(/nothing close to this question/);
+  });
+
+  it('answers 400 for a date_from that is not a date, before spending anything', async () => {
+    mocks.owner = 'user:11111111-1111-1111-1111-111111111111';
+    const res = await POST(new Request('http://x/api/v1/brief', { method: 'POST', body: JSON.stringify({ query: 'q', date_from: 'last week' }) }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/date_from must be an ISO date/);
+    expect(mocks.embed).not.toHaveBeenCalled();
   });
 
   it('returns an error status, not an error dressed as a brief, when the model is unavailable', async () => {
@@ -101,6 +109,21 @@ describe('POST /api/v1/brief', () => {
       const res = await POST(new Request('http://x/api/v1/brief', { method: 'POST', body: JSON.stringify({ query: 'q', limit }) }));
       expect(res.status).toBe(400);
       expect((await res.json()).error).toMatch(/limit must be a whole number of at least 1/);
+    }
+  });
+
+  it('refuses a field it does not know, or a bad date, before counting or spending anything', async () => {
+    mocks.owner = 'user:11111111-1111-1111-1111-111111111111';
+    mocks.allowance = { ok: false, retryAfter: 3600 };
+    const send = (body: unknown) => POST(new Request('http://x/api/v1/brief', { method: 'POST', body: JSON.stringify(body) }));
+    for (const [body, error] of [
+      [{ query: 'q', company: 'Roblox' }, /"company".*Use entity/],
+      [{ query: 'q', date_from: 'lastweek' }, /date_from/],
+      [null, /JSON object/],
+    ] as const) {
+      const res = await send(body);
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toMatch(error);
     }
   });
 });

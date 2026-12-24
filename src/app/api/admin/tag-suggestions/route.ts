@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 export const maxDuration = 300;
 
 /**
- * POST: propose new tags from the last 30 days of items (decision 033).
+ * POST: propose new tags from the last 30 days of items (decision 039).
  * Admin only. One Gemini call; it writes nothing. Accepting a proposal is a
  * separate call to /api/admin/custom-tags.
  */

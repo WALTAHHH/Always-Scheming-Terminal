@@ -307,6 +307,15 @@ export function Header() {
                           </button>
                         </div>
                       </div>
+                      {isAdmin && (
+                        <Link
+                          href="/watch"
+                          onClick={() => setAlertsOpen(false)}
+                          className="block px-3 py-2.5 border-b border-ast-border text-xs text-ast-accent hover:bg-ast-accent/5 transition-colors"
+                        >
+                          Company watch: what changed this week →
+                        </Link>
+                      )}
                       <div className="max-h-80 overflow-y-auto">
                         {alertsLoading ? (
                           <p className="px-3 py-3 text-xs text-ast-muted">Loading alerts…</p>

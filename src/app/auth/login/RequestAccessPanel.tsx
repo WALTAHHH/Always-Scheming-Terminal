@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { track } from "@/lib/analytics";
 import type { createAuthBrowserClient } from "@/lib/supabase";
 
 /**
@@ -97,6 +98,7 @@ export default function RequestAccessPanel({ supabase }: { supabase: AuthClient 
         setRequestError("Enter a valid email address.");
       } else {
         setRequestSent(true);
+        track("access_requested", { from: "sign-in" });
       }
     } catch {
       setRequestError(`Could not send your request. Email ${CONTACT_EMAIL} instead.`);
@@ -145,6 +147,7 @@ export default function RequestAccessPanel({ supabase }: { supabase: AuthClient 
       const { error: signUpError } = await supabase.auth.signUp({ email, password });
       if (signUpError) throw signUpError;
       setCreated(true);
+      track("account_created", { how: "code" });
     } catch (err: unknown) {
       setCreateError(err instanceof Error ? err.message : "An error occurred");
     } finally {

@@ -1,4 +1,4 @@
-import type { ParamResult } from "./api-params";
+import { unknownParam, type ParamResult } from "./api-params";
 import { KNOWN_THEMES } from "./tagger";
 
 /**
@@ -14,6 +14,7 @@ import { KNOWN_THEMES } from "./tagger";
 export const ITEMS_PARAMS = [
   "source_id",
   "signal_type",
+  "company",
   "date_from",
   "date_to",
   "limit",
@@ -22,17 +23,11 @@ export const ITEMS_PARAMS = [
   "theme",
 ] as const;
 
+const PAGING_HINT = "Page with cursor: pass the next_cursor value from the previous page.";
+
 /** A 400 message for the first parameter /items does not accept, or null. */
 export function unknownItemsParam(params: URLSearchParams): string | null {
-  for (const name of params.keys()) {
-    if ((ITEMS_PARAMS as readonly string[]).includes(name)) continue;
-    const hint =
-      name === "offset" || name === "page"
-        ? " Page with cursor: pass the next_cursor value from the previous page."
-        : "";
-    return `Unknown query parameter "${name}".${hint} Accepted: ${ITEMS_PARAMS.join(", ")}`;
-  }
-  return null;
+  return unknownParam(params.keys(), ITEMS_PARAMS, { offset: PAGING_HINT, page: PAGING_HINT, entity: "Use company." });
 }
 
 export interface ItemsCursor {
@@ -93,19 +88,9 @@ export function itemsCursorFilter(c: ItemsCursor): string {
   ].join(",");
 }
 
-/** Minimum importance score: missing means no filter; otherwise a number from 0 to 1. */
-export function parseMinImportance(raw: string | null): ParamResult<number | null> {
-  if (raw === null || raw === "") return { ok: true, value: null };
-  const n = Number(raw);
-  if (!/^\d*\.?\d+$/.test(raw) || !Number.isFinite(n) || n < 0 || n > 1) {
-    return { ok: false, error: `min_importance must be a number from 0 to 1; got "${raw}"` };
-  }
-  return { ok: true, value: n };
-}
-
 /**
  * Theme filter: missing means no filter; unknown values are an error that
- * lists the known ones. `extra` is the themes an admin added (decision 033).
+ * lists the known ones. `extra` is the themes an admin added (decision 039).
  */
 export function parseTheme(raw: string | null, extra: readonly string[] = []): ParamResult<string | null> {
   if (raw === null || raw === "") return { ok: true, value: null };

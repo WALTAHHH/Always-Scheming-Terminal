@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { track } from "@/lib/analytics";
 import { createAuthBrowserClient } from "@/lib/supabase";
 import {
   SET_PASSWORD_PATH,
@@ -133,6 +134,7 @@ export default function SetPasswordPage() {
       setSaving(false);
       return;
     }
+    if (isInvite) track("account_created", { how: "invite" });
     router.replace("/");
     router.refresh();
   };

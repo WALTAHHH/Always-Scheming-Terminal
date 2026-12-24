@@ -363,7 +363,7 @@ async function ingestSource(source: SourceRow, aiDeadline: number): Promise<Inge
         // and Vercel stops work left running after the response, so many
         // items never got them.) The untagged sweep in ingestAll retries
         // items that still have no tags.
-        // Admin-added tags (Admin > Tags, decision 033) join the built-in ones.
+        // Admin-added tags (Admin > Tags, decision 039) join the built-in ones.
         const custom = await getActiveTaxonomy(supabase);
         const aiRun = await aiTagItems(supabase, itemsWithRuleTags, {
           deadline: aiDeadline,

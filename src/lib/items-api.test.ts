@@ -3,7 +3,6 @@ import {
   encodeItemsCursor,
   itemsCursorFilter,
   parseItemsCursor,
-  parseMinImportance,
   parseTheme,
   unknownItemsParam,
 } from "./items-api";
@@ -46,17 +45,6 @@ describe("items cursor", () => {
       'published_at.lt."2026-12-18T10:00:00+00:00",and(published_at.eq."2026-12-18T10:00:00+00:00",id.lt."abc"),published_at.is.null'
     );
     expect(itemsCursorFilter({ publishedAt: null, id: "abc" })).toBe('and(published_at.is.null,id.lt."abc")');
-  });
-});
-
-describe("parseMinImportance", () => {
-  it("reads numbers from 0 to 1", () => {
-    expect(parseMinImportance("0.45")).toEqual({ ok: true, value: 0.45 });
-    expect(parseMinImportance("1")).toEqual({ ok: true, value: 1 });
-    expect(parseMinImportance(null)).toEqual({ ok: true, value: null });
-  });
-  it("rejects anything else", () => {
-    for (const bad of ["1.5", "-0.1", "abc", "0.4x"]) expect(parseMinImportance(bad).ok).toBe(false);
   });
 });
 

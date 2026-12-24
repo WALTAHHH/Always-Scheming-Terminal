@@ -3,20 +3,22 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
+import { countMcpMessage } from "@/lib/analytics-server";
 import { requireMcpAccess } from "@/lib/api-auth";
 import { isDemoKeyOwner } from "@/lib/api-keys-shared";
-import { BRIEF_LIMIT_ERROR, RECENT_ONLY_NOTICE, countBrief, recentStart } from "@/lib/api-limits";
-import { BRIEF_MODEL, briefSources, retrieveBriefArticles, synthesizeBrief } from "@/lib/brief";
+import { BRIEF_LIMIT_ERROR, RECENT_ONLY_NOTICE, countBrief, hiddenRange, recentOnlyNotice, recentStart } from "@/lib/api-limits";
+import { answerBrief } from "@/lib/brief";
 import { companyNotFound, resolveCompany, rowsTaggedWith } from "@/lib/company-lookup";
 import { loadOwnership } from "@/lib/ownership-server";
 import { findSavedFilter, listSavedFilters, runSavedFilter } from "@/lib/saved-filters-server";
 import { userIdFromKeyOwner } from "@/lib/api-keys";
 import { MCP_SIGN_IN_STAGE } from "@/lib/mcp-oauth";
-import { SERVER_INSTRUCTIONS, toolInfo } from "@/lib/mcp-tools";
+import { MCP_TOOLS, SERVER_INSTRUCTIONS, toolInfo } from "@/lib/mcp-tools";
 import { SIGNAL_TYPES } from "@/lib/signal-prompt";
 import { KNOWN_THEMES } from "@/lib/tagger";
 import { parseTheme } from "@/lib/items-api";
 import { getActiveTaxonomy } from "@/lib/custom-tags";
+import { DEFAULT_STORIES, MAX_STORIES, findNewStories, parseStart } from "@/lib/new-stories";
 import { z } from "zod";
 import { loadStorySizes, shapeSignals, SIGNAL_SELECT, type RawSignalRow } from "@/lib/signals-api";
 
@@ -40,7 +42,7 @@ const NO_ACCOUNT_NOTE =
 
 const SIGNAL_TYPE_ENUM = z.enum(SIGNAL_TYPES);
 // A free string, checked in the handler, so themes an admin adds in
-// Admin > Tags (decision 033) work without a deploy.
+// Admin > Tags (decision 039) work without a deploy.
 const THEME_PARAM = z.string();
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
@@ -72,6 +74,12 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
   // The public demo key reads recent stories and signals only.
   const recentOnly = isDemoKeyOwner(keyOwner);
   const notice = recentOnly ? RECENT_ONLY_NOTICE : undefined;
+  /** The notice for signals, counting the older ones among the rows read. */
+  const signalsNotice = (rows: RawSignalRow[], asked?: string) => {
+    if (!recentOnly) return undefined;
+    const hidden = hiddenRange(asked);
+    return recentOnlyNotice(hidden ? shapeSignals(rows, { since: hidden.from, until: hidden.before }).length : 0, true);
+  };
   const startFrom = (asked?: string) => (recentOnly ? recentStart(asked) : asked);
   // Saved filters belong to an account; only a key a user made has one.
   const ownerUserId = userIdFromKeyOwner(keyOwner);
@@ -120,7 +128,7 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
       if (entityId) rows = rowsTaggedWith(rows, entityId);
       // Same fields, same-story merging and report counts as /api/v1/signals.
       const storySizes = await loadStorySizes(sb, rows);
-      return textResult(shapeSignals(rows, { since, storySizes }).slice(0, limit), notice);
+      return textResult(shapeSignals(rows, { since, storySizes }).slice(0, limit), signalsNotice(rows, askedSince));
     }
   );
 
@@ -165,18 +173,25 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
         .filter(Boolean)
         .join(", ");
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      let q = (sb as any)
-        .from("content")
-        .select(select)
-        .order("published_at", { ascending: false, nullsFirst: false })
-        .limit(limit);
-      if (entityId) q = q.eq("company_tag.entity_id", entityId);
-      if (theme) q = q.eq("theme_tag.dimension", "theme").eq("theme_tag.value", theme);
-      if (date_from) q = q.gte("published_at", date_from);
-      if (date_to) q = q.lte("published_at", date_to);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      if (min_importance != null) q = (q as any).gte("importance_score", min_importance);
-      const { data, error } = await q;
+      const filtered = (q: any, from: string | null | undefined) => {
+        if (entityId) q = q.eq("company_tag.entity_id", entityId);
+        if (theme) q = q.eq("theme_tag.dimension", "theme").eq("theme_tag.value", theme);
+        if (from) q = q.gte("published_at", from);
+        if (date_to) q = q.lte("published_at", date_to);
+        if (min_importance != null) q = q.gte("importance_score", min_importance);
+        return q;
+      };
+      // What the demo key cannot see: counted for the notice, never returned.
+      const hidden = recentOnly ? hiddenRange(askedFrom) : null;
+      const [{ data, error }, older] = await Promise.all([
+        filtered(
+          sb.from("content").select(select).order("published_at", { ascending: false, nullsFirst: false }).limit(limit),
+          date_from
+        ),
+        hidden
+          ? filtered(sb.from("content").select(select, { count: "exact", head: true }), hidden.from).lt("published_at", hidden.before)
+          : null,
+      ]);
       if (error) throw new Error(error.message);
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const items = ((data ?? []) as Array<Record<string, unknown>>).map(({ company_tag, theme_tag, ...item }) => ({
@@ -184,7 +199,37 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
         // An item that repeats no earlier story is its own origin.
         origin_cluster_id: item.origin_cluster_id ?? item.id,
       }));
-      return textResult(items, notice);
+      return textResult(items, recentOnly ? recentOnlyNotice(older?.count ?? 0) : undefined);
+    }
+  );
+
+  server.registerTool(
+    "ast_get_new_stories",
+    {
+      ...describeTool("ast_get_new_stories"),
+      inputSchema: {
+        cursor: z.string().optional().describe("The cursor from your last answer, unchanged. Leave out on the first run"),
+        since: z.string().optional().describe("First run only: ISO date to start from (default: 24 hours ago). Ignored with a cursor"),
+        company: z.string().optional().describe("Company name, alias or ticker, e.g. 'Roblox' or 'RBLX'"),
+        theme: THEME_PARAM.optional().describe(`Only stories tagged with this theme, e.g. 'world-models'. Built-in themes: ${KNOWN_THEMES.join(", ")}; an unknown theme returns the full list, including themes added since.`),
+        limit: z.number().int().min(1).max(MAX_STORIES).optional().describe(`Max stories (default ${DEFAULT_STORIES})`),
+      },
+      annotations: { title: "New stories since last time", ...READ_ONLY },
+    },
+    async ({ cursor, since, company, theme: askedTheme, limit = DEFAULT_STORIES }) => {
+      const start = parseStart({ cursor, since });
+      if (!start.ok) return errorResult(start.error);
+      const sb = makeSupabase();
+      let theme: string | undefined;
+      if (askedTheme) {
+        const parsed = parseTheme(askedTheme, Object.keys((await getActiveTaxonomy(sb)).themes));
+        if (!parsed.ok) return errorResult(parsed.error);
+        theme = parsed.value ?? undefined;
+      }
+      const found = company ? await resolveCompany(sb, company) : null;
+      if (company && !found) return errorResult(companyNotFound(company));
+      const { result, shortened } = await findNewStories(sb, { start: start.value, limit, entityId: found?.id, theme, recentOnly });
+      return textResult(result, shortened ? RECENT_ONLY_NOTICE : undefined);
     }
   );
 
@@ -231,6 +276,7 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
 
       const ownership = await loadOwnership(sb, found.id);
       let signals: ReturnType<typeof shapeSignals> = [];
+      let companyNotice = notice;
       if (signals_limit > 0) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const { data, error } = await (sb as any)
@@ -240,6 +286,7 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
           .limit(500);
         if (error) throw new Error(error.message);
         const rows = rowsTaggedWith((data ?? []) as RawSignalRow[], found.id);
+        companyNotice = signalsNotice(rows);
         const storySizes = await loadStorySizes(sb, rows);
         signals = shapeSignals(rows, { since: startFrom(), storySizes }).slice(0, signals_limit);
       }
@@ -251,7 +298,7 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
         owners: ownership.owners,
         holdings: ownership.holdings,
         recent_signals: signals,
-      }, notice);
+      }, companyNotice);
     }
   );
 
@@ -262,7 +309,11 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
       inputSchema: {
         query: z.string().min(1).describe("Natural language question about gaming industry news"),
         limit: z.number().int().min(1).max(20).optional().describe("Source items to retrieve (default 5)"),
-        date_from: z.string().optional().describe("ISO date to restrict source items"),
+        date_from: z
+          .string()
+          .refine((v) => !Number.isNaN(Date.parse(v)), { message: "date_from must be an ISO date, e.g. 2026-12-01" })
+          .optional()
+          .describe("ISO date to restrict source items"),
         entity: z.string().optional().describe("Company name as AST tags it, e.g. 'Roblox'"),
       },
       annotations: { title: "Research brief", ...READ_ONLY, idempotentHint: false },
@@ -273,10 +324,8 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
       if (isDemoKeyOwner(keyOwner)) return errorResult(DEMO_KEY_BRIEF_ERROR);
       if (!(await countBrief(key)).ok) return errorResult(BRIEF_LIMIT_ERROR);
       const sb = makeSupabase();
-      const articles = await retrieveBriefArticles(sb, { query, k: Math.min(limit, 20), date_from, entity });
-      const synthesis = await synthesizeBrief(query, articles);
-      if (!synthesis.ok) return errorResult(synthesis.error);
-      return textResult({ brief: synthesis.text, sources: briefSources(articles), model: BRIEF_MODEL });
+      const result = await answerBrief(sb, { query, k: Math.min(limit, 20), date_from, entity });
+      return result.ok ? textResult(result.answer) : errorResult(result.error);
     }
   );
 
@@ -360,6 +409,9 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const started = Date.now();
+  const count = (answer: Parameters<typeof countMcpMessage>[3]) =>
+    countMcpMessage(request, authResult, body, answer, Date.now() - started, Object.keys(MCP_TOOLS));
   try {
     const server = buildMcpServer(authResult);
     const transport = new WebStandardStreamableHTTPServerTransport({
@@ -370,8 +422,10 @@ export async function POST(request: NextRequest) {
     await server.connect(transport);
     const response = await transport.handleRequest(request);
     await server.close();
+    count(await response.clone().json().catch(() => null));
     return response;
   } catch (err) {
+    count(null);
     console.error("[mcp] error:", err);
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "internal error" },

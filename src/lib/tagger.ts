@@ -125,20 +125,12 @@ const CATEGORY_RULES_FULL: Record<string, string[]> = {
     "operating income", "operating loss", "net income",
     "year-on-year", "year-over-year", "yoy",
   ],
-  "m-and-a": [
-    "acquisition", "acquired", "acquires", "merger",
-    "buyout", "takeover", "purchase agreement",
-  ],
   fundraising: [
     "funding round", "fundraising", "series a", "series b",
     "series c", "series d", "seed round", "seed funding",
     "investment round", "venture capital",
-      ],
-  layoffs: [
-    "layoffs", "laid off", "laying off", "job cuts", "job losses",
-    "workforce reduction", "downsizing", "restructuring",
-    "lets go", "let go of", "cutting jobs", "cutting staff", "lays off",
-    "studio closure", "studio closures", "shutting down",
+    // matchesAny escapes these, so the $ must not be escaped here.
+    "is investing $", "to invest $", "will invest $",
   ],
   regulatory: [
     "federal trade commission", "competition authority", "antitrust",
@@ -168,7 +160,27 @@ const CATEGORY_RULES_TITLE_ONLY: Record<string, string[]> = {
     "sues", "sued", "lawsuit", "lawsuits", "ftc", "regulator", "regulators",
     "judge rules", "court rules",
   ],
-  "m-and-a": ["to acquire"],
+  // Deals and layoffs read the title only: articles about something else often
+  // mention an old one in passing. The AI tagger covers what a title omits.
+  "m-and-a": [
+    "acquisition", "acquisitions", "acquired", "acquires", "to acquire", "merger",
+    "buyout", "takeover", "purchase agreement", "stake sale", "goes private", "go private", "take-private",
+    "minority stake", "majority stake",
+  ],
+  layoffs: [
+    "layoffs", "laid off", "laying off", "lays off", "lay off", "job cuts", "job losses",
+    "workforce reduction", "downsizing", "restructuring",
+    "lets go", "let go of", "cutting jobs", "cutting staff",
+    "studio closure", "studio closures",
+  ],
+  leadership: [
+    "appoints", "appointed", "new ceo", "named ceo", "steps down", "stepping down",
+    "to step down", "departs", "departing", "resigns", "ousted",
+  ],
+  shutdown: [
+    "shutting down", "to shut down", "end of service",
+    "ceases operations", "to cease operations", "servers to close",
+  ],
   // matchesAny escapes these, so the $ must not be escaped here.
   fundraising: ["raised $", "raises $", "secures $"],
   // Never plain "sales" or "sale": store discounts would match.
@@ -178,6 +190,18 @@ const CATEGORY_RULES_TITLE_ONLY: Record<string, string[]> = {
     "circana", "newzoo", "sensor tower", "appmagic",
   ],
 };
+
+/** Title wordings a fixed keyword cannot catch, such as "cut 1,900 jobs". */
+const CATEGORY_TITLE_PATTERNS: Record<string, RegExp> = {
+  "m-and-a":
+    // A price guide also says "to buy" and "$50", so the amount must be in millions or more.
+    /^(?!.*\b(how|where|best|deals)\b).*\b(buys|to buy|buying)\b.*(\b(studio|studios|publisher|developer|maker|stake|company)\b|[$£€]\d[\d.,]*\s?(m|bn|b|million|billion)\b)|(?<!\b(have|has|having) a )\bstake in\b/i,
+  layoffs: /\b(cuts?|cutting|axes|slash(es)?|eliminates?)\b.{0,25}\b(jobs|roles|staff|positions|workforce|employees)\b/i,
+  shutdown: /\bshuts down\b(?! (rumou?rs?|talk|speculation|claims|reports|suggestions)\b)/i,
+};
+
+/** Marketing sense of "acquisition": getting players, not buying companies. */
+const USER_ACQUISITION = /\b(user|player|customer) acquisition\b|\bacquisition(,| and| &) (retention|moneti[sz]ation)\b/gi;
 
 // ── Negative patterns for earnings headlines (exclude analysis/opinion pieces) ──
 const EARNINGS_NEGATIVE_PATTERNS: string[] = [
@@ -198,6 +222,8 @@ export const ALL_CATEGORIES = [
   "m-and-a",
   "fundraising",
   "layoffs",
+  "leadership",
+  "shutdown",
   "regulatory",
   "sales",
   "release",
@@ -289,7 +315,8 @@ export function tagItem(
 
   // Title-only matching for categories prone to false positives in body text
   for (const [cat, keywords] of Object.entries(CATEGORY_RULES_TITLE_ONLY)) {
-    if (matchesAny(title, keywords)) {
+    const words = cat === "m-and-a" ? title.replace(USER_ACQUISITION, " ") : title;
+    if (matchesAny(words, keywords) || CATEGORY_TITLE_PATTERNS[cat]?.test(words)) {
       categories.add(cat);
     }
   }
@@ -349,10 +376,12 @@ export const AI_PLATFORM_MEANINGS: Record<string, string> = {
 
 export const AI_CATEGORY_MEANINGS: Record<string, string> = {
   earnings: "a company's financial results or guidance",
-  "m-and-a": "an acquisition, merger or sale of a company or studio",
+  "m-and-a": "an acquisition, merger or sale of a company or studio, or buying a stake in one",
   fundraising: "a funding round or investment in a company",
   layoffs: "job cuts or a studio closure",
-  regulatory: "a lawsuit, court ruling, fine, investigation or new rule from a government or regulator that affects a company or the industry",
+  leadership: "a chief executive, studio head, founder or board member joining, leaving or being replaced",
+  shutdown: "a game, service or platform closing down for good",
+  regulatory: "a lawsuit or legal dispute (also between companies), a court ruling, a fine, an investigation, or a new rule from a government or regulator, that affects a company or the industry",
   sales: "sales, revenue, spending or player numbers for a game, platform or market (not a store discount)",
   release: "a game, product, update or tool launching or getting a date",
   interview: "mostly an interview with a named person",
@@ -362,7 +391,7 @@ export const AI_CATEGORY_MEANINGS: Record<string, string> = {
 
 /**
  * Themes and categories an admin added in Admin > Tags (custom_tags table,
- * decision 033), slug -> one-line meaning. Callers load them with
+ * decision 039), slug -> one-line meaning. Callers load them with
  * getActiveTaxonomy() in custom-tags.ts.
  */
 export interface CustomTaxonomy {
@@ -406,6 +435,15 @@ const REGULATORS = new Set([
 
 function withoutRegulators(companies: string[]): string[] {
   return companies.filter((c) => typeof c !== "string" || !REGULATORS.has(c.trim().toLowerCase()));
+}
+
+/** Titles that offer a store discount. The model calls some of these `sales`, though the prompt says not to. */
+const STORE_DISCOUNT = /(?:[$£€]\d[\d.,]*|\d+%)\s+off\b|\bdiscount(?:s|ed)?\b/i;
+/** Unless the title also reports how something sold. */
+const SALES_FIGURES = /\b(?:revenues?|record(?![-\s]+low)|(?:million|sold)\b.*\b(?:copies|units)|(?:copies|units) sold|(?:sales|spending) (?:up|down|ris|rose|fall|fell|grow|grew|jump|drop|surg)\w*)\b/i;
+
+function withoutDiscountSales(title: string, categories: string[]): string[] {
+  return STORE_DISCOUNT.test(title) && !SALES_FIGURES.test(title) ? categories.filter((c) => c !== "sales") : categories;
 }
 
 /** Keeps only theme slugs the tagger may return, lowercased and deduplicated. */
@@ -490,7 +528,10 @@ export async function tagItemWithAIDetailed(
         ? keepKnown(parsed.themes, [...AI_THEMES, ...Object.keys(custom.themes)])
         : keepKnownAIThemes(parsed.themes),
       platform: keepKnown(parsed.platforms, Object.keys(AI_PLATFORM_MEANINGS)),
-      category: keepKnown(parsed.categories, [...Object.keys(AI_CATEGORY_MEANINGS), ...Object.keys(custom?.categories ?? {})]),
+      category: withoutDiscountSales(
+        title,
+        keepKnown(parsed.categories, [...Object.keys(AI_CATEGORY_MEANINGS), ...Object.keys(custom?.categories ?? {})])
+      ),
       error: null,
     };
   };

@@ -1,15 +1,16 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
+import { withApiAnalytics } from "@/lib/analytics-server";
 import { requireApiKey } from "@/lib/api-auth";
 import { isDemoKeyOwner } from "@/lib/api-keys-shared";
-import { RECENT_ONLY_NOTICE, recentStart } from "@/lib/api-limits";
-import { parseLimit, parseSignalType } from "@/lib/api-params";
+import { hiddenRange, recentOnlyNotice, recentStart } from "@/lib/api-limits";
+import { parseIsoDate, parseLimit, parseScore, parseSignalType } from "@/lib/api-params";
+import { resolveCompany, unknownCompanyParam } from "@/lib/company-lookup";
 import {
   encodeItemsCursor,
   itemsCursorFilter,
   parseItemsCursor,
-  parseMinImportance,
   parseTheme,
   unknownItemsParam,
 } from "@/lib/items-api";
@@ -22,7 +23,9 @@ const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 
 const badRequest = (error: string) => NextResponse.json({ error }, { status: 400 });
 
-export async function GET(request: Request) {
+export const GET = withApiAnalytics("items", handleGet);
+
+async function handleGet(request: Request) {
   const auth = await requireApiKey(request);
   if (auth instanceof NextResponse) return auth;
 
@@ -38,7 +41,7 @@ export async function GET(request: Request) {
   if (!limitParam.ok) return badRequest(limitParam.error);
   const typeParam = parseSignalType(searchParams.get("signal_type"));
   if (!typeParam.ok) return badRequest(typeParam.error);
-  const importanceParam = parseMinImportance(searchParams.get("min_importance"));
+  const importanceParam = parseScore("min_importance", searchParams.get("min_importance"));
   if (!importanceParam.ok) return badRequest(importanceParam.error);
   const rawTheme = searchParams.get("theme");
   // Admin-added themes are read only when a theme was asked for.
@@ -49,16 +52,24 @@ export async function GET(request: Request) {
   if (!themeParam.ok) return badRequest(themeParam.error);
   const cursorParam = parseItemsCursor(searchParams.get("cursor"));
   if (!cursorParam.ok) return badRequest(cursorParam.error);
+  const fromParam = parseIsoDate("date_from", searchParams.get("date_from"));
+  if (!fromParam.ok) return badRequest(fromParam.error);
+  const toParam = parseIsoDate("date_to", searchParams.get("date_to"));
+  if (!toParam.ok) return badRequest(toParam.error);
   const limit = limitParam.value;
   const signalType = typeParam.value;
   const minImportance = importanceParam.value;
   const cursor = cursorParam.value;
   const theme = themeParam.value;
   const recentOnly = isDemoKeyOwner(auth.owner);
-  const dateFrom = recentOnly ? recentStart(searchParams.get("date_from")) : searchParams.get("date_from");
-  const dateTo = searchParams.get("date_to");
+  const dateFrom = recentOnly ? recentStart(fromParam.value) : fromParam.value;
+  const dateTo = toParam.value;
 
   const supabase = createClient<Database>(supabaseUrl, supabaseKey);
+
+  const companyName = searchParams.get("company");
+  const company = companyName ? await resolveCompany(supabase, companyName) : null;
+  if (companyName && !company) return badRequest(unknownCompanyParam(companyName));
 
   // With a signal_type filter the signals embed is an inner join, so only
   // items that carry a signal of that type come back. A plain embed would
@@ -80,19 +91,21 @@ export async function GET(request: Request) {
       content_tags (dimension, value, entity_id),
       ${signalsEmbed} (id, signal_type, summary, investment_relevance_score, created_at)
       ${theme ? ", theme_tag:content_tags!inner(dimension, value)" : ""}
+      ${company ? ", company_tag:content_tags!inner(entity_id)" : ""}
     `;
 
   // The filters every page shares. `total` counts them without the cursor,
   // so it is the same on every page of one listing.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const applyFilters = (query: any) => {
+  const applyFilters = (query: any, from: string | null = dateFrom) => {
     if (sourceId) query = query.eq("source_id", sourceId);
-    if (dateFrom) query = query.gte("published_at", dateFrom);
+    if (from) query = query.gte("published_at", from);
     if (dateTo) query = query.lte("published_at", dateTo);
     if (signalType) query = query.eq("signals.signal_type", signalType);
     if (minImportance !== null) query = query.gte("importance_score", minImportance);
     // A second, inner-joined embed of the tags keeps only items with the theme.
     if (theme) query = query.eq("theme_tag.dimension", "theme").eq("theme_tag.value", theme);
+    if (company) query = query.eq("company_tag.entity_id", company.id);
     return query;
   };
 
@@ -110,18 +123,25 @@ export async function GET(request: Request) {
     pageQuery = pageQuery.or(itemsCursorFilter(cursor));
   }
 
-  const totalQuery = applyFilters(
+  const countQuery = () =>
     supabase
       .from("content")
       .select(
-        ["id", signalType ? "signals!inner(signal_type)" : "", theme ? "theme_tag:content_tags!inner(dimension, value)" : ""]
+        [
+          "id",
+          signalType ? "signals!inner(signal_type)" : "",
+          theme ? "theme_tag:content_tags!inner(dimension, value)" : "",
+          company ? "company_tag:content_tags!inner(entity_id)" : "",
+        ]
           .filter(Boolean)
           .join(", "),
         { count: "exact", head: true }
-      )
-  );
+      );
+  // What the demo key cannot see: counted for the notice, never returned.
+  const hidden = recentOnly ? hiddenRange(fromParam.value) : null;
+  const hiddenQuery = hidden ? applyFilters(countQuery(), hidden.from).lt("published_at", hidden.before) : null;
 
-  const [page, totalResult] = await Promise.all([pageQuery, totalQuery]);
+  const [page, totalResult, hiddenResult] = await Promise.all([pageQuery, applyFilters(countQuery()), hiddenQuery]);
 
   if (page.error) {
     return NextResponse.json({ error: page.error.message }, { status: 500 });
@@ -130,7 +150,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: totalResult.error.message }, { status: 500 });
   }
 
-  // The theme embed only filters; it is not part of the item. An item that
+  // The theme and company embeds only filter; they are not part of the item. An item that
   // repeats no earlier story is its own origin.
   const data = (
     (page.data ?? []) as Array<{
@@ -138,10 +158,11 @@ export async function GET(request: Request) {
       published_at: string | null;
       origin_cluster_id?: string | null;
       theme_tag?: unknown;
+      company_tag?: unknown;
     }>
   ).map(
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    ({ theme_tag, ...item }) => ({ ...item, origin_cluster_id: item.origin_cluster_id ?? item.id })
+    ({ theme_tag, company_tag, ...item }) => ({ ...item, origin_cluster_id: item.origin_cluster_id ?? item.id })
   );
   const last = data[data.length - 1];
   const nextCursor =
@@ -153,6 +174,6 @@ export async function GET(request: Request) {
     count: data.length,
     total: totalResult.count ?? 0,
     next_cursor: nextCursor,
-    ...(recentOnly ? { notice: RECENT_ONLY_NOTICE } : {}),
+    ...(recentOnly ? { notice: recentOnlyNotice(hiddenResult?.count ?? 0) } : {}),
   });
 }

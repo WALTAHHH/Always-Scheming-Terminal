@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync, existsSync } from "fs";
+import { differences } from "./conforms";
+import liveSample from "./live-sample.json";
 import { SIGNAL_TYPES } from "@/lib/signal-prompt";
 
 const spec = JSON.parse(readFileSync("public/api/v1/openapi.json", "utf-8"));
@@ -40,7 +42,7 @@ describe("OpenAPI spec", () => {
       .filter((f) => /(^|\/)route\.ts$/.test(f))
       .flatMap((f) => {
         const path = "/" + f.replace(/\/route\.ts$/, "").replace(/\[(\w+)\]/g, "{$1}");
-        const methods = readFileSync(`${root}/${f}`, "utf-8").matchAll(/export (?:async )?function (GET|POST|PUT|PATCH|DELETE)\b/g);
+        const methods = readFileSync(`${root}/${f}`, "utf-8").matchAll(/export (?:(?:async )?function|const) (GET|POST|PUT|PATCH|DELETE)\b/g);
         return [...methods].map((m) => ({ path, op: `${m[1]} ${path}` }));
       });
     for (const path of appOnly) expect(inCode.some((r) => r.path === path), `${path} is gone`).toBe(true);
@@ -48,5 +50,39 @@ describe("OpenAPI spec", () => {
       Object.keys(ops as object).map((method) => `${method.toUpperCase()} ${path}`)
     );
     expect(inSpec.sort()).toEqual(inCode.filter((r) => !appOnly.includes(r.path)).map((r) => r.op).sort());
+  });
+
+  it("describes what the live API sends", () => {
+    // Answers saved from production on 2026-12-24, article text shortened.
+    for (const [name, rows] of Object.entries(liveSample)) {
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows) expect(differences(spec, name, row)).toEqual([]);
+    }
+  });
+
+  it("the check above notices a wrong type, a missing field and an extra one", () => {
+    const [signal] = liveSample.Signal;
+    const { url: _url, ...rest } = signal; // eslint-disable-line @typescript-eslint/no-unused-vars
+    expect(differences(spec, "Signal", { ...rest, id: 7, extra: 1 })).toEqual([
+      "Signal.url: is missing",
+      expect.stringContaining("Signal.id: is integer"),
+      "Signal.extra: is not in the spec",
+    ]);
+  });
+
+  it("lists the query parameters each route accepts", async () => {
+    const { ITEMS_PARAMS } = await import("@/lib/items-api");
+    const names = (path: string) => spec.paths[path].get.parameters.map((p: { name: string }) => p.name).sort();
+    expect(names("/items")).toEqual([...ITEMS_PARAMS].sort());
+    const source = readFileSync("src/app/api/v1/signals/route.ts", "utf-8");
+    const accepted = JSON.parse(/SIGNALS_PARAMS = (\[.*?\])/.exec(source)![1]);
+    expect(names("/signals")).toEqual(accepted.sort());
+  });
+
+  it("answers an unknown path in JSON", async () => {
+    const { GET } = await import("../[...path]/route");
+    const res = GET(new Request("https://x/api/v1/nope"));
+    expect(res.status).toBe(404);
+    expect((await res.json()).error).toContain("/api/v1/nope");
   });
 });

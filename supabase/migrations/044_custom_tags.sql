@@ -1,6 +1,6 @@
 -- 044: custom_tags, admin_rename_custom_tag, admin_remove_custom_tag
 --
--- Themes and categories an admin adds in Admin > Tags (decision 033). The
+-- Themes and categories an admin adds in Admin > Tags (decision 039). The
 -- built-in tags stay in code (src/lib/tagger.ts). Each row is one tag: an
 -- 'active' row is used by the tagger, the feed filters, the items API and
 -- MCP; a 'dismissed' row is a suggestion the admin turned down, kept so the
