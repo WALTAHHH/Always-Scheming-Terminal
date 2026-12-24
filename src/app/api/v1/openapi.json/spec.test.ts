@@ -40,7 +40,7 @@ describe("OpenAPI spec", () => {
       .filter((f) => /(^|\/)route\.ts$/.test(f))
       .flatMap((f) => {
         const path = "/" + f.replace(/\/route\.ts$/, "").replace(/\[(\w+)\]/g, "{$1}");
-        const methods = readFileSync(`${root}/${f}`, "utf-8").matchAll(/export (?:async )?function (GET|POST|PUT|PATCH|DELETE)\b/g);
+        const methods = readFileSync(`${root}/${f}`, "utf-8").matchAll(/export (?:(?:async )?function|const) (GET|POST|PUT|PATCH|DELETE)\b/g);
         return [...methods].map((m) => ({ path, op: `${m[1]} ${path}` }));
       });
     for (const path of appOnly) expect(inCode.some((r) => r.path === path), `${path} is gone`).toBe(true);

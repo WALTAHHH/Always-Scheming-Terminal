@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/database.types';
+import { withApiAnalytics } from '@/lib/analytics-server';
 import { requireApiKey } from '@/lib/api-auth';
 import { isDemoKeyOwner } from '@/lib/api-keys-shared';
 import { BRIEF_LIMIT_ERROR, countBrief, tooManyRequests } from '@/lib/api-limits';
@@ -11,7 +12,9 @@ export const runtime = 'nodejs';
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 
-export async function POST(request: Request) {
+export const POST = withApiAnalytics("brief", handlePost);
+
+async function handlePost(request: Request) {
   const auth = await requireApiKey(request);
   if (auth instanceof NextResponse) return auth;
   if (isDemoKeyOwner(auth.owner)) {

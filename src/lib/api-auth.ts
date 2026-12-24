@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { Database } from "./database.types";
 import { NextResponse, after } from "next/server";
 import { createHash } from "crypto";
+import { noteApiCaller } from "./analytics-server";
 import { SELF_SERVE_RATE_LIMIT_RPM, ownerForUser } from "./api-keys";
 import { isDemoKeyOwner } from "./api-keys-shared";
 import { VISITOR_REQUESTS_PER_MINUTE, countKeyRequest, countVisitorRequest, tooManyRequests } from "./api-limits";
@@ -111,6 +112,7 @@ export async function requireApiKey(
     void touch();
   }
 
+  noteApiCaller(request, { keyId: apiKey.id, owner: apiKey.owner });
   return { ok: true, keyId: apiKey.id, owner: apiKey.owner };
 }
 

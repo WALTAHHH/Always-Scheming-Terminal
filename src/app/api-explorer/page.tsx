@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { HeaderAccount } from "@/components/HeaderAccount";
+import { track } from "@/lib/analytics";
 import { RECENT_DAYS } from "@/lib/api-keys-shared";
 import { createAuthBrowserClient } from "@/lib/supabase";
 import { prefillRequestEmail, readSessionEmail } from "./session-email";
@@ -266,6 +267,7 @@ export default function ApiExplorerPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: requestEmail }),
       });
+      if (res.ok) track('access_requested', { from: 'api-explorer' });
       // Regardless of response status, treat as success for UX
       setRequestSubmitted(true);
     } catch (err) {

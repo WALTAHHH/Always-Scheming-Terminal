@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { loadStorySizes, shapeSignals, SIGNAL_SELECT, type RawSignalRow } from "@/lib/signals-api";
+import { withApiAnalytics } from "@/lib/analytics-server";
 import { requireSignalAccess } from "@/lib/api-auth";
 import { RECENT_ONLY_NOTICE, recentStart } from "@/lib/api-limits";
 import { parseLimit, parseSignalType } from "@/lib/api-params";
@@ -11,7 +12,9 @@ export const runtime = "nodejs";
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 
-export async function GET(request: Request) {
+export const GET = withApiAnalytics("signals", handleGet);
+
+async function handleGet(request: Request) {
   const access = await requireSignalAccess(request);
   if (access instanceof NextResponse) return access;
 

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase";
+import { withApiAnalytics } from "@/lib/analytics-server";
 import { requireApiKey } from "@/lib/api-auth";
 import { userIdFromKeyOwner } from "@/lib/api-keys";
 import { listSavedFilters } from "@/lib/saved-filters-server";
@@ -16,7 +17,9 @@ export const dynamic = "force-dynamic";
  * themselves has an account; the public demo key and admin-made keys get an
  * empty list.
  */
-export async function GET(request: Request) {
+export const GET = withApiAnalytics("saved-filters", handleGet);
+
+async function handleGet(request: Request) {
   const auth = await requireApiKey(request);
   if (auth instanceof NextResponse) return auth;
   try {

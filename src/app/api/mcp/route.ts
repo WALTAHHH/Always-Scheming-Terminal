@@ -3,6 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
+import { countMcpMessage } from "@/lib/analytics-server";
 import { requireMcpAccess } from "@/lib/api-auth";
 import { isDemoKeyOwner } from "@/lib/api-keys-shared";
 import { BRIEF_LIMIT_ERROR, RECENT_ONLY_NOTICE, countBrief, recentStart } from "@/lib/api-limits";
@@ -12,7 +13,7 @@ import { loadOwnership } from "@/lib/ownership-server";
 import { findSavedFilter, listSavedFilters, runSavedFilter } from "@/lib/saved-filters-server";
 import { userIdFromKeyOwner } from "@/lib/api-keys";
 import { MCP_SIGN_IN_STAGE } from "@/lib/mcp-oauth";
-import { SERVER_INSTRUCTIONS, toolInfo } from "@/lib/mcp-tools";
+import { MCP_TOOLS, SERVER_INSTRUCTIONS, toolInfo } from "@/lib/mcp-tools";
 import { SIGNAL_TYPES } from "@/lib/signal-prompt";
 import { KNOWN_THEMES } from "@/lib/tagger";
 import { z } from "zod";
@@ -350,6 +351,9 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const started = Date.now();
+  const count = (answer: Parameters<typeof countMcpMessage>[3]) =>
+    countMcpMessage(request, authResult, body, answer, Date.now() - started, Object.keys(MCP_TOOLS));
   try {
     const server = buildMcpServer(authResult);
     const transport = new WebStandardStreamableHTTPServerTransport({
@@ -360,8 +364,10 @@ export async function POST(request: NextRequest) {
     await server.connect(transport);
     const response = await transport.handleRequest(request);
     await server.close();
+    count(await response.clone().json().catch(() => null));
     return response;
   } catch (err) {
+    count(null);
     console.error("[mcp] error:", err);
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "internal error" },
