@@ -21,6 +21,7 @@ import {
   type SortKey,
 } from "@/lib/companies-list";
 import { unwatchEntity, watchEntity, WATCHLIST_CHANGED_EVENT, type WatchlistEntry } from "@/lib/watchlist";
+import { marketCapUsd } from "@/lib/fx";
 import { fetchStock, type StockPriority } from "@/lib/stock-client";
 import { openCompanyDrawer } from "./CompanyDrawer";
 import { BenchmarkStrip, type BenchmarkEntry } from "./BenchmarkStrip";
@@ -272,7 +273,7 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
         if (res.status === 429) backgroundOk.current = false;
         const data = res.data;
         if (data?.quote) {
-          entry = { quote: data.quote, history: data.history ?? [], loading: false };
+          entry = { quote: data.quote, history: data.history ?? [], loading: false, fx: data.fx };
         } else if (!data?.unavailable) {
           // Rate limit or a passing Yahoo fault: try again later. A symbol
           // Yahoo does not know ("unavailable") is not retried.
@@ -356,14 +357,15 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
   const rows = useMemo(() => {
     const built = members.map((entity) => {
       const s = entity.ticker ? stock[`${entity.ticker}:${range}`] : undefined;
+      const capUsd = marketCapUsd(s?.quote?.marketCap, s?.quote?.currency, s?.fx);
       return {
         entity,
         stock: s,
         change: rangeChangePercent(range, s?.quote, s?.history),
         day: s?.quote ? s.quote.changePercent : null,
         mentions: mentions.get(entity.id) ?? 0,
-        marketCapB:
-          entity.market_cap_b ?? (s?.quote?.marketCap ? s.quote.marketCap / 1e9 : null),
+        // The live value first; the stored one only while there is no quote.
+        marketCapB: capUsd !== null ? capUsd / 1e9 : entity.market_cap_b,
       };
     });
     const sorted = sortRows(built, effectiveSort);
