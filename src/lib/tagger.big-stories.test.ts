@@ -102,6 +102,9 @@ describe("store discounts the AI calls sales", () => {
   it.each([
     "GTA 6 tops Newzoo's November console revenue and MAU charts after 12 days on sale",
     "Console sales fall 12% in November",
+    "Valve reports Steam sales up 20% after discounts",
+    "PS5 discount drives record Black Friday console sales",
+    "Pokémon TCG Pocket revenue drops 60% off peak",
   ])("real sales stories keep it: %s", async (title) => {
     expect(await aiCategories(title)).toEqual(["sales", "release"]);
   });
