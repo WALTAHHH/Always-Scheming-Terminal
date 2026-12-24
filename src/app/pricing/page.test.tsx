@@ -52,7 +52,7 @@ describe("/pricing", () => {
   it("says earnings changes are the one thing that already needs Pro", () => {
     expect(document.body.textContent).toMatch(/Earnings changes are the exception/);
     const row = screen.getByRole("row", { name: /Earnings changes/ });
-    expect(within(row).getAllByRole("cell").map((c) => c.textContent)).toEqual(["One per company", "All", "All"]);
+    expect(within(row).getAllByRole("cell").map((c) => c.textContent)).toEqual(["One each", "All", "All"]);
   });
 
   it("caps Free at 100 requests a day, and no paid plan", () => {

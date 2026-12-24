@@ -2,7 +2,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import CompanyEarningsChanges from "./CompanyEarningsChanges";
 import { cutForFree } from "@/lib/earnings-changes";
 import { earningsComparisonFor } from "@/lib/earnings-written";
@@ -30,7 +30,9 @@ it("shows anyone else one change, how many are locked, and how to ask for Pro", 
   await screen.findByText("Long-term growth target not repeated");
   expect(screen.getAllByRole("listitem")).toHaveLength(1);
   screen.getByText("4 more changes in this letter");
-  screen.getByText(/1 measured differently, 1 new, 1 direction changed, 1 slower\. Pro is not on sale yet/);
+  screen.getByText(/1 measured differently, 1 new, 1 direction changed, 1 slower\./);
+  screen.getByText(/\$29 a month/);
+  expect(screen.getByRole("link", { name: "See plans" }).getAttribute("href")).toBe("/pricing");
   screen.getByRole("button", { name: "I want Pro" });
   expect(screen.queryByRole("button", { name: /Show/ })).toBeNull();
 });
@@ -44,4 +46,33 @@ it("shows nothing when there is none or the call fails", async () => {
     expect(container.innerHTML).toBe("");
     cleanup();
   }
+});
+
+it("never leaves one company's changes under another's name", async () => {
+  const other = earningsComparisonFor("TTWO")!;
+  const replies: Record<string, (res: Response) => void> = {};
+  vi.stubGlobal("fetch", vi.fn((url: string) => new Promise<Response>((ok) => { replies[url.split("ticker=")[1]] = ok; })));
+  const reply = (ticker: string, body: unknown, status = 200) => act(async () => replies[ticker](Response.json(body, { status })));
+
+  const view = render(<CompanyEarningsChanges ticker="RBLX" />);
+  view.rerender(<CompanyEarningsChanges ticker="TTWO" />);
+  await reply("TTWO", { comparison: other, locked: null });
+  await reply("RBLX", { comparison: full, locked: null });
+  screen.getByText(other.changes[0].title);
+  expect(screen.queryByText(full.changes[0].title)).toBeNull();
+
+  view.rerender(<CompanyEarningsChanges ticker="EA" />);
+  expect(view.container.innerHTML).toBe("");
+  await reply("EA", { error: "Unavailable" }, 503);
+  expect(view.container.innerHTML).toBe("");
+});
+
+it("starts folded again when the next company's changes arrive", async () => {
+  serve({ comparison: full, locked: null });
+  const view = render(<CompanyEarningsChanges ticker="RBLX" />);
+  fireEvent.click(await screen.findByRole("button", { name: /Show/ }));
+  expect(screen.queryByRole("button", { name: /Show/ })).toBeNull();
+  serve({ comparison: earningsComparisonFor("PLTK"), locked: null });
+  view.rerender(<CompanyEarningsChanges ticker="PLTK" />);
+  await screen.findByRole("button", { name: /Show/ });
 });

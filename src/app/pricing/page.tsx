@@ -29,7 +29,7 @@ export default function PricingPage() {
             Your agent, briefed on the games industry
           </h1>
           <p className="max-w-2xl">
-            Reading is free. Pay when you want Claude, Cursor or your own code to search every deal, earnings report and
+            The news is free to read. Pay when you want Claude, Cursor or your own code to search every deal, earnings report and
             layoff we have tracked, and answer with sources.
           </p>
           <p className="max-w-2xl text-ast-text">

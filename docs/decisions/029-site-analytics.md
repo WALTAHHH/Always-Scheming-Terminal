@@ -16,7 +16,7 @@ PostHog has been on the site for some time, recording first page loads and click
 | `filter_saved`, `filter_applied` | Saved filters used | `saved_count` on save |
 | `watchlist_changed` | A company followed or unfollowed | `action` |
 | `api_key_created` | A key made on the profile page | none |
-| `plan_interest` | A plan button sent its message | `plan`, `billing` |
+| `plan_interest` | A plan button sent its message | `plan`, `billing`, `from` (the page) |
 
 - Page views include moves between pages. Coming back each week needs no event: PostHog works it out.
 - Events never carry what someone typed, a key or an email. The account's email is on the person's profile in PostHog, as before. Page addresses are cleaned first (`src/lib/analytics-scrub.ts`), and the box showing a new key is left out of recordings.

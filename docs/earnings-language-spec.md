@@ -92,7 +92,7 @@ Matt suggested the model was the limit. The same prompt ran on two Gemini 4 mode
 `gemini-helium` is the default.
 
 ## Where it shows
-1. Company drawer: a block below the news and the chart (decision 030). Three changes on desktop, one on phones, the rest behind "Show more", with links to both documents.
+1. Company drawer: a block below the news and the chart (decision 030). Three changes on desktop, one on phones, the rest behind "Show more" for Pro readers (others see one, decision 031), with links to both documents.
 2. REST and MCP: the same changes as structured data, after the drawer version reads well.
 
 ## How it is checked

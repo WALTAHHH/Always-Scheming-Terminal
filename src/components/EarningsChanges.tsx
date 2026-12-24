@@ -7,6 +7,7 @@
  * Readers without Pro get one change and a count of the rest (decision 031).
  */
 
+import Link from "next/link";
 import { useState } from "react";
 import InterestButton from "@/app/pricing/InterestButton";
 import type { EarningsComparison, EarningsDocument, LockedChanges } from "@/lib/earnings-changes";
@@ -100,7 +101,13 @@ export default function EarningsChanges({
           <p className="text-sm text-ast-text">
             {locked.count} more {locked.count === 1 ? "change" : "changes"} in this {document === "shareholder letter" ? "letter" : "release"}
           </p>
-          <p className="mt-1 text-xs text-ast-muted">{describeKinds(locked.kinds)}. Pro is not on sale yet.</p>
+          <p className="mt-1 text-xs text-ast-muted">{describeKinds(locked.kinds)}.</p>
+          <p className="mt-1 text-xs text-ast-muted">
+            Pro will be $29 a month. It is not on sale yet.{" "}
+            <Link href="/pricing" className="text-ast-accent hover:underline">
+              See plans
+            </Link>
+          </p>
           <div className="-mt-2 max-w-60">
             <InterestButton plan="Pro" label="I want Pro" billing="monthly" primary from="AST company page" />
           </div>

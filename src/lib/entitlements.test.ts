@@ -1,10 +1,10 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
-const m = vi.hoisted(() => ({ user: null as string | null, profile: { data: null as unknown, error: null as unknown }, eq: vi.fn() }));
+const m = vi.hoisted(() => ({ user: null as string | null, profile: { data: null as unknown, error: null as unknown }, eq: vi.fn(), from: vi.fn(), select: vi.fn() }));
 vi.mock("@/lib/current-user", () => ({ currentUserId: async () => m.user }));
 vi.mock("@/lib/supabase", () => ({
   createServerClient: () => ({
-    from: () => ({ select: () => ({ eq: (...a: unknown[]) => { m.eq(...a); return { maybeSingle: async () => m.profile }; } }) }),
+    from: (t: string) => ({ select: (c: string) => ({ eq: (...a: unknown[]) => { m.from(t); m.select(c); m.eq(...a); return { maybeSingle: async () => m.profile }; } }) }),
   }),
 }));
 import { readerHasPro } from "./entitlements";
@@ -20,6 +20,8 @@ it("gives Pro to the pro and api tiers and to admins only", async () => {
     as(role, tier);
     expect(await readerHasPro(), `${role} ${tier}`).toBe(pro);
   }
+  expect(m.from).toHaveBeenCalledWith("profiles");
+  expect(m.select).toHaveBeenCalledWith("role, subscription_tier");
   expect(m.eq).toHaveBeenCalledWith("id", "u1");
 });
 

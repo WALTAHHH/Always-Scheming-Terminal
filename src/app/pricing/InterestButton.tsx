@@ -44,7 +44,7 @@ export default function InterestButton({
       if (!res.ok) throw new Error(`Formspree answered ${res.status}`);
       setSentEmail(email);
       setStatus("sent");
-      track("plan_interest", { plan, billing });
+      track("plan_interest", { plan, billing, from });
     } catch {
       setStatus("failed");
     }
