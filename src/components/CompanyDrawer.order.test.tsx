@@ -35,6 +35,13 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const open = (c: EntityData | null, resolving = false) =>
   render(<DrawerContent companyName="Roblox" companyData={c} resolving={resolving} onClose={() => {}} />);
 
+/** Point at the first day on the chart ($60.00). */
+function hoverStart() {
+  const chart = document.querySelector('[data-testid="drawer-chart-box"] svg[viewBox]')!;
+  chart.getBoundingClientRect = () => ({ left: 0, width: 100 }) as DOMRect;
+  fireEvent.mouseMove(chart, { clientX: 1 });
+}
+
 describe("company drawer order", () => {
   it("reads price, signals, coverage, chart, then the letter changes", async () => {
     open(company());
@@ -73,6 +80,19 @@ describe("company drawer order", () => {
     expect(document.activeElement?.textContent).toContain("Story 1");
   });
 
+  it("leaves focus alone when the reader moved on during the retry", async () => {
+    news = () => Response.json({}, { status: 503 });
+    open(company());
+    const again = await screen.findByRole("button", { name: "Try again" });
+    const range = await screen.findByRole("button", { name: "3M" });
+    await waitFor(() => expect((range as HTMLButtonElement).disabled).toBe(false));
+    news = () => Response.json({ signals: [], stories: [story(1)] });
+    range.focus();
+    fireEvent.click(again);
+    await screen.findByText("Story 1");
+    expect(document.activeElement).toBe(range);
+  });
+
   it("asks a signed-out reader to sign in", async () => {
     news = () => Response.json({ error: "Unauthorized" }, { status: 401 });
     open(company());
@@ -108,14 +128,18 @@ describe("company drawer chart", () => {
   it("drops the hovered price when the range changes", async () => {
     open(company());
     await screen.findByText("High $95.00");
-    const chart = document.querySelector('[data-testid="drawer-chart-box"] svg[viewBox]')!;
-    chart.getBoundingClientRect = () => ({ left: 0, width: 100 }) as DOMRect;
-    fireEvent.mouseMove(chart, { clientX: 1 });
+    hoverStart();
     await screen.findByText("$60.00");
     stock = () => Response.json({ quote: null, history: [] }, { status: 429 });
     fireEvent.click(screen.getByRole("button", { name: "1Y" }));
     await screen.findByText(/Price history didn't load/);
     screen.getByText("$90.00");
+  });
+
+  it("says a delisted symbol has no history, not that a retry might help", async () => {
+    stock = () => Response.json({ quote: null, history: [], unavailable: true });
+    open(company());
+    await screen.findByText("No price history for this range.");
   });
 
   it("marks one story a day, and says what the dots are only when there are some", async () => {
@@ -158,10 +182,15 @@ describe("switching company", () => {
 
   it("does not keep the last company's price while the next one loads", async () => {
     const view = render(show(company()));
-    await screen.findByText("$90.00");
+    await screen.findByText("High $95.00");
+    hoverStart();
+    await screen.findByText("$60.00");
     stock = () => new Promise<Response>(() => {});
     view.rerender(show(other));
-    await waitFor(() => expect(screen.queryByText("$90.00")).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/\$[69]0\.00/)).toBeNull());
+    stock = () => Response.json({ quote: { ...quote, price: 51 }, history, fx: null });
+    view.rerender(show({ ...other, id: "e3" }));
+    await screen.findByText("$51.00");
   });
 
   it("ignores a slow lookup once another company is open", async () => {

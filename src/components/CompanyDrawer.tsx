@@ -746,7 +746,7 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
         const res = await fetch(`/api/stock/${companyData.ticker}?range=${config.range}`);
         const data = await res.json();
         if (!current) return;
-        setStockFailed(!res.ok || !data.quote);
+        setStockFailed(!data.unavailable && (!res.ok || !data.quote));
         // A range that fails keeps the price already shown.
         setStockData((prev) => (data.quote ? data : { ...data, quote: prev?.quote ?? null, fx: prev?.fx ?? null }));
       } catch {
@@ -1094,6 +1094,8 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
                       newsItems={chartStories}
                       isLoading={rangeLoading}
                       onHover={(price, date) => {
+                        // While a range loads the old line is only a placeholder.
+                        if (rangeLoading) return;
                         setHoverPrice(price);
                         setHoverDate(date);
                       }}
