@@ -11,7 +11,7 @@ An investment-intelligence layer for the gaming industry: a free news feed, a pa
 - Scheduled and chained routes authenticate with `CRON_SECRET` through `src/lib/cron-auth.ts` (decision 006). Admin checks go through `requireAdmin()` in `src/lib/admin-auth.ts`.
 - Gemini tags and scores ingested items. Resend sends digest and alert email.
 - HTTP MCP route in `src/app/api/mcp/` (its tool names and descriptions are in `src/lib/mcp-tools.ts`). Public discovery files in `public/` (`llms.txt`, `.well-known/`) and `src/app/openapi.json`.
-- Hosted on Vercel. Crons in `vercel.json`: ingest daily 08:00 UTC, signal extraction daily 08:15 UTC.
+- Hosted on Vercel. Crons in `vercel.json`: ingest daily 08:00 UTC, signal extraction daily 08:15 UTC, earnings check daily 08:30 UTC.
 
 ## The four commands
 | Name | Command | Covers |

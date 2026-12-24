@@ -30,6 +30,7 @@ describe("R5 — Plan card (SubscriptionCard)", () => {
     expect(html).toContain("free");
     expect(html).toContain('href="/api-explorer"');
     expect(html).toContain("Open API Explorer");
+    expect(html).toContain('href="/pricing"');
   });
 
   test("does not render the disabled Upgrade CTA or its copy", () => {
