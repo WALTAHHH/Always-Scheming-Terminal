@@ -21,3 +21,8 @@ Since decision 024 a brief with no close sources gave one message for every case
 - An empty brief costs one or two more searches, no more model calls. It still counts toward the 50 a day.
 - `not_answered` depends on the model following the instruction. If it does not, the status is `answered` and the text still says what is missing.
 - When the question cannot be embedded, there is no second search.
+
+## After the first live test (2026-12-24)
+Ten questions on the live site got the expected status, with two weak spots, both changed:
+- A question with two parts, one of them answered, came back `not_answered`. The model now always opens with one of three words, and `partly_answered` is a status of its own.
+- A question about Ubisoft filtered to Nintendo said only that it was not answered. For `not_answered` with a filter, the search now runs once more without the filters, and stories closer to the question than any source go in `closest`.

@@ -48,6 +48,11 @@ describe("synthesizeBrief", () => {
         text: "Nothing on fees; [1] covers guidance.",
       });
     }
+    expect(await synthesizeBrief("q", articles, ok("PARTLY_ANSWERED: Sales, not dates [1]."))).toEqual({ ok: true, status: "partly_answered", text: "Sales, not dates [1]." });
+    // An answer that merely starts with the word is left alone.
+    const plain = "Answered questions rose 5% [1].";
+    expect(await synthesizeBrief("q", articles, ok(plain))).toEqual({ ok: true, status: "answered", text: plain });
+    expect(await synthesizeBrief("q", articles, ok("ANSWERED"))).toMatchObject({ ok: false, status: 502 });
     // A citation right after the marker keeps its bracket.
     expect(await synthesizeBrief("q", articles, ok("NOT_ANSWERED\n[1] covers guidance."))).toMatchObject({ text: "[1] covers guidance." });
     expect(await synthesizeBrief("q", articles, ok("NOT_ANSWERED"))).toMatchObject({ status: "not_answered", text: expect.stringMatching(/do not answer/) });
@@ -129,6 +134,55 @@ describe("source similarity", () => {
   it("keeps every source when the embeddings cannot be read", async () => {
     const sources = await retrieve({ data: null, error: { message: "down" } });
     expect(sources.map((s) => [s.id, s.similarity])).toEqual([["near", null], ["far", null], ["bare", null]]);
+  });
+});
+
+describe("answerBrief when the sources do not answer", () => {
+  const story = (id: string, similarity: number) => ({ id, title: `Story ${id}`, url: `https://e.com/${id}`, body: null, published_at: "2026-11-10T00:00:00Z", similarity });
+  let searches = 0;
+  /** `inside` is found with the filters on, `outside` without them. */
+  const ask = async (reply: string, inside: number, outside: number, filters: { entity?: string; date_from?: string }) => {
+    process.env.GOOGLE_AI_API_KEY = "k";
+    searches = 0;
+    vi.stubGlobal("fetch", async (url: string) =>
+      url.includes("embedContent")
+        ? new Response(JSON.stringify({ embedding: { values: [1, ...Array(1535).fill(0)] } }))
+        : new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: reply }] } }] }))
+    );
+    const client = {
+      rpc: async (_name: string, args: { date_from: string | null; entity_value: string | null }) => {
+        searches++;
+        return { data: args.date_from || args.entity_value ? [story("in", inside)] : [story("in", inside), story("out", outside)], error: null };
+      },
+      from: () => {
+        throw new Error("not read");
+      },
+    };
+    const result = await answerBrief(client, { query: "Ubisoft layoffs", k: 5, ...filters });
+    if (!result.ok) throw new Error(result.error);
+    return result.answer;
+  };
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("points at closer stories the filters hid", async () => {
+    const a = await ask("NOT_ANSWERED\nNothing on Ubisoft.", 0.59, 0.8, { entity: "Nintendo" });
+    expect(a).toMatchObject({ status: "not_answered", sources: [{ id: "in" }], closest: [{ id: "out" }] });
+    expect(a.brief).toBe('Nothing on Ubisoft.\n\nWithout entity, AST has closer stories: "Story out" (2026-11-10). Ask again without it for a brief on them.');
+    expect((await ask("NOT_ANSWERED\nNo.", 0.59, 0.8, { entity: "Nintendo", date_from: "2026-12-01" })).brief).toMatch(/Without date_from and entity, .* without them/);
+  });
+
+  it("says nothing more when the hidden stories are no closer, or no filter was set", async () => {
+    expect(await ask("NOT_ANSWERED\nNo.", 0.8, 0.7, { entity: "Nintendo" })).toMatchObject({ brief: "No.", closest: [] });
+    expect(await ask("NOT_ANSWERED\nNo.", 0.59, 0.8, {})).toMatchObject({ brief: "No.", closest: [] });
+    expect(searches).toBe(1);
+  });
+
+  it("does not search again for an answer, whole or in part", async () => {
+    for (const word of ["ANSWERED", "PARTLY_ANSWERED"]) {
+      expect(await ask(`${word}\nYes [1].`, 0.59, 0.8, { entity: "Nintendo" })).toMatchObject({ status: word.toLowerCase(), brief: "Yes [1].", closest: [] });
+      expect(searches).toBe(1);
+    }
   });
 });
 
