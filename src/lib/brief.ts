@@ -96,7 +96,7 @@ export async function synthesizeBrief(
   if (typeof text !== "string" || text.trim() === "") {
     return { ok: false, status: 502, error: "The language model returned no answer. Try rephrasing the question." };
   }
-  const marker = text.match(/^\W*NOT_ANSWERED\b\W*/);
+  const marker = text.match(/^\W*NOT_ANSWERED\b[\s*_`.:]*/);
   if (!marker) return { ok: true, status: "answered", text };
   const rest = text.slice(marker[0].length).trim();
   return { ok: true, status: "not_answered", text: rest || "The closest stories AST has do not answer this question." };
