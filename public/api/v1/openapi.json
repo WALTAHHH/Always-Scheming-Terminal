@@ -1552,7 +1552,15 @@
               "null"
             ],
             "format": "float",
-            "description": "Approximate market cap in billions of USD, entered by hand and not dated. Do not use it for valuation."
+            "description": "Market cap in billions of USD, refreshed daily. Null for private companies."
+          },
+          "market_cap_as_of": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When market_cap_b was read. An old date means the daily refresh got no value for the company."
           },
           "entity_aliases": {
             "type": "array",
@@ -1573,6 +1581,7 @@
           "sec_url",
           "segment",
           "market_cap_b",
+          "market_cap_as_of",
           "entity_aliases"
         ]
       },

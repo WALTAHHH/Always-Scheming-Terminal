@@ -193,7 +193,7 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
       const sb = makeSupabase();
       let q = sb
         .from("entities")
-        .select("id, canonical_name, entity_type, ticker, exchange, segment, market_cap_b, is_public")
+        .select("id, canonical_name, entity_type, ticker, exchange, segment, market_cap_b, market_cap_as_of, is_public")
         .order("canonical_name", { ascending: true })
         .limit(limit);
       if (entity_type) q = q.eq("entity_type", entity_type);
