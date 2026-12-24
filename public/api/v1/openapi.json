@@ -1154,7 +1154,7 @@
     "/brief": {
       "post": {
         "summary": "Answer a question from recent gaming news",
-        "description": "Retrieval-augmented brief: finds the most relevant recent AST items for the question and writes a 2 to 3 paragraph answer that cites them as [1], [2]. The public demo key cannot call this endpoint. Read `status` first: only `answered` means the question was answered. Items only loosely related to the question are left out, so there can be fewer sources than `limit`. When a date or company filter hid the stories, `closest` lists up to 3 of them.",
+        "description": "Retrieval-augmented brief: finds the most relevant recent AST items for the question and writes a 2 to 3 paragraph answer that cites them as [1], [2]. The public demo key cannot call this endpoint. Read `status` first: only `answered` and `partly_answered` mean the brief answers the question. Items only loosely related to the question are left out, so there can be fewer sources than `limit`. When a date or company filter hid the stories, `closest` lists up to 3 of them.",
         "operationId": "create_brief",
         "security": [
           {
@@ -1216,12 +1216,13 @@
                       "type": "string",
                       "enum": [
                         "answered",
+                        "partly_answered",
                         "not_answered",
                         "outside_dates",
                         "outside_company",
                         "no_match"
                       ],
-                      "description": "answered: the sources answer the question. not_answered: the sources are close but do not answer it. outside_dates: nothing since date_from, but `closest` lists earlier stories. outside_company: nothing tagged with `entity`, but `closest` lists stories without that filter. no_match: AST has nothing close to the question."
+                      "description": "answered: the sources answer the question. partly_answered: they answer part of it, and the brief says what is missing. not_answered: the sources are close but do not answer it; `closest` lists closer stories a filter hid, if any. outside_dates: nothing since date_from, but `closest` lists earlier stories. outside_company: nothing tagged with `entity`, but `closest` lists stories without that filter. no_match: AST has nothing close to the question."
                     },
                     "brief": {
                       "type": "string",
@@ -1273,7 +1274,7 @@
                     },
                     "closest": {
                       "type": "array",
-                      "description": "Up to 3 stories a filter hid, closest first, with the same fields as `sources`. Empty unless status is outside_dates or outside_company.",
+                      "description": "Up to 3 stories a filter hid, closest first, with the same fields as `sources`. Empty unless status is outside_dates, outside_company or not_answered.",
                       "items": {
                         "type": "object",
                         "properties": {
