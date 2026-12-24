@@ -44,7 +44,8 @@ describe("/developers sections", () => {
     ["Two-minute quickstart", /create a key/],
     ["Try without a key", /cannot run briefs/],
     ["What you can ask", /Tencent/],
-    ["Reference", /ast_get_company/],
+    [`MCP tools (${content.TOOLS.length})`, /ast_get_company/],
+    [`REST endpoints (${content.ENDPOINTS.length})`, /\/api\/v1\/items/],
     ["Errors", /401/],
     ["Limits and etiquette", /08:00 UTC/],
     ["Status", /\/api\/v1\/health/],
@@ -140,14 +141,23 @@ describe("/developers length", () => {
     expect([cursor.tabIndex, claudeCode.tabIndex]).toEqual([0, -1]);
   });
 
-  it("starts with both reference lists closed, saying how long they are", () => {
+  it("puts every section in a drop-down and opens only the quickstart", () => {
     const { container } = render(<DevelopersPage />);
-    const lists = [...container.querySelectorAll("details")];
-    expect(lists.map((d) => d.open)).toEqual([false, false]);
-    expect(lists.map((d) => d.querySelector("summary")!.textContent)).toEqual([
-      expect.stringContaining(`MCP tools (${content.TOOLS.length})`),
-      expect.stringContaining(`REST endpoints (${content.ENDPOINTS.length})`),
-    ]);
+    const sections = [...container.querySelectorAll("main section")].filter((s) => s.querySelector("h2"));
+    expect(sections).toHaveLength(8);
+    const open = sections.filter((s) => s.querySelector("details")!.open);
+    expect(open.map((s) => s.querySelector("summary h2")!.textContent)).toEqual(["Two-minute quickstart"]);
+    expect(sections.every((s) => s.querySelector("summary h2"))).toBe(true);
+  });
+
+  it.each(["try", "ask", "tools", "endpoints", "errors", "limits", "status"])("opens #%s when a link points to it", (id) => {
+    Element.prototype.scrollIntoView = vi.fn();
+    window.location.hash = id;
+    const { container } = render(<DevelopersPage />);
+    window.location.hash = "";
+    const open = [...container.querySelectorAll("details[open]")];
+    expect(open.map((d) => d.querySelector(":scope > div")!.id)).toEqual(["quickstart", id]);
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledOnce();
   });
 });
 

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { HeaderAccount } from "@/components/HeaderAccount";
 import { DISCOVERY } from "@/lib/site-metadata";
 import CodeBlock from "./CodeBlock";
+import OpenLinkedSection from "./OpenLinkedSection";
 import SetupTabs from "./SetupTabs";
 import { DEVELOPERS_INDEXABLE } from "./visibility";
 import {
@@ -29,13 +30,23 @@ export const metadata: Metadata = {
 const LINK = "text-ast-accent underline underline-offset-4 hover:text-ast-text transition-colors";
 const CODE = "rounded bg-ast-surface px-1 text-ast-text [overflow-wrap:anywhere]";
 
-function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+/** The id is on the content, so a link to it makes the browser open the section. */
+function Section({ id, title, open, children }: { id: string; title: string; open?: boolean; children: ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-20 space-y-4">
-      <h2 id={`${id}-title`} className="text-lg font-semibold tracking-tight text-ast-text">
-        {title}
-      </h2>
-      {children}
+    <section aria-labelledby={`${id}-title`}>
+      <details open={open} className="group">
+        <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 py-3 text-ast-text hover:text-ast-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ast-accent [&::-webkit-details-marker]:hidden">
+          <h2 id={`${id}-title`} className="text-lg font-semibold tracking-tight">
+            {title}
+          </h2>
+          <span aria-hidden="true" className="text-lg text-ast-muted transition-transform group-open:rotate-90">
+            ›
+          </span>
+        </summary>
+        <div id={id} className="scroll-mt-32 space-y-4 pb-8 pt-1">
+          {children}
+        </div>
+      </details>
     </section>
   );
 }
@@ -47,21 +58,6 @@ function Snippets({ items }: { items: Snippet[] }) {
       {s.note && <p className="text-xs leading-relaxed text-ast-muted">{s.note}</p>}
     </div>
   ));
-}
-
-/** Closed at first: a list to look things up in, not to read through. */
-function Collapsed({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <details className="group rounded border border-ast-border">
-      <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 hover:bg-ast-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ast-accent [&::-webkit-details-marker]:hidden">
-        <h3 className="font-semibold text-ast-text">{title}</h3>
-        <span aria-hidden="true" className="text-ast-muted transition-transform group-open:rotate-90">
-          ›
-        </span>
-      </summary>
-      <div className="space-y-3 border-t border-ast-border px-3 pt-3">{children}</div>
-    </details>
-  );
 }
 
 export default function DevelopersPage() {
@@ -80,10 +76,10 @@ export default function DevelopersPage() {
         <div className="space-y-4">
           <h1 className="text-2xl font-semibold tracking-tight text-ast-text">AST for developers</h1>
           <p>
-            Always Scheming Terminal (AST) is investment intelligence for the gaming industry, built for agents first. It
-            reads games-industry news every day, tags the companies in each story, and extracts signals such as
-            acquisitions, funding and earnings. If you are building an agent that follows gaming companies, connect it over
-            REST or MCP.
+            Always Scheming Terminal (AST) is investment intelligence for the gaming industry, built for agents first.
+            It reads games-industry news every day, tags the companies in each story, and extracts signals such as
+            acquisitions, funding and earnings. If you are building an agent that follows gaming companies, connect it
+            over REST or MCP.
           </p>
           <p>
             Early access, invite-gated.{" "}
@@ -93,57 +89,58 @@ export default function DevelopersPage() {
           </p>
         </div>
 
-        <Section id="quickstart" title="Two-minute quickstart">
-          <h3 className="font-semibold text-ast-text">1. Get a key</h3>
-          <p>
-            Sign in, open{" "}
-            <Link href="/profile#plan" className={LINK}>
-              Profile, Plan &amp; API
-            </Link>
-            , and create a key. It is shown once. No account yet?{" "}
-            <Link href="/auth/login" className={LINK}>
-              Request access
-            </Link>{" "}
-            on the sign-in page.
-          </p>
-          <h3 className="font-semibold text-ast-text">2. Call the REST API</h3>
-          <Snippets items={REST_SNIPPETS} />
-          <h3 className="font-semibold text-ast-text">3. Or connect over MCP</h3>
-          <p>
-            The server is <code className={CODE}>{MCP_URL}</code> (streamable HTTP, same key).
-          </p>
-          <SetupTabs label="Set up your client" items={MCP_SNIPPETS} />
-        </Section>
+        <OpenLinkedSection />
+        <div className="divide-y divide-ast-border border-y border-ast-border">
+          <Section id="quickstart" title="Two-minute quickstart" open>
+            <h3 className="font-semibold text-ast-text">1. Get a key</h3>
+            <p>
+              Sign in, open{" "}
+              <Link href="/profile#plan" className={LINK}>
+                Profile, Plan &amp; API
+              </Link>
+              , and create a key. It is shown once. No account yet?{" "}
+              <Link href="/auth/login" className={LINK}>
+                Request access
+              </Link>{" "}
+              on the sign-in page.
+            </p>
+            <h3 className="font-semibold text-ast-text">2. Call the REST API</h3>
+            <Snippets items={REST_SNIPPETS} />
+            <h3 className="font-semibold text-ast-text">3. Or connect over MCP</h3>
+            <p>
+              The server is <code className={CODE}>{MCP_URL}</code> (streamable HTTP, same key).
+            </p>
+            <SetupTabs label="Set up your client" items={MCP_SNIPPETS} />
+          </Section>
 
-        <Section id="try" title="Try without a key">
-          <p>Recent signals need no key and no account:</p>
-          <CodeBlock label={NO_KEY_CURL.label} code={NO_KEY_CURL.code} />
-          <p>
-            Once signed in, the{" "}
-            <Link href="/api-explorer" className={LINK}>
-              API explorer
-            </Link>{" "}
-            runs requests in the browser with a shared demo key. The demo key reads recent stories only, cannot run
-            briefs, and has no saved filters.
-          </p>
-        </Section>
+          <Section id="try" title="Try without a key">
+            <p>Recent signals need no key and no account:</p>
+            <CodeBlock label={NO_KEY_CURL.label} code={NO_KEY_CURL.code} />
+            <p>
+              Once signed in, the{" "}
+              <Link href="/api-explorer" className={LINK}>
+                API explorer
+              </Link>{" "}
+              runs requests in the browser with a shared demo key. The demo key reads recent stories only, cannot run
+              briefs, and has no saved filters.
+            </p>
+          </Section>
 
-        <Section id="ask" title="What you can ask">
-          <p>Your agent picks the tool. These show which one answers what.</p>
-          <ul className="divide-y divide-ast-border border-y border-ast-border">
-            {QUESTIONS.map((q) => (
-              <li key={q.tool} className="space-y-1 py-3">
-                <p className="text-ast-text">“{q.question}”</p>
-                <p>
-                  <code className="text-ast-accent">{q.tool}</code>: {q.answer}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </Section>
+          <Section id="ask" title="What you can ask">
+            <p>Your agent picks the tool. These show which one answers what.</p>
+            <ul className="divide-y divide-ast-border border-y border-ast-border">
+              {QUESTIONS.map((q) => (
+                <li key={q.tool} className="space-y-1 py-3">
+                  <p className="text-ast-text">“{q.question}”</p>
+                  <p>
+                    <code className="text-ast-accent">{q.tool}</code>: {q.answer}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </Section>
 
-        <Section id="reference" title="Reference">
-          <Collapsed title={`MCP tools (${TOOLS.length})`}>
+          <Section id="tools" title={`MCP tools (${TOOLS.length})`}>
             <p>All of them are read-only.</p>
             <dl className="divide-y divide-ast-border border-t border-ast-border">
               {TOOLS.map((t) => (
@@ -155,8 +152,9 @@ export default function DevelopersPage() {
                 </div>
               ))}
             </dl>
-          </Collapsed>
-          <Collapsed title={`REST endpoints (${ENDPOINTS.length})`}>
+          </Section>
+
+          <Section id="endpoints" title={`REST endpoints (${ENDPOINTS.length})`}>
             <p>
               Parameters and response shapes are in the{" "}
               <a href={DISCOVERY.openapi} className={LINK}>
@@ -178,45 +176,48 @@ export default function DevelopersPage() {
                 </div>
               ))}
             </dl>
-          </Collapsed>
-        </Section>
+          </Section>
 
-        <Section id="errors" title="Errors">
-          <p>REST errors are JSON with an error message written for an agent to act on. MCP tools return theirs as tool errors.</p>
-          <dl className="divide-y divide-ast-border border-y border-ast-border">
-            {ERRORS.map((e) => (
-              <div key={e.status} className="flex flex-col gap-1 py-3 sm:flex-row sm:gap-4">
-                <dt className="shrink-0 font-semibold text-ast-text sm:w-20">{e.status}</dt>
-                <dd>{e.meaning}</dd>
-              </div>
-            ))}
-          </dl>
-          <CodeBlock label="A 401 body" code={UNAUTHORIZED_EXAMPLE} copyable={false} />
-          <p>
-            Agents can read the same guide as plain text in{" "}
-            <a href={DISCOVERY.llms} className={LINK}>
-              llms.txt
-            </a>
-            .
-          </p>
-        </Section>
+          <Section id="errors" title="Errors">
+            <p>
+              REST errors are JSON with an error message written for an agent to act on. MCP tools return theirs as tool
+              errors.
+            </p>
+            <dl className="divide-y divide-ast-border border-y border-ast-border">
+              {ERRORS.map((e) => (
+                <div key={e.status} className="flex flex-col gap-1 py-3 sm:flex-row sm:gap-4">
+                  <dt className="shrink-0 font-semibold text-ast-text sm:w-20">{e.status}</dt>
+                  <dd>{e.meaning}</dd>
+                </div>
+              ))}
+            </dl>
+            <CodeBlock label="A 401 body" code={UNAUTHORIZED_EXAMPLE} copyable={false} />
+            <p>
+              Agents can read the same guide as plain text in{" "}
+              <a href={DISCOVERY.llms} className={LINK}>
+                llms.txt
+              </a>
+              .
+            </p>
+          </Section>
 
-        <Section id="limits" title="Limits and etiquette">
-          <ul className="list-disc space-y-2 pl-5">
-            {LIMITS.map((l) => (
-              <li key={l}>{l}</li>
-            ))}
-          </ul>
-        </Section>
+          <Section id="limits" title="Limits and etiquette">
+            <ul className="list-disc space-y-2 pl-5">
+              {LIMITS.map((l) => (
+                <li key={l}>{l}</li>
+              ))}
+            </ul>
+          </Section>
 
-        <Section id="status" title="Status">
-          <p>
-            <a href="/api/v1/health" className={LINK}>
-              /api/v1/health
-            </a>{" "}
-            answers <code className={CODE}>ok: true</code> when the API is up.
-          </p>
-        </Section>
+          <Section id="status" title="Status">
+            <p>
+              <a href="/api/v1/health" className={LINK}>
+                /api/v1/health
+              </a>{" "}
+              answers <code className={CODE}>ok: true</code> when the API is up.
+            </p>
+          </Section>
+        </div>
       </main>
     </div>
   );
