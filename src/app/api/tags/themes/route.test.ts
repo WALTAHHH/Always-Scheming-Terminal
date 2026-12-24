@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  getSession: vi.fn(),
+  getUser: vi.fn(),
   serviceClient: { rpc: vi.fn(), from: vi.fn() } as {
     rpc: ReturnType<typeof vi.fn>;
     from: ReturnType<typeof vi.fn>;
@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/supabase-server", () => ({
   createAuthServerClient: vi.fn(async () => ({
-    auth: { getSession: mocks.getSession },
+    auth: { getUser: mocks.getUser },
   })),
 }));
 
@@ -37,7 +37,7 @@ beforeEach(() => {
 
 describe("GET /api/tags/themes", () => {
   it("returns 401 when unauthenticated", async () => {
-    mocks.getSession.mockResolvedValue({ data: { session: null }, error: null });
+    mocks.getUser.mockResolvedValue({ data: { user: null }, error: null });
 
     const res = await GET();
     expect(res.status).toBe(401);
@@ -45,8 +45,8 @@ describe("GET /api/tags/themes", () => {
   });
 
   it("returns DISTINCT themes with usage counts via the aggregate RPC", async () => {
-    mocks.getSession.mockResolvedValue({
-      data: { session: { user: { id: "u1" } } },
+    mocks.getUser.mockResolvedValue({
+      data: { user: { id: "u1" } },
       error: null,
     });
     mocks.serviceClient.rpc.mockResolvedValue({
@@ -74,8 +74,8 @@ describe("GET /api/tags/themes", () => {
   });
 
   it("falls back to a paginated scan when the RPC is unavailable (no 1000-row cap)", async () => {
-    mocks.getSession.mockResolvedValue({
-      data: { session: { user: { id: "u1" } } },
+    mocks.getUser.mockResolvedValue({
+      data: { user: { id: "u1" } },
       error: null,
     });
     // Function not found → route must paginate instead of giving up.
@@ -113,8 +113,8 @@ describe("GET /api/tags/themes", () => {
   });
 
   it("returns 500 when both the RPC and the scan fail", async () => {
-    mocks.getSession.mockResolvedValue({
-      data: { session: { user: { id: "u1" } } },
+    mocks.getUser.mockResolvedValue({
+      data: { user: { id: "u1" } },
       error: null,
     });
     mocks.serviceClient.rpc.mockResolvedValue({ data: null, error: { code: "X" } });

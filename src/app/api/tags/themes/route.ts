@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createAuthServerClient } from "@/lib/supabase-server";
+import { currentUserId } from "@/lib/current-user";
 import { createServerClient } from "@/lib/supabase";
 
 export const runtime = "nodejs";
@@ -63,15 +63,7 @@ async function loadThemeCounts(client: AnyClient): Promise<ThemeTag[]> {
 }
 
 export async function GET() {
-  const supabase = await createAuthServerClient();
-
-  // Get the authenticated user
-  const {
-    data: { session },
-    error: sessionError,
-  } = await supabase.auth.getSession();
-
-  if (sessionError || !session) {
+  if (!(await currentUserId())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
