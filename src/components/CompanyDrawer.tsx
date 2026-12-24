@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { fetchEntityByAlias, type EntityData } from "@/lib/entity-client";
 import { fetchWatchedEntityIds } from "@/lib/watchlist";
 import { notifyWatchlistChanged } from "@/lib/watchlist";
+import { track } from "@/lib/analytics";
 import { createAuthBrowserClient } from "@/lib/supabase";
 import type { StockResponse, StockQuote, StockHistory } from "@/app/api/stock/[ticker]/route";
 import { resolveUsdDisplay, type FxRate } from "@/lib/fx";
@@ -40,7 +41,10 @@ async function toggleWatchlistEntry(
       : await fetch(`/api/v1/watchlist?entity_id=${encodeURIComponent(entityId)}`, {
           method: "DELETE",
         });
-    if (res.ok) notifyWatchlistChanged();
+    if (res.ok) {
+      notifyWatchlistChanged();
+      track("watchlist_changed", { action: watching ? "added" : "removed" });
+    }
     return { ok: res.ok, status: res.status };
   } catch {
     // status 0 == the request never reached the server (offline/DNS).
@@ -493,6 +497,7 @@ function InteractiveChart({
         >
           <a 
             href={activeMarker.item.url} 
+            data-story="company"
             target="_blank" 
             rel="noopener noreferrer"
             className="block text-xs text-ast-text hover:text-ast-accent line-clamp-3"
@@ -1100,7 +1105,7 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
             ) : (
               <div className="space-y-3">
                 {relatedItems.map((item) => (
-                  <a key={item.id} href={item.url} target="_blank" rel="noopener noreferrer" className="block group">
+                  <a key={item.id} href={item.url} data-story="company" target="_blank" rel="noopener noreferrer" className="block group">
                     <div className="flex items-start gap-2">
                       <span className="w-2 h-2 rounded-full bg-amber-400 mt-1.5 flex-shrink-0" />
                       <div>
@@ -1149,6 +1154,7 @@ export function CompanyDrawerPortal() {
 
   useEffect(() => {
     if (!selectedCompany) { setCompanyData(null); return; }
+    track("company_opened", { company: selectedCompany });
     fetchEntityByAlias(selectedCompany).then(setCompanyData);
   }, [selectedCompany]);
 

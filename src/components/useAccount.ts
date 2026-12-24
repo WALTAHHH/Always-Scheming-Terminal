@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
+import { markAdmin } from "@/lib/analytics";
 import { createAuthBrowserClient } from "@/lib/supabase";
 
 /** Who is signed in, for the avatar menu. Used by every page header. */
@@ -26,7 +27,9 @@ export function useAccount() {
           const prefsRes = await fetch("/api/user/preferences");
           if (prefsRes.ok) {
             const data = await prefsRes.json();
-            setIsAdmin(data.profile?.role === "admin");
+            const admin = data.profile?.role === "admin";
+            setIsAdmin(admin);
+            markAdmin(admin);
             setDisplayName(data.profile?.display_name || null);
           }
         } catch {}
