@@ -8,7 +8,7 @@ import type { FilterState } from "./FilterBar";
 import { NewItemsBanner } from "./NewItemsBanner";
 import { SignalPanel, type SourceFilter } from "./SignalPanel";
 import { CompanyTray } from "./CompanyTray";
-import { CompanyDrawerPortal, setGlobalItems } from "./CompanyDrawer";
+import { CompanyDrawerPortal } from "./CompanyDrawer";
 import { groupByStory } from "@/lib/cluster";
 import { MobileSwipeView } from "./MobileSwipeView";
 import {
@@ -324,15 +324,6 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
       // applies for this session.
     }
   }, []);
-
-  
-
-  
-
-  // Update global items for company drawer
-  useEffect(() => {
-    setGlobalItems(items);
-  }, [items]);
 
   // Seed filters from user preferences on mount.
   //   - interests → theme filter (existing behaviour, seeded only when the user

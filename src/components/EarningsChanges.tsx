@@ -3,7 +3,7 @@
 /**
  * "What changed" block in the company drawer: this quarter's shareholder letter
  * or earnings release against last quarter's. Three changes show on wider
- * screens and one on phones, so Recent Coverage stays near the top there.
+ * screens and one on phones. It sits below the news: it is deeper reading.
  */
 
 import { useState } from "react";
@@ -46,8 +46,10 @@ export default function EarningsChanges({ comparison }: { comparison: EarningsCo
   };
 
   return (
-    <section className="px-5 py-4 border-b border-ast-border order-2 sm:order-4" data-testid="drawer-earnings-changes">
-      <h3 className="text-xs text-ast-accent uppercase font-semibold">What changed in the {document}</h3>
+    <section className="px-5 py-5 border-t border-ast-border lg:col-start-1 lg:row-start-2" data-testid="drawer-earnings-changes">
+      <h3 className="text-xs text-ast-accent uppercase font-semibold">
+        {document === "shareholder letter" ? "Letter" : "Earnings release"} changes
+      </h3>
       <p className="text-xs text-ast-muted mt-1 mb-3">
         <DocumentLink doc={current} /> compared with <DocumentLink doc={previous} />
       </p>
