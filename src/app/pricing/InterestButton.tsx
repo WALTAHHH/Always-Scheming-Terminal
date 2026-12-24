@@ -22,6 +22,7 @@ export default function InterestButton({
   primary: boolean;
 }) {
   const [status, setStatus] = useState<Status>("idle");
+  const [sentEmail, setSentEmail] = useState("");
 
   async function send() {
     setStatus("sending");
@@ -37,6 +38,7 @@ export default function InterestButton({
       body.append("message", `Wants the ${plan} plan, ${billing}.`);
       const res = await fetch(FORMSPREE_ENDPOINT, { method: "POST", body, headers: { Accept: "application/json" } });
       if (!res.ok) throw new Error(`Formspree answered ${res.status}`);
+      setSentEmail(email);
       setStatus("sent");
     } catch {
       setStatus("failed");
@@ -57,9 +59,9 @@ export default function InterestButton({
       >
         {status === "sending" ? "Sending..." : status === "sent" ? "Thanks, noted" : label}
       </button>
-      <p role="status" className="mt-2 text-xs text-ast-muted">
+      <p role="status" className="mt-2 text-xs text-ast-muted [overflow-wrap:anywhere]">
         {status === "sent"
-          ? "We will be in touch by email."
+          ? `We will write to ${sentEmail}.`
           : status === "failed"
             ? "That did not send. Please try again."
             : "Sends us your email. No payment."}
