@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { ThemeToggle } from "@/components/Header";
 import { DISCOVERY } from "@/lib/site-metadata";
 import CodeBlock from "./CodeBlock";
+import SetupTabs from "./SetupTabs";
 import { DEVELOPERS_INDEXABLE } from "./visibility";
 import {
   ENDPOINTS,
@@ -46,6 +47,21 @@ function Snippets({ items }: { items: Snippet[] }) {
       {s.note && <p className="text-xs leading-relaxed text-ast-muted">{s.note}</p>}
     </div>
   ));
+}
+
+/** Closed at first: a list to look things up in, not to read through. */
+function Collapsed({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className="group rounded border border-ast-border">
+      <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 hover:bg-ast-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ast-accent [&::-webkit-details-marker]:hidden">
+        <h3 className="font-semibold text-ast-text">{title}</h3>
+        <span aria-hidden="true" className="text-ast-muted transition-transform group-open:rotate-90">
+          ›
+        </span>
+      </summary>
+      <div className="space-y-3 border-t border-ast-border px-3 pt-3">{children}</div>
+    </details>
+  );
 }
 
 export default function DevelopersPage() {
@@ -96,7 +112,7 @@ export default function DevelopersPage() {
           <p>
             The server is <code className={CODE}>{MCP_URL}</code> (streamable HTTP, same key).
           </p>
-          <Snippets items={MCP_SNIPPETS} />
+          <SetupTabs label="Set up your client" items={MCP_SNIPPETS} />
         </Section>
 
         <Section id="try" title="Try without a key">
@@ -127,40 +143,42 @@ export default function DevelopersPage() {
         </Section>
 
         <Section id="reference" title="Reference">
-          <h3 className="font-semibold text-ast-text">MCP tools</h3>
-          <p>All {TOOLS.length} are read-only.</p>
-          <dl className="divide-y divide-ast-border border-y border-ast-border">
-            {TOOLS.map((t) => (
-              <div key={t.name} className="space-y-1 py-3">
-                <dt>
-                  <code className="text-ast-accent">{t.name}</code> <span className="text-ast-text">{t.title}</span>
-                </dt>
-                <dd>{t.summary}</dd>
-              </div>
-            ))}
-          </dl>
-          <h3 className="pt-4 font-semibold text-ast-text">REST endpoints</h3>
-          <p>
-            Parameters and response shapes are in the{" "}
-            <a href={DISCOVERY.openapi} className={LINK}>
-              OpenAPI spec
-            </a>
-            .
-          </p>
-          <dl className="divide-y divide-ast-border border-y border-ast-border">
-            {ENDPOINTS.map((e) => (
-              <div key={`${e.method} ${e.path}`} className="space-y-1 py-3">
-                <dt>
-                  <code className="text-ast-text [overflow-wrap:anywhere]">
-                    {e.method} {e.path}
-                  </code>
-                </dt>
-                <dd>
-                  {e.summary}. {e.needsKey ? "Needs a key." : "No key needed."}
-                </dd>
-              </div>
-            ))}
-          </dl>
+          <Collapsed title={`MCP tools (${TOOLS.length})`}>
+            <p>All of them are read-only.</p>
+            <dl className="divide-y divide-ast-border border-t border-ast-border">
+              {TOOLS.map((t) => (
+                <div key={t.name} className="space-y-1 py-3">
+                  <dt>
+                    <code className="text-ast-accent">{t.name}</code> <span className="text-ast-text">{t.title}</span>
+                  </dt>
+                  <dd>{t.summary}</dd>
+                </div>
+              ))}
+            </dl>
+          </Collapsed>
+          <Collapsed title={`REST endpoints (${ENDPOINTS.length})`}>
+            <p>
+              Parameters and response shapes are in the{" "}
+              <a href={DISCOVERY.openapi} className={LINK}>
+                OpenAPI spec
+              </a>
+              .
+            </p>
+            <dl className="divide-y divide-ast-border border-t border-ast-border">
+              {ENDPOINTS.map((e) => (
+                <div key={`${e.method} ${e.path}`} className="space-y-1 py-3">
+                  <dt>
+                    <code className="text-ast-text [overflow-wrap:anywhere]">
+                      {e.method} {e.path}
+                    </code>
+                  </dt>
+                  <dd>
+                    {e.summary}. {e.needsKey ? "Needs a key." : "No key needed."}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </Collapsed>
         </Section>
 
         <Section id="errors" title="Errors">
