@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { toPublic } from "@/lib/earnings-comparisons";
+import { isMissingTable, toPublic } from "@/lib/earnings-comparisons";
 import { createServerClient } from "@/lib/supabase";
 
 export const runtime = "nodejs";
@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
     .order("later_date", { ascending: false })
     .limit(1)
     .maybeSingle();
-  if (error) return NextResponse.json({ error: "Unavailable" }, { status: 503 });
+  if (error && !isMissingTable(error)) return NextResponse.json({ error: "Unavailable" }, { status: 503 });
   return NextResponse.json(
     { comparison: data ? toPublic(data) : null },
     { headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300" } }

@@ -341,7 +341,7 @@ export const AI_CATEGORY_MEANINGS: Record<string, string> = {
 
 /**
  * Themes and categories an admin added in Admin > Tags (custom_tags table,
- * decision 028), slug -> one-line meaning. Callers load them with
+ * decision 030), slug -> one-line meaning. Callers load them with
  * getActiveTaxonomy() in custom-tags.ts.
  */
 export interface CustomTaxonomy {

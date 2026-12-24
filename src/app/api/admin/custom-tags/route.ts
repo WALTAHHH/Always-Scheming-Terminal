@@ -18,7 +18,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 /**
- * Tags added in Admin > Tags (decision 028). Admin only.
+ * Tags added in Admin > Tags (decision 030). Admin only.
  * GET: every added and dismissed tag, with how many items carry each.
  * POST { dimension, slug, meaning, item_ids? }: add a tag (reusing a dismissed
  *   row of the same name), then re-tag item_ids so they can get it now.
@@ -29,7 +29,7 @@ export const maxDuration = 60;
  */
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
-const MISSING = "The tags table is missing. Run migration 042.";
+const MISSING = "The tags table is missing. Run migration 043.";
 
 function failed(error: { code?: string; message: string }) {
   if (isMissingTable(error)) return bad(MISSING, 503);

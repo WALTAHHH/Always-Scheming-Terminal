@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { track } from "@/lib/analytics";
 import {
   describeFilters,
   isEmptyFilters,
@@ -102,6 +103,7 @@ export function SavedFiltersSection({ filters, onApply, open }: SavedFiltersSect
         return;
       }
       setSaved((list) => sortByName([...list, json.data as SavedFilter]));
+      track("filter_saved", { saved_count: saved.length + 1 });
       setNaming(false);
       setName("");
     } catch {
@@ -169,7 +171,10 @@ export function SavedFiltersSection({ filters, onApply, open }: SavedFiltersSect
               <li key={item.id} className="flex items-stretch gap-1">
                 <button
                   type="button"
-                  onClick={() => onApply(item.filters)}
+                  onClick={() => {
+                    track("filter_applied", {});
+                    onApply(item.filters);
+                  }}
                   aria-pressed={isCurrent}
                   aria-label={`Apply saved filter ${item.name}: ${item.description}`}
                   title={describeFilters(item.filters)}

@@ -14,7 +14,7 @@ vi.mock("@/lib/api-auth", async (original) => ({
   ...(await original<typeof import("@/lib/api-auth")>()),
   requireMcpAccess: vi.fn(async () => ({ ok: true, keyId: "k", owner: "public" })),
 }));
-vi.mock("@/components/Header", () => ({ ThemeToggle: () => null }));
+vi.mock("@/components/HeaderAccount", () => ({ HeaderAccount: () => null }));
 
 import { POST } from "@/app/api/mcp/route";
 import DevelopersPage, { metadata } from "./page";
@@ -44,7 +44,8 @@ describe("/developers sections", () => {
     ["Two-minute quickstart", /create a key/],
     ["Try without a key", /cannot run briefs/],
     ["What you can ask", /Tencent/],
-    ["Reference", /ast_get_company/],
+    [`MCP tools (${content.TOOLS.length})`, /ast_get_company/],
+    [`REST endpoints (${content.ENDPOINTS.length})`, /\/api\/v1\/items/],
     ["Errors", /401/],
     ["Limits and etiquette", /08:00 UTC/],
     ["Status", /\/api\/v1\/health/],
@@ -111,12 +112,52 @@ describe("/developers snippets", () => {
     render(<DevelopersPage />);
     const snippets = [...content.REST_SNIPPETS, ...content.MCP_SNIPPETS, content.NO_KEY_CURL];
     for (const s of snippets) {
+      const tab = screen.queryByRole("tab", { name: s.label });
+      if (tab) fireEvent.click(tab);
       expect(screen.getByRole("region", { name: `Code: ${s.label}` }).tabIndex).toBe(0);
       const button = screen.getByRole("button", { name: `Copy: ${s.label}` });
       fireEvent.click(button);
       await waitFor(() => expect(within(button).getByText("Copied")).toBeTruthy());
       expect(writeText).toHaveBeenLastCalledWith(s.code);
     }
+  });
+});
+
+describe("/developers length", () => {
+  it("shows one client's setup at a time and keeps the others in the page", () => {
+    const { container } = render(<DevelopersPage />);
+    const panels = [...container.querySelectorAll<HTMLElement>('[role="tabpanel"]')];
+    const open = () => panels.filter((p) => !p.hidden).map((p) => p.id);
+    expect(panels).toHaveLength(content.MCP_SNIPPETS.length);
+    expect(open()).toEqual(["mcp-claude-code-panel"]);
+    for (const s of content.MCP_SNIPPETS) expect(container.textContent).toContain(s.code);
+
+    const claudeCode = screen.getByRole("tab", { name: "Claude Code" });
+    fireEvent.keyDown(claudeCode, { key: "ArrowLeft" });
+    const cursor = screen.getByRole("tab", { name: "Cursor" });
+    expect(open()).toEqual(["mcp-cursor-panel"]);
+    expect(document.activeElement).toBe(cursor);
+    expect(cursor.getAttribute("aria-selected")).toBe("true");
+    expect([cursor.tabIndex, claudeCode.tabIndex]).toEqual([0, -1]);
+  });
+
+  it("puts every section in a drop-down and opens only the quickstart", () => {
+    const { container } = render(<DevelopersPage />);
+    const sections = [...container.querySelectorAll("main section")].filter((s) => s.querySelector("h2"));
+    expect(sections).toHaveLength(8);
+    const open = sections.filter((s) => s.querySelector("details")!.open);
+    expect(open.map((s) => s.querySelector("summary h2")!.textContent)).toEqual(["Two-minute quickstart"]);
+    expect(sections.every((s) => s.querySelector("summary h2"))).toBe(true);
+  });
+
+  it.each(["try", "ask", "tools", "endpoints", "errors", "limits", "status"])("opens #%s when a link points to it", (id) => {
+    Element.prototype.scrollIntoView = vi.fn();
+    window.location.hash = id;
+    const { container } = render(<DevelopersPage />);
+    window.location.hash = "";
+    const open = [...container.querySelectorAll("details[open]")];
+    expect(open.map((d) => d.querySelector(":scope > div")!.id)).toEqual(["quickstart", id]);
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledOnce();
   });
 });
 

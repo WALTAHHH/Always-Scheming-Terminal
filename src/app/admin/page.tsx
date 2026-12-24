@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { HeaderAccount } from "@/components/HeaderAccount";
 import AdminCard, { Stat } from "@/components/admin/AdminCard";
 import EarningsDiffPreview from "@/components/admin/EarningsDiffPreview";
 import EntityResolutionPanel from "@/components/admin/EntityResolutionPanel";
@@ -2334,6 +2335,7 @@ export default function AdminPage() {
               </h1>
             </div>
           </div>
+          <HeaderAccount />
         </div>
       </header>
 

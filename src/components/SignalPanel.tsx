@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useEffect } from "react";
 import type { FeedItem } from "@/lib/database.types";
+import { track } from "@/lib/analytics";
 import { clusterItems, type StoryCluster } from "@/lib/cluster";
 import { scoreCluster, getClusterScoreBreakdown, type ScoreBreakdown } from "@/lib/importance";
 import { CompanyTag } from "./CompanyTag";
@@ -136,6 +137,7 @@ function ScoreBreakdownPanel({
         <div className="space-y-1.5">
           <a 
             href={leadUrl} 
+            data-story="signals"
             target="_blank" 
             rel="noopener noreferrer"
             className="block text-ast-accent hover:underline"
@@ -147,6 +149,7 @@ function ScoreBreakdownPanel({
             <a
               key={i}
               href={article.url}
+              data-story="signals"
               target="_blank"
               rel="noopener noreferrer"
               className="block text-ast-text hover:text-ast-accent transition-colors"
@@ -304,7 +307,10 @@ export function SignalPanel({ items, initialFilter = "all", onHide, hideEdge = "
   const [howOpen, setHowOpen] = useState(false);
   const restOpen = expansion.signals;
 
-  const open = (url: string) => window.open(url, "_blank", "noopener,noreferrer");
+  const open = (url: string) => {
+    track("story_opened", { from: "signals" });
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
   const isWatchedName = (s: DbSignal) =>
     (s.companies || []).some((c) => watchedNames.has(c.toLowerCase()));
 
@@ -497,6 +503,7 @@ export function SignalPanel({ items, initialFilter = "all", onHide, hideEdge = "
                                 company tags stay separate buttons above it. */}
                             <a
                               href={s.url}
+                              data-story="signals"
                               target="_blank"
                               rel="noopener noreferrer"
                               className="after:absolute after:inset-0 after:content-[''] focus:outline-none focus-visible:underline"

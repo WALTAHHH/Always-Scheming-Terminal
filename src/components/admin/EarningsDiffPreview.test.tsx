@@ -16,7 +16,7 @@ const change = (title: string) => ({ kind: "New", title, before: "b", after: "a"
 
 function fill() {
   render(<EarningsDiffPreview />);
-  const button = screen.getByRole("button") as HTMLButtonElement;
+  const button = screen.getByRole("button", { name: "Compare" }) as HTMLButtonElement;
   expect(button.disabled).toBe(true);
   fireEvent.change(screen.getByLabelText("Earlier document"), { target: { value: "old" } });
   fireEvent.change(screen.getByLabelText("Later document"), { target: { value: "new" } });

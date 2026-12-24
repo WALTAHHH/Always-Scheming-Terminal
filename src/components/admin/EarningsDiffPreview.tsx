@@ -6,9 +6,11 @@
  */
 
 import { useState } from "react";
+import EarningsCheck from "@/components/admin/EarningsCheck";
 import EarningsDrafts from "@/components/admin/EarningsDrafts";
 import EarningsSaveDraft from "@/components/admin/EarningsSaveDraft";
 import { EARNINGS_DIFF_MODELS, type EarningsDiff, type FoundChange } from "@/lib/earnings-diff";
+import { FILING_COMPANIES } from "@/lib/filing-companies";
 
 const FIELD =
   "w-full bg-ast-bg border border-ast-border rounded px-2 py-1.5 text-xs text-ast-text focus:outline-none focus:border-ast-accent";
@@ -59,8 +61,9 @@ export default function EarningsDiffPreview() {
 
   return (
     <div>
+      <EarningsCheck tickers={FILING_COMPANIES.map((c) => c.ticker)} onDrafted={() => setVersion((v) => v + 1)} />
       <p className="text-[11px] text-ast-muted mb-3">
-        Paste the text of a company&apos;s last two earnings releases or shareholder letters. Readers see nothing until you publish.
+        For any other company, paste the text of its last two earnings releases or shareholder letters. Readers see nothing until you publish.
       </p>
       <div className="grid sm:grid-cols-2 gap-3">
         <label className="text-[11px] text-ast-muted">

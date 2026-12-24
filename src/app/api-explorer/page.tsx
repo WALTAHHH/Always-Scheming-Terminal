@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
-import { ThemeToggle } from "@/components/Header";
+import { HeaderAccount } from "@/components/HeaderAccount";
 import { RECENT_DAYS } from "@/lib/api-keys-shared";
 import { createAuthBrowserClient } from "@/lib/supabase";
 import { prefillRequestEmail, readSessionEmail } from "./session-email";
@@ -323,7 +323,7 @@ export default function ApiExplorerPage() {
               </h1>
             </div>
           </div>
-          <ThemeToggle />
+          <HeaderAccount />
         </div>
       </header>
 

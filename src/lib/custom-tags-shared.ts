@@ -1,6 +1,6 @@
 /**
  * Custom tag types and name rules shared by the server and Admin > Tags
- * (decision 028). No server imports, so client components can use it.
+ * (decision 030). No server imports, so client components can use it.
  */
 
 export const CUSTOM_TAG_DIMENSIONS = ["theme", "category"] as const;

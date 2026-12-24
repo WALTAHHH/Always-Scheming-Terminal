@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Admin > Tags (decision 028). "Suggest tags" asks Gemini for new themes or
+ * Admin > Tags (decision 030). "Suggest tags" asks Gemini for new themes or
  * categories from recent items that have no tags or only loose ones. Each
  * proposal can be renamed, reworded, moved between theme and category, then
  * added or dismissed. Added tags can be renamed (every item follows),
@@ -246,7 +246,7 @@ export default function TagsPanel() {
     <div className="space-y-6">
       {missing ? (
         <p role="status" className="text-xs font-mono text-amber-400 border border-amber-400/40 rounded p-3">
-          The tags table is missing. Run migration 042 before adding tags. Suggestions still work.
+          The tags table is missing. Run migration 043 before adding tags. Suggestions still work.
         </p>
       ) : null}
 

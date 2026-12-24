@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ThemeToggle } from "@/components/Header";
+import { HeaderAccount } from "@/components/HeaderAccount";
 import { QUESTIONS } from "../developers/content";
 import PlanCards from "./PlanCards";
 import { FAQ, PLANS, ROWS } from "./plans";
@@ -19,7 +19,7 @@ export default function PricingPage() {
       <header className="sticky top-0 z-40 border-b border-ast-border bg-ast-bg/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
           <Link href="/" className="text-xs text-ast-muted transition-colors hover:text-ast-accent">← Terminal</Link>
-          <ThemeToggle />
+          <HeaderAccount />
         </div>
       </header>
 

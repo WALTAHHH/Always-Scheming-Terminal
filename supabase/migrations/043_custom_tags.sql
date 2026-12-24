@@ -1,6 +1,6 @@
--- 042: custom_tags, admin_rename_custom_tag, admin_remove_custom_tag
+-- 043: custom_tags, admin_rename_custom_tag, admin_remove_custom_tag
 --
--- Themes and categories an admin adds in Admin > Tags (decision 028). The
+-- Themes and categories an admin adds in Admin > Tags (decision 030). The
 -- built-in tags stay in code (src/lib/tagger.ts). Each row is one tag: an
 -- 'active' row is used by the tagger, the feed filters, the items API and
 -- MCP; a 'dismissed' row is a suggestion the admin turned down, kept so the
@@ -18,8 +18,8 @@
 --
 -- Matt runs this file in the Supabase SQL Editor. The app works before it
 -- runs: Admin > Tags says the table is missing and ingest tags as before.
--- Idempotent. Check: supabase/ops/042_check.sql. Rollback:
--- supabase/ops/042_rollback.sql.
+-- Idempotent. Check: supabase/ops/043_check.sql. Rollback:
+-- supabase/ops/043_rollback.sql.
 
 create table if not exists public.custom_tags (
   id          uuid primary key default gen_random_uuid(),
