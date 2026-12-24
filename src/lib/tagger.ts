@@ -127,15 +127,13 @@ const CATEGORY_RULES_FULL: Record<string, string[]> = {
   ],
   "m-and-a": [
     "acquisition", "acquired", "acquires", "merger",
-    "buyout", "takeover", "purchase agreement", "to acquire",
+    "buyout", "takeover", "purchase agreement",
   ],
   fundraising: [
     "funding round", "fundraising", "series a", "series b",
     "series c", "series d", "seed round", "seed funding",
     "investment round", "venture capital",
-    // matchesAny escapes these, so the $ must not be escaped here.
-    "raised $", "raises $", "secures $",
-  ],
+      ],
   layoffs: [
     "layoffs", "laid off", "laying off", "job cuts", "job losses",
     "workforce reduction", "downsizing", "restructuring",
@@ -170,6 +168,9 @@ const CATEGORY_RULES_TITLE_ONLY: Record<string, string[]> = {
     "sues", "sued", "lawsuit", "lawsuits", "ftc", "regulator", "regulators",
     "judge rules", "court rules",
   ],
+  "m-and-a": ["to acquire"],
+  // matchesAny escapes these, so the $ must not be escaped here.
+  fundraising: ["raised $", "raises $", "secures $"],
   // Never plain "sales" or "sale": store discounts would match.
   sales: [
     "copies sold", "million copies", "units sold", "million units",
@@ -380,6 +381,20 @@ Title: ${title}
 Content: ${excerpt}`;
 }
 
+/**
+ * Regulators the AI returns as companies. The daily extraction treats signals
+ * of one type that share a company as repeats, so with "FTC" as a company one
+ * FTC case would hide the next one against someone else.
+ */
+const REGULATORS = new Set([
+  "ftc", "federal trade commission", "us federal trade commission", "cma", "competition and markets authority",
+  "european commission", "eu", "doj", "department of justice", "us department of justice", "sec",
+]);
+
+function withoutRegulators(companies: string[]): string[] {
+  return companies.filter((c) => typeof c !== "string" || !REGULATORS.has(c.trim().toLowerCase()));
+}
+
 /** Keeps only theme slugs the tagger may return, lowercased and deduplicated. */
 export function keepKnownAIThemes(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
@@ -453,7 +468,7 @@ export async function tagItemWithAIDetailed(title: string, content: string | nul
     const parsed = JSON.parse(cleaned);
 
     return {
-      company: Array.isArray(parsed.companies) ? parsed.companies : [],
+      company: Array.isArray(parsed.companies) ? withoutRegulators(parsed.companies) : [],
       theme: keepKnownAIThemes(parsed.themes),
       platform: keepKnown(parsed.platforms, Object.keys(AI_PLATFORM_MEANINGS)),
       category: keepKnown(parsed.categories, Object.keys(AI_CATEGORY_MEANINGS)),

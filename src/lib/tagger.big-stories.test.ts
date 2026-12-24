@@ -1,9 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./entity-resolver", () => ({ resolveCompanyNamesToEntityIds: async () => new Map() }));
 import { shouldExtractSignal } from "./signal-extractor";
 import { scoreItem } from "./importance";
-import { tagItem } from "./tagger";
+import { buildSignalPrompt } from "./signal-prompt";
+import { tagItem, tagItemWithAIDetailed } from "./tagger";
 
 const category = (title: string, body: string | null = null) => tagItem(title, body, "news").category;
 
@@ -39,6 +40,32 @@ describe("big stories get a category", () => {
   });
 });
 
+describe("signal extraction", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("lets a sales story through on its category alone", () => {
+    const item = { id: "1", title: "t", body: null, tags: { company: ["Rockstar"], category: ["sales"] } };
+    expect(shouldExtractSignal(item, 0.1, false)).toBe(true);
+  });
+
+  it("keeps game sales apart from earnings, whose repeats are skipped for a week", () => {
+    const prompt = buildSignalPrompt({ title: "t", body: null, companies: [], categories: [] });
+    expect(prompt).toMatch(/numbers for a game or a market are macro; earnings is only for a company's own/);
+  });
+
+  it("does not tag a regulator as a company", async () => {
+    vi.stubEnv("GOOGLE_AI_API_KEY", "test-key");
+    const text = JSON.stringify({ companies: ["Roblox", "FTC"], categories: ["regulatory"] });
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text }] } }] }) })));
+    const res = await tagItemWithAIDetailed("FTC sues Roblox", null);
+    expect(res.company).toEqual(["Roblox"]);
+    expect(res.category).toEqual(["regulatory"]);
+  });
+});
+
 describe("everyday stories do not", () => {
   it.each([
     "Steam’s Winter Sale is a great chance to grab some of our favorite games of 2026",
@@ -47,5 +74,9 @@ describe("everyday stories do not", () => {
     "Create Realistic Grass in Unity That Sways & Gets Trampled",
   ])("%s", (title) => {
     expect(category(title)).toEqual([]);
+  });
+
+  it("ignores deal and funding words that only appear in the text", () => {
+    expect(category("Moonblade guide", "How to acquire the Moonblade. The charity stream raised $2 million.")).toEqual([]);
   });
 });
