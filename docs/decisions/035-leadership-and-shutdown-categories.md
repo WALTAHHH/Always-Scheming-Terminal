@@ -19,7 +19,7 @@ On the 308 items of 17 to 23 December 2026:
 - Requiring two deal words in the text, as earnings does: a biography can hold two.
 
 ## Consequences
-- A deal or layoff named only in the article text now depends on the AI tagger, which runs after ingest scores importance, so its importance score stays low.
+- A deal or layoff named only in the article text now depends on the AI tagger. (Its importance score stayed low until 036.)
 - Signals that rely on the AI tagger are made by the daily job, which skips a second signal of one type for a company within 7 days. A closing game and a store change are both `platform_change`, so one can hide the other there. Changing that check is a separate, code-owned change.
 - This replaces the last line of 032, which said these two had no category.
 - Items stored before this change keep their tags and scores.

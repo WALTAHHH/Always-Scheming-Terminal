@@ -84,6 +84,29 @@ describe("signal extraction", () => {
   });
 });
 
+describe("store discounts the AI calls sales", () => {
+  const aiCategories = async (title: string) => {
+    vi.stubEnv("GOOGLE_AI_API_KEY", "test-key");
+    const text = JSON.stringify({ companies: [], categories: ["sales", "release"] });
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text }] } }] }) })));
+    return (await tagItemWithAIDetailed(title, null)).category;
+  };
+
+  it.each([
+    "Pikmin 4 is one of Nintendo’s best Switch games, and it’s $20 off",
+    "Fanatical’s Winter Sale continues this week, with discounts of up to 63% off PlayStation games on PC",
+  ])("lose the label: %s", async (title) => {
+    expect(await aiCategories(title)).toEqual(["release"]);
+  });
+
+  it.each([
+    "GTA 6 tops Newzoo's November console revenue and MAU charts after 12 days on sale",
+    "Console sales fall 12% in November",
+  ])("real sales stories keep it: %s", async (title) => {
+    expect(await aiCategories(title)).toEqual(["sales", "release"]);
+  });
+});
+
 describe("everyday stories do not", () => {
   it.each([
     "Steam’s Winter Sale is a great chance to grab some of our favorite games of 2026",

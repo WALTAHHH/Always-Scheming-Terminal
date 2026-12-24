@@ -33,3 +33,4 @@ Append-only. One dated line per decision, newest last.
 2026-12-24  Use PostHog for analytics, for people on the site and for agents on the API and MCP server; A/B tests wait for users. See decisions/029.  (answered)
 2026-12-24  Fix signals first, before widening earnings changes: lawsuits, regulators and sales figures get a category. See decisions/032.  (answered)
 2026-12-24  Build the company watch page for admins only, as a two-week trial with no emails and no database change. See decisions/034.  (answered)
+2026-12-24  Leave watchlist alerts as they are: signals made during ingest send none. See decisions/036.  (answered)

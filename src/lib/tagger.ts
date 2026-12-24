@@ -381,7 +381,7 @@ export const AI_CATEGORY_MEANINGS: Record<string, string> = {
   layoffs: "job cuts or a studio closure",
   leadership: "a chief executive, studio head, founder or board member joining, leaving or being replaced",
   shutdown: "a game, service or platform closing down for good",
-  regulatory: "a lawsuit, court ruling, fine, investigation or new rule from a government or regulator that affects a company or the industry",
+  regulatory: "a lawsuit or legal dispute (also between companies), a court ruling, a fine, an investigation, or a new rule from a government or regulator, that affects a company or the industry",
   sales: "sales, revenue, spending or player numbers for a game, platform or market (not a store discount)",
   release: "a game, product, update or tool launching or getting a date",
   interview: "mostly an interview with a named person",
@@ -422,6 +422,13 @@ const REGULATORS = new Set([
 
 function withoutRegulators(companies: string[]): string[] {
   return companies.filter((c) => typeof c !== "string" || !REGULATORS.has(c.trim().toLowerCase()));
+}
+
+/** Titles that offer a store discount. The model calls some of these `sales`, though the prompt says not to. */
+const STORE_DISCOUNT = /(?:[$£€]\d[\d.,]*|\d+%)\s+off\b|\bdiscount(?:s|ed)?\b/i;
+
+function withoutDiscountSales(title: string, categories: string[]): string[] {
+  return STORE_DISCOUNT.test(title) ? categories.filter((c) => c !== "sales") : categories;
 }
 
 /** Keeps only theme slugs the tagger may return, lowercased and deduplicated. */
@@ -500,7 +507,7 @@ export async function tagItemWithAIDetailed(title: string, content: string | nul
       company: Array.isArray(parsed.companies) ? withoutRegulators(parsed.companies) : [],
       theme: keepKnownAIThemes(parsed.themes),
       platform: keepKnown(parsed.platforms, Object.keys(AI_PLATFORM_MEANINGS)),
-      category: keepKnown(parsed.categories, Object.keys(AI_CATEGORY_MEANINGS)),
+      category: withoutDiscountSales(title, keepKnown(parsed.categories, Object.keys(AI_CATEGORY_MEANINGS))),
       error: null,
     };
   };
