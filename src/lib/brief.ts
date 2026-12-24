@@ -128,9 +128,9 @@ export function dedupeArticles<T extends { id: string; url: string | null; title
 /**
  * Lowest similarity to the question a source may have. Vector search always
  * returns its nearest items, however far away they are, so briefs drew on
- * loosely related stories. Set from 15 live questions; see decision 024.
+ * loosely related stories. Set from live questions; see decision 024.
  */
-export const MIN_BRIEF_SIMILARITY = 0.57;
+export const MIN_BRIEF_SIMILARITY = 0.58;
 
 /**
  * Keeps the articles close enough to the question (cosine similarity of their
