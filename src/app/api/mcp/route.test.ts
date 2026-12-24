@@ -389,3 +389,28 @@ describe("limits", () => {
     expect((await res.json()).error.message).toMatch(/Batches are not supported/);
   });
 });
+
+describe("MCP analytics", () => {
+  it("counts a tool call and a failed one, and the answer still reaches the caller", async () => {
+    vi.stubEnv("NEXT_PUBLIC_POSTHOG_KEY", "phc_test");
+    const sent: Array<{ event: string; properties: Record<string, unknown> }> = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+      sent.push(JSON.parse(String(init.body)));
+      return new Response("{}");
+    }));
+    try {
+      mocks.tables = { entities: [roblox] };
+      const good = await callTool("ast_get_entities", {});
+      expect(good.content[0].text).toContain("Roblox");
+      expect((await callTool("ast_get_company", { company: "Nobody Games" })).isError).toBe(true);
+      expect(sent.map((e) => [e.event, e.properties.$mcp_tool_name, e.properties.$mcp_is_error])).toEqual([
+        ["$mcp_tool_call", "ast_get_entities", false],
+        ["$mcp_tool_call", "ast_get_company", true],
+      ]);
+      expect(JSON.stringify(sent)).not.toContain("Nobody");
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
+  });
+});

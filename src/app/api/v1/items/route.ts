@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
+import { withApiAnalytics } from "@/lib/analytics-server";
 import { requireApiKey } from "@/lib/api-auth";
 import { isDemoKeyOwner } from "@/lib/api-keys-shared";
 import { hiddenRange, recentOnlyNotice, recentStart } from "@/lib/api-limits";
@@ -21,7 +22,9 @@ const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 
 const badRequest = (error: string) => NextResponse.json({ error }, { status: 400 });
 
-export async function GET(request: Request) {
+export const GET = withApiAnalytics("items", handleGet);
+
+async function handleGet(request: Request) {
   const auth = await requireApiKey(request);
   if (auth instanceof NextResponse) return auth;
 

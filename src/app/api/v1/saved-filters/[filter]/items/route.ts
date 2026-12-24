@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createServerClient } from "@/lib/supabase";
+import { withApiAnalytics } from "@/lib/analytics-server";
 import { requireApiKey } from "@/lib/api-auth";
 import { userIdFromKeyOwner } from "@/lib/api-keys";
 import { parseIsoDate, parseLimit } from "@/lib/api-params";
@@ -21,7 +22,9 @@ const badRequest = (error: string) => NextResponse.json({ error }, { status: 400
  * (`scanned_back_to`) and whether that covered the whole date range
  * (`scan_complete`).
  */
-export async function GET(request: Request, { params }: { params: Promise<{ filter: string }> }) {
+export const GET = withApiAnalytics("saved-filters/{filter}/items", handleGet);
+
+async function handleGet(request: Request, { params }: { params: Promise<{ filter: string }> }) {
   const auth = await requireApiKey(request);
   if (auth instanceof NextResponse) return auth;
 

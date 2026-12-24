@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { loadStorySizes, shapeSignals, SIGNAL_SELECT, type RawSignalRow } from "@/lib/signals-api";
+import { withApiAnalytics } from "@/lib/analytics-server";
 import { requireSignalAccess } from "@/lib/api-auth";
 import { hiddenRange, recentOnlyNotice, recentStart } from "@/lib/api-limits";
 import { parseIsoDate, parseLimit, parseScore, parseSignalType, unknownParam } from "@/lib/api-params";
@@ -16,7 +17,9 @@ const SIGNALS_PARAMS = ["limit", "min_score", "signal_type", "company", "since",
 
 const badRequest = (error: string) => NextResponse.json({ error }, { status: 400 });
 
-export async function GET(request: Request) {
+export const GET = withApiAnalytics("signals", handleGet);
+
+async function handleGet(request: Request) {
   const access = await requireSignalAccess(request);
   if (access instanceof NextResponse) return access;
 
