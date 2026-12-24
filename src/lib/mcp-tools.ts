@@ -10,6 +10,7 @@ export const SERVER_INSTRUCTIONS = `Always Scheming Terminal (AST) covers the ga
 - One company ("what's going on with Tencent?"): call ast_get_company with its name, alias or ticker. It returns the profile, who owns it, what it owns, and its recent signals. News stories are not in it: call ast_get_items for those.
 - Deals, earnings, layoffs and other events across the industry: ast_get_signals, filtered by signal_type, company or since. Signals can miss a story, so check ast_get_items before saying that nothing happened.
 - Raw news items: ast_get_items, filtered by company, dates, importance or theme. Most frontier tech (world models, smart glasses, voice AI and the like) does not become a signal; find it with ast_get_items and a theme such as world-models.
+- On a schedule ("what is new since yesterday's run?"): ast_get_new_stories. Keep the cursor from each answer and send it on the next run.
 - A written answer with citations: ast_brief (costs more; not available to the public demo key).
 - The user's own saved feed filters ("my Tencent filter", "what's new in my saved searches?"): ast_get_saved_filters lists them; ast_run_saved_filter returns the newest items one matches, the same items the user sees in their feed.
 Scores run 0 to 1; 0.5 and above is notable. Dates are ISO 8601. Each signal and item carries a source URL to cite.`;
@@ -44,6 +45,13 @@ export const MCP_TOOLS = {
       "Get recent gaming industry news items",
     detail:
       " with source URL, publish date, a body excerpt from the feed (up to 1,000 characters, may be null), tags (company, platform, category, theme), importance score and origin_cluster_id, newest first. Items that share an origin_cluster_id report the same story; count distinct values to count independent origins. Filter by theme for frontier topics, e.g. world-models, voice-ai, smart-glasses, xr-input, ai-dev-tools, ai-game-creation, generative-npcs, patents.",
+  },
+  ast_get_new_stories: {
+    title: "New since last time",
+    summary:
+      "Get only the stories that reached AST since your last run, one entry per story",
+    detail:
+      ", oldest arrival first, with source URL, companies, the strongest signal, report_count and links to the other new reports. Made for scheduled agents: keep the cursor from each answer and pass it on the next run with the same filters. An empty list means nothing new. When has_more is true, call again now with the new cursor. New reports of stories that arrived before your last run are only counted (repeats_left_out). Stories appear about 30 minutes after AST stores them, once they are tagged.",
   },
   ast_get_entities: {
     title: "Tracked companies",

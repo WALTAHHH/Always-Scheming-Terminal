@@ -84,13 +84,14 @@ describe("MCP server", () => {
     expect(result.instructions).toMatch(/ast_get_company/);
   });
 
-  it("lists seven tools, all marked read-only", async () => {
+  it("lists eight tools, all marked read-only", async () => {
     const { tools } = await rpc("tools/list");
     expect(tools.map((t: { name: string }) => t.name).sort()).toEqual([
       "ast_brief",
       "ast_get_company",
       "ast_get_entities",
       "ast_get_items",
+      "ast_get_new_stories",
       "ast_get_saved_filters",
       "ast_get_signals",
       "ast_run_saved_filter",
@@ -387,6 +388,28 @@ describe("limits", () => {
     );
     expect(res.status).toBe(400);
     expect((await res.json()).error.message).toMatch(/Batches are not supported/);
+  });
+});
+
+describe("MCP ast_get_new_stories", () => {
+  const story = { id: "00000000-0000-4000-8000-000000000001", title: "New one", url: "https://e.com/1", published_at: "2026-12-24T08:00:00Z", ingested_at: "2026-12-24T08:00:00Z", importance_score: 0.5, origin_cluster_id: null };
+
+  it("reads from the cursor, by company, and gives a cursor back", async () => {
+    mocks.tables = { entities: [roblox] };
+    const first = JSON.parse((await callTool("ast_get_new_stories", { since: "2026-12-24", company: "RBLX" })).content[0].text);
+    expect(first).toMatchObject({ stories: [], has_more: false, since: "2026-12-24T00:00:00.000Z" });
+    expect(mocks.calls).toContainEqual(["content", "eq", "company_tag.entity_id", "rb"]);
+    const second = JSON.parse((await callTool("ast_get_new_stories", { cursor: first.cursor })).content[0].text);
+    expect(second).toMatchObject({ since: first.since, cursor: first.cursor });
+  });
+
+  it("refuses a bad cursor or company, and tells the demo key about its limit", async () => {
+    expect((await callTool("ast_get_new_stories", { cursor: "x" })).content[0].text).toMatch(/cursor is not valid/);
+    expect((await callTool("ast_get_new_stories", { company: "Nobody" })).isError).toBe(true);
+    mocks.owner = "public";
+    mocks.tables = { content: [story] };
+    expect((await callTool("ast_get_new_stories", { since: "2026-01-01" })).content[1].text).toMatch(/last 7 days/);
+    expect((await callTool("ast_get_new_stories", {})).content).toHaveLength(1);
   });
 });
 
