@@ -4,8 +4,8 @@ import type { Database } from "@/lib/database.types";
 import { requireApiKey } from "@/lib/api-auth";
 import { isDemoKeyOwner } from "@/lib/api-keys-shared";
 import { RECENT_ONLY_NOTICE } from "@/lib/api-limits";
-import { parseLimit } from "@/lib/api-params";
-import { resolveCompany } from "@/lib/company-lookup";
+import { parseLimit, unknownParam } from "@/lib/api-params";
+import { resolveCompany, unknownCompanyParam } from "@/lib/company-lookup";
 import { parseTheme } from "@/lib/items-api";
 import { DEFAULT_STORIES, MAX_STORIES, findNewStories, parseStart } from "@/lib/new-stories";
 
@@ -20,8 +20,8 @@ export async function GET(request: Request) {
   if (auth instanceof NextResponse) return auth;
 
   const { searchParams } = new URL(request.url);
-  const unknown = [...searchParams.keys()].find((name) => !PARAMS.includes(name));
-  if (unknown) return badRequest(`Unknown query parameter "${unknown}". Accepted: ${PARAMS.join(", ")}`);
+  const unknown = unknownParam(searchParams.keys(), PARAMS, { date_from: "Use since.", entity: "Use company." });
+  if (unknown) return badRequest(unknown);
   const limit = parseLimit(searchParams.get("limit"), DEFAULT_STORIES, MAX_STORIES);
   if (!limit.ok) return badRequest(limit.error);
   const theme = parseTheme(searchParams.get("theme"));
@@ -34,7 +34,7 @@ export async function GET(request: Request) {
   });
   const company = searchParams.get("company");
   const found = company ? await resolveCompany(supabase, company) : null;
-  if (company && !found) return badRequest(`No tracked company matches "${company}". GET /api/v1/entities lists them.`);
+  if (company && !found) return badRequest(unknownCompanyParam(company));
 
   try {
     const { result, shortened } = await findNewStories(supabase, {

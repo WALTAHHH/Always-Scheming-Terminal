@@ -40,7 +40,7 @@ export interface UsdDisplay {
   active: boolean;
   /** Currency code to format values with. */
   currency: string;
-  /** Multiplier from a local value to the display value (`1` when inactive). */
+  /** Multiplier from a local value to the display value (`1` when inactive, except for pence). */
   rate: number;
 }
 
@@ -103,10 +103,29 @@ export function buildFxRate(
 }
 
 /**
+ * A quote's market cap in USD, or `null` when it is missing or no rate is known.
+ *
+ * Yahoo gives the cap in the main currency even when the price is in pence, so
+ * the pence scale inside `fx.rate` is taken back out.
+ */
+export function marketCapUsd(
+  marketCap: number | null | undefined,
+  currency: string | null | undefined,
+  fx: Pick<FxRate, "rate"> | null | undefined
+): number | null {
+  if (typeof marketCap !== "number" || !Number.isFinite(marketCap) || marketCap <= 0) return null;
+  const conversion = fxConversionFor(currency);
+  if (!conversion) return marketCap;
+  if (!fx || !Number.isFinite(fx.rate) || fx.rate <= 0) return null;
+  return (marketCap * fx.rate) / conversion.unitScale;
+}
+
+/**
  * Decide what currency the drawer should render and the multiplier to apply to
  * every local value. The USD view is only ever active when the user asked for it
  * AND the quote is non-USD AND a usable rate exists — otherwise the original
- * local figures are shown untouched.
+ * local figures are shown, with London pence turned into pounds (321p is
+ * £3.21, not £321).
  */
 export function resolveUsdDisplay(
   quoteCurrency: string | null | undefined,
@@ -117,9 +136,14 @@ export function resolveUsdDisplay(
   const isNonUsd = local.toUpperCase() !== "USD";
   const active =
     showUsd && isNonUsd && !!fx && Number.isFinite(fx.rate) && fx.rate > 0;
-  return {
-    active,
-    currency: active ? "USD" : local,
-    rate: active ? (fx as FxRate).rate : 1,
-  };
+  if (active) return { active, currency: "USD", rate: (fx as FxRate).rate };
+  const unitScale = fxConversionFor(local)?.unitScale ?? 1;
+  return unitScale === 1
+    ? { active, currency: local, rate: 1 }
+    : { active, currency: "GBP", rate: unitScale };
+}
+
+/** `display.rate` for a market cap: see marketCapUsd for why pence differ. */
+export function marketCapRate(quoteCurrency: string | null | undefined, display: Pick<UsdDisplay, "rate">): number {
+  return display.rate / (fxConversionFor(quoteCurrency)?.unitScale ?? 1);
 }

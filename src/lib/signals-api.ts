@@ -70,7 +70,6 @@ function readFactors(v: unknown): RelevanceFactors | null {
 }
 
 export interface ShapeOptions {
-  company?: string | null;
   since?: string | null;
   until?: string | null;
   /** From loadStorySizes: how many stored items report each story. */
@@ -116,7 +115,7 @@ export async function loadStorySizes(
  * same first report by origin_cluster_id, or alike titles within 72h; the
  * highest-scoring one is kept) and order newest first by event date.
  */
-export function shapeSignals(rows: RawSignalRow[], { company, since, until, storySizes }: ShapeOptions = {}): ApiSignal[] {
+export function shapeSignals(rows: RawSignalRow[], { since, until, storySizes }: ShapeOptions = {}): ApiSignal[] {
   let mapped = rows.map((s) => ({
     id: s.id,
     content_id: s.content?.id ?? s.id,
@@ -135,10 +134,6 @@ export function shapeSignals(rows: RawSignalRow[], { company, since, until, stor
     created_at: s.created_at,
   }));
 
-  if (company) {
-    const needle = company.toLowerCase();
-    mapped = mapped.filter((s) => s.companies.some((c) => c.toLowerCase().includes(needle)));
-  }
   if (since) mapped = mapped.filter((s) => s.published_at && new Date(s.published_at) >= new Date(since));
   if (until) mapped = mapped.filter((s) => s.published_at && new Date(s.published_at) <= new Date(until));
 

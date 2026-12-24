@@ -1,4 +1,4 @@
-# 034: Scheduled agents get only what is new, by a cursor they keep
+# 038: Scheduled agents get only what is new, by a cursor they keep
 
 Date: 2026-12-24. From Matt's request to turn the simulated customer review into work: "my scheduled agent gets only what is new since its last run, one entry per story".
 

@@ -4,6 +4,8 @@ import {
   parseFxRate,
   buildFxRate,
   resolveUsdDisplay,
+  marketCapRate,
+  marketCapUsd,
 } from "./fx";
 
 /**
@@ -127,5 +129,33 @@ describe("resolveUsdDisplay", () => {
       currency: "USD",
       rate: 1,
     });
+  });
+});
+
+describe("marketCapUsd", () => {
+  it("keeps USD, converts other currencies", () => {
+    expect(marketCapUsd(4e10, "USD", null)).toBe(4e10);
+    expect(marketCapUsd(3e12, "HKD", { rate: 0.128 })).toBeCloseTo(3.84e11, -3);
+  });
+
+  it("reads a pence quote's cap as pounds, as Yahoo gives it", () => {
+    // Everplay, 2026-12-24: 321p a share, market cap £462.5M.
+    expect(marketCapUsd(462_544_352, "GBp", { rate: 0.0128 })).toBeCloseTo(592_056_770.56, 0);
+  });
+
+  it("gives null for no cap or no rate, never a local figure as if in dollars", () => {
+    expect(marketCapUsd(0, "USD", null)).toBeNull();
+    expect(marketCapUsd(undefined, "USD", null)).toBeNull();
+    expect(marketCapUsd(1e12, "JPY", null)).toBeNull();
+  });
+});
+
+describe("pence quotes in local currency", () => {
+  it("shows pounds, and leaves the market cap in pounds", () => {
+    const display = resolveUsdDisplay("GBp", false, null);
+    expect(display).toEqual({ active: false, currency: "GBP", rate: 0.01 });
+    expect(321 * display.rate).toBeCloseTo(3.21);
+    expect(marketCapRate("GBp", display)).toBe(1);
+    expect(marketCapRate("JPY", resolveUsdDisplay("JPY", false, null))).toBe(1);
   });
 });

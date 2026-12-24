@@ -1,6 +1,6 @@
 /**
  * "What is new since my last run?", for agents that run on a schedule
- * (decision 034). Used by GET /api/v1/new-stories and the MCP tool
+ * (decision 038). Used by GET /api/v1/new-stories and the MCP tool
  * ast_get_new_stories.
  *
  * AST keeps no record of who read what. Each answer carries a cursor, the
@@ -9,7 +9,7 @@
  * reach AST days after it was published.
  */
 import { recentCutoff } from "./api-limits";
-import type { ParamResult } from "./api-params";
+import { parseIsoDate, type ParamResult } from "./api-params";
 import { loadStorySizes, type RawSignalRow } from "./signals-api";
 
 /**
@@ -57,9 +57,8 @@ export function parseStart(
     return { ok: false, error: "cursor is not valid. Pass the cursor value from your last answer unchanged." };
   }
   if (since) {
-    if (Number.isNaN(Date.parse(since))) {
-      return { ok: false, error: `since must be an ISO date, e.g. 2026-12-01; got "${since}"` };
-    }
+    const date = parseIsoDate("since", since);
+    if (!date.ok) return date;
     return { ok: true, value: { at: new Date(since).toISOString(), id: FIRST_ID } };
   }
   return { ok: true, value: { at: new Date(now.getTime() - DEFAULT_HOURS * 3_600_000).toISOString(), id: FIRST_ID } };

@@ -1,16 +1,19 @@
 import type { HistoryPoint, Quote } from "@/lib/companies-list";
+import type { FxRate } from "@/lib/fx";
 
 /** Quote and history for one ticker and range, as the Companies views hold them. */
 export interface StockEntry {
   quote: Quote | null;
   history: HistoryPoint[];
   loading: boolean;
+  /** USD rate for a quote in another currency, when Yahoo has one. */
+  fx?: Pick<FxRate, "rate"> | null;
 }
 
 /** Listings quoted in a currency's hundredths: pence on London, cents in Johannesburg. */
 const SUBUNIT_CURRENCIES: Record<string, string> = { GBp: "p", GBX: "p", ZAc: "c", ZAC: "c" };
 
-export function formatPrice(quote: Quote): string {
+export function formatPrice(quote: Pick<Quote, "price" | "currency">): string {
   const subunit = SUBUNIT_CURRENCIES[quote.currency];
   if (subunit) {
     return `${new Intl.NumberFormat("en-US", { maximumFractionDigits: quote.price >= 1000 ? 0 : 1 }).format(quote.price)}${subunit}`;

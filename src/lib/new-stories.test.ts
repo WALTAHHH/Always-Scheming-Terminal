@@ -192,7 +192,9 @@ describe("parseStart", () => {
   });
 
   it("refuses a date it cannot read and a cursor it did not make", () => {
-    expect(parseStart({ since: "yesterday" })).toMatchObject({ ok: false, error: expect.stringMatching(/ISO date/) });
+    for (const since of ["yesterday", "week 5", "2026-02-30"]) {
+      expect(parseStart({ since }), since).toMatchObject({ ok: false, error: expect.stringMatching(/ISO date/) });
+    }
     const forged = (p: unknown) => Buffer.from(JSON.stringify(p)).toString("base64url");
     for (const cursor of [
       "nonsense",

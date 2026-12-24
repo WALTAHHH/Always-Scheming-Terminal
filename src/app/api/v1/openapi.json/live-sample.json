@@ -1,0 +1,218 @@
+{
+  "Signal": [
+    {
+      "id": "ea88c9e9-716b-4f46-8067-4aca79768661",
+      "signal_type": "acquisition",
+      "summary": "Roblox acquires AI platforms Customuse and Flowstate to enhance creator tools.",
+      "investment_relevance_score": 0.73,
+      "reasoning": "Roblox, a major platform holder, acquiring AI companies to improve its creator tools could impact its platform's appeal and future growth, potentially affecting its share price.",
+      "relevance_factors": {
+        "listed_impact": 2,
+        "scale": 2,
+        "certainty": 2,
+        "format": "news"
+      },
+      "companies": [
+        "Roblox"
+      ],
+      "title": "Roblox acquires Customuse and Flowstate to expand AI capabilities",
+      "url": "https://www.pocketgamer.biz/roblox-acquires-customuse-and-flowstate-to-expand-ai-capabilities/",
+      "published_at": "2026-12-21T10:50:00+00:00",
+      "created_at": "2026-12-21T15:29:17.895559+00:00",
+      "report_count": 1
+    },
+    {
+      "id": "03e1b3c1-1818-494b-83e8-34f20bfd6187",
+      "signal_type": "product_launch",
+      "summary": "OpenAI launches GPT-Ada, a game-making tool, for select studios.",
+      "investment_relevance_score": 0.48,
+      "reasoning": "This news matters because OpenAI's new AI tool could significantly speed up game development, potentially impacting the cost and speed of content creation for listed game developers.",
+      "relevance_factors": {
+        "listed_impact": 1,
+        "scale": 2,
+        "certainty": 1,
+        "format": "news"
+      },
+      "companies": [],
+      "title": "OpenAI touts game-making tools as it opens access to Voyager programme for select studios",
+      "url": "https://www.pocketgamer.biz/openai-touts-game-making-tools-as-it-opens-access-to-voyager-programme-for-select-studios/",
+      "published_at": "2026-12-22T13:38:00+00:00",
+      "created_at": "2026-12-23T09:10:24.377992+00:00",
+      "report_count": 1
+    }
+  ],
+  "Item": [
+    {
+      "id": "a9b90b09-d1c2-4a01-a3ee-f4422f80d597",
+      "title": "Nintendo reveals the first trailer from The Legend of Zelda movie",
+      "url": "https://www.videogameschronicle.com/news/nintendo-reveals-the-first-trailer-from-the-legend-of-zelda-movie/",
+      "body": "Shortened for the test.",
+      "author": "Chris Scullion",
+      "published_at": "2026-12-22T14:11:45+00:00",
+      "ingested_at": "2026-12-23T08:09:50.335196+00:00",
+      "importance_score": 0.12,
+      "origin_cluster_id": "a9b90b09-d1c2-4a01-a3ee-f4422f80d597",
+      "source_id": "27fdc00e-c384-43d8-b7aa-3e957a0ebb4b",
+      "sources": {
+        "url": "https://www.videogameschronicle.com",
+        "name": "Video Games Chronicle",
+        "source_type": "news"
+      },
+      "content_tags": [
+        {
+          "value": "console",
+          "dimension": "platform",
+          "entity_id": null
+        },
+        {
+          "value": "release",
+          "dimension": "category",
+          "entity_id": null
+        },
+        {
+          "value": "mobile",
+          "dimension": "platform",
+          "entity_id": null
+        },
+        {
+          "value": "pc",
+          "dimension": "platform",
+          "entity_id": null
+        },
+        {
+          "value": "Nintendo",
+          "dimension": "company",
+          "entity_id": "7f2b53da-caf4-430a-802a-c3813b53a2ee"
+        }
+      ],
+      "signals": [
+        {
+          "id": "76620cae-36ff-4160-9445-f47c792da6fb",
+          "summary": "Nintendo released the first trailer for The Legend of Zelda movie.",
+          "created_at": "2026-12-23T09:10:22.836929+00:00",
+          "signal_type": "product_launch",
+          "investment_relevance_score": 0.55
+        }
+      ]
+    },
+    {
+      "id": "33a322be-7b78-46b0-b884-c9407f02a844",
+      "title": "Up to 4.5x faster LFM3 on laptops and phones with DFlash2 drafters",
+      "url": "https://huggingface.co/blog/LiquidAI/lfm3-dflash2",
+      "body": null,
+      "author": null,
+      "published_at": "2026-12-21T18:12:39+00:00",
+      "ingested_at": "2026-12-22T08:09:47.754672+00:00",
+      "importance_score": 0.1,
+      "origin_cluster_id": "33a322be-7b78-46b0-b884-c9407f02a844",
+      "source_id": "40758cd3-e21f-4a8f-981a-b2fd29d5984e",
+      "sources": {
+        "url": "https://huggingface.co/blog",
+        "name": "Hugging Face blog",
+        "source_type": "news"
+      },
+      "content_tags": [
+        {
+          "value": "mobile",
+          "dimension": "platform",
+          "entity_id": null
+        },
+        {
+          "value": "pc",
+          "dimension": "platform",
+          "entity_id": null
+        },
+        {
+          "value": "ai",
+          "dimension": "theme",
+          "entity_id": null
+        }
+      ],
+      "signals": []
+    },
+    {
+      "id": "4489925d-bb4c-4e31-a1b8-64f296235af8",
+      "title": "The new ChatGPT for Financial Services gets smarter with GPT-6.3 Astra",
+      "url": "https://openai.com/index/chatgpt-financial-services-updates",
+      "body": "Shortened for the test.",
+      "author": null,
+      "published_at": "2026-12-22T19:00:00+00:00",
+      "ingested_at": "2026-12-23T08:09:49.711297+00:00",
+      "importance_score": 0.12,
+      "origin_cluster_id": "4489925d-bb4c-4e31-a1b8-64f296235af8",
+      "source_id": "af2062d3-ea4e-42b8-9c88-c2deca248392",
+      "sources": {
+        "url": "https://openai.com/news",
+        "name": "OpenAI News",
+        "source_type": "news"
+      },
+      "content_tags": [
+        {
+          "value": "ai",
+          "dimension": "theme",
+          "entity_id": null
+        }
+      ],
+      "signals": []
+    }
+  ],
+  "Entity": [
+    {
+      "id": "d5de54f8-c389-4b5f-9b3a-8c8e52934b08",
+      "canonical_name": "Roblox",
+      "entity_type": "company",
+      "ticker": "RBLX",
+      "exchange": "NYSE",
+      "is_public": true,
+      "description": "UGC platform, virtual economy, kids/teens",
+      "ir_url": null,
+      "sec_url": null,
+      "segment": "Platform Holders & Big Tech",
+      "market_cap_b": 25,
+      "entity_aliases": [
+        {
+          "alias": "Roblox",
+          "alias_type": "canonical"
+        },
+        {
+          "alias": "RBLX",
+          "alias_type": "ticker"
+        }
+      ]
+    },
+    {
+      "id": "070f72dc-d18c-4b3c-b470-4c1ffc2550bd",
+      "canonical_name": "Access Industries",
+      "entity_type": "company",
+      "ticker": null,
+      "exchange": null,
+      "is_public": false,
+      "description": "Warner Bros Games (via Warner Bros Discovery)",
+      "ir_url": null,
+      "sec_url": null,
+      "segment": "Investment / Holding",
+      "market_cap_b": null,
+      "entity_aliases": [
+        {
+          "alias": "Access Industries",
+          "alias_type": "canonical"
+        }
+      ]
+    }
+  ],
+  "Source": [
+    {
+      "id": "b76e46cc-b607-4d36-91b0-f5118688bd7f",
+      "name": "80 Level",
+      "url": "https://80.lv",
+      "feed_url": "https://80.lv/feed",
+      "source_type": "news",
+      "active": true,
+      "last_fetched_at": "2026-12-23T08:09:56.594+00:00",
+      "created_at": "2026-09-03T19:37:47.552746+00:00",
+      "last_error": null,
+      "consecutive_errors": 0,
+      "last_success_at": "2026-12-23T08:09:56.775+00:00"
+    }
+  ]
+}

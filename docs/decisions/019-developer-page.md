@@ -14,8 +14,10 @@ A developer had to piece AST together from `llms.txt`, `/api-explorer`, the Open
 - The page is `noindex` through a meta tag, an `X-Robots-Tag` header and `robots.txt`, controlled by `DEVELOPERS_INDEXABLE` in `src/app/developers/visibility.ts`. `robots.txt` is a static file, so opening the page means the flag and that file; a test fails if they disagree.
 - `robots.txt` repeats the rule for each named crawler, because a crawler follows only its own group. A crawler that obeys it never sees the `noindex`, so a search engine could still list the bare address if another site links to it.
 - Claude Desktop goes through the `mcp-remote` package, because its config file starts local commands. The page shows it only since the bridge listed all 7 tools against the live site (2026-12-21); every snippet shown has to be run that way.
-- `/signals` answers without a key, so the quickstart adds an `/items` call that shows whether a key works.
-- The MCP setups are tabs, and every section is a drop-down with only the quickstart open at first (2026-12-24, Matt's ask), because the page was too long to scroll. All of it stays in the HTML, so an agent that reads the source misses nothing. A link such as `/developers#errors` opens its section (`OpenLinkedSection.tsx`).
+- The open section is the call that needs no key, with a real answer, because most visitors have no key yet. The sections after it say how to connect with one and what the data covers (2026-12-24, after a review by simulated readers).
+- The page says where the data is weak: signals can miss a story, ownership can be incomplete, market caps are undated. Coverage counts are rounded down and typed in, so they can only fall behind, not overstate, while sources and companies are added.
+- `/signals` answers without a key, so the setup adds an `/items` call that shows whether a key works.
+- The MCP setups are tabs, and every section is a drop-down with only the first open (2026-12-24, Matt's ask), because the page was too long to scroll. All of it stays in the HTML, so an agent that reads the source misses nothing. A link such as `/developers#errors` opens its section (`OpenLinkedSection.tsx`).
 
 ## Alternatives
 - Write `mcp.json` with a build script: one more step to run and remember, where a failing test says the same thing.
