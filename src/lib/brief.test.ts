@@ -48,6 +48,8 @@ describe("synthesizeBrief", () => {
         text: "Nothing on fees; [1] covers guidance.",
       });
     }
+    // A citation right after the marker keeps its bracket.
+    expect(await synthesizeBrief("q", articles, ok("NOT_ANSWERED\n[1] covers guidance."))).toMatchObject({ text: "[1] covers guidance." });
     expect(await synthesizeBrief("q", articles, ok("NOT_ANSWERED"))).toMatchObject({ status: "not_answered", text: expect.stringMatching(/do not answer/) });
   });
 });
