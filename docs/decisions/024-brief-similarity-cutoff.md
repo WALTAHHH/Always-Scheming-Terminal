@@ -11,7 +11,7 @@ Date: 2026-12-22. Matt asked for briefs to stop pulling in loosely related stori
 "Recent layoffs" since 15 December got only 7 items, none about layoffs. That is a second fault: the search uses an approximate index that checks about 1 of its 100 lists, then drops items outside the dates. On 5,000 made-up vectors with a 7-day filter it found 72 of the 300 best items.
 
 ## Decision
-- A source needs a cosine similarity of at least 0.57 to the question (`MIN_BRIEF_SIMILARITY` in `src/lib/brief.ts`). With none left, the brief says AST has nothing that matches, and no model call is made.
+- A source needs a cosine similarity of at least 0.57 to the question (0.58 since 2026-12-23, see the update below; `MIN_BRIEF_SIMILARITY` in `src/lib/brief.ts`). With none left, the brief says AST has nothing that matches, and no model call is made.
 - An item without an embedding is left out. If embeddings cannot be read, nothing is dropped.
 - The cutoff is in the app, so it can change without a migration.
 

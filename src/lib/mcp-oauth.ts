@@ -11,7 +11,7 @@ import { createHash } from "crypto";
  * on the invite list, and admins.
  */
 export type McpSignInStage = "off" | "admins" | "invited";
-export const MCP_SIGN_IN_STAGE = "off" as McpSignInStage;
+export const MCP_SIGN_IN_STAGE = "admins" as McpSignInStage;
 
 /** The issuer. Apps compare it character by character, so no trailing slash. */
 export const ISSUER = "https://terminal.always-scheming.com";

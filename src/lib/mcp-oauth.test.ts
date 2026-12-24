@@ -10,6 +10,7 @@ import {
   metadataResponse,
   protectedResourceMetadata,
 } from "./mcp-oauth";
+import { handleTokenRequest } from "./mcp-token-endpoint";
 import { GET as authorizationServer } from "@/app/.well-known/oauth-authorization-server/route";
 import { GET as protectedResource } from "@/app/.well-known/oauth-protected-resource/route";
 import { GET as protectedResourceForPath } from "@/app/.well-known/oauth-protected-resource/api/mcp/route";
@@ -54,22 +55,20 @@ describe("MCP sign-in facts", () => {
   });
 });
 
-describe("while sign-in is off", () => {
-  it("is off", () => expect(MCP_SIGN_IN_STAGE).toBe("off"));
+describe("the switch", () => {
+  it("lets in admins only", () => expect(MCP_SIGN_IN_STAGE).toBe("admins"));
 
-  it("answers 404 on every discovery file and the token endpoint", async () => {
-    const answers = [
-      authorizationServer(),
-      protectedResource(),
-      protectedResourceForPath(),
-      await token(new Request("http://x/api/oauth/token", { method: "POST" })),
-    ];
-    expect(answers.map((r) => r.status)).toEqual([404, 404, 404, 404]);
+  it("serves the discovery files and the token endpoint", async () => {
+    const answers = [authorizationServer(), protectedResource(), protectedResourceForPath()];
+    expect(answers.map((r) => r.status)).toEqual([200, 200, 200]);
+    // An empty request is refused as a bad one, not as a missing page.
+    const res = await token(new Request("http://x/api/oauth/token", { method: "POST" }));
+    expect(res.status).toBe(400);
   });
 
-  it("serves the file once it is on", async () => {
-    const res = metadataResponse({ a: 1 }, "admins");
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ a: 1 });
+  it("answers 404 when it is off", async () => {
+    expect(metadataResponse({ a: 1 }, "off").status).toBe(404);
+    const res = await handleTokenRequest(new Request("http://x/api/oauth/token", { method: "POST" }), "off");
+    expect(res.status).toBe(404);
   });
 });
