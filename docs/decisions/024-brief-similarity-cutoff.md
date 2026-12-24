@@ -23,3 +23,9 @@ Date: 2026-12-22. Matt asked for briefs to stop pulling in loosely related stori
 - Weak matches still pass when they share a company or topic: the Unity pricing question keeps Unity stories at 0.58 to 0.66 that do not mention pricing.
 - The approximate index still needs a migration. Until then a brief with `date_from` can miss good items, and now says so instead of using poor ones.
 - The number fits `gemini-embedding-001` at 1,536 dimensions. A new embedding model needs a new measurement.
+
+## Update 2026-12-23: search fixed, cutoff 0.58
+Migration 040 is live and 12 questions were run again on the live site:
+- "Recent layoffs" since 1 December went from no sources to 20, among them GameMaker, Moon Active, Playrix and Playtika. "GTA 6 sales and launch" now gets launch sales reports at 0.70 to 0.74; the old search's best was 0.67 and none gave sales.
+- The better search also finds slightly closer items for questions AST has no news on. Three passed 0.57 for the chess question (0.577 at most) and one for Take-Two guidance since 15 December (0.571). None helped.
+- The cutoff is now 0.58, which drops those four. For the other questions it drops only the last four items on layoffs since 15 December (0.575 to 0.579), none of which report layoffs at a studio.
