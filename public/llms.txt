@@ -22,6 +22,7 @@ Limits: 60 requests a minute per key and 50 briefs a day per account. Without a 
 - Signal by id: `GET /api/v1/signals/{id}`, no key needed for the last 7 days
 - [Health](https://terminal.always-scheming.com/api/v1/health): `GET /api/v1/health`, no key needed
 - Items: `GET /api/v1/items`, key needed. News items with source, date, tags and scores. Filter with `min_importance` (0 to 1) and `theme` (e.g. `world-models`); page with `cursor` (pass `next_cursor` back); `total` is the full match count; items with the same `origin_cluster_id` report the same story
+- New stories: `GET /api/v1/new-stories`, key needed. Only what arrived since your last run, one entry per story: send back the `cursor` from the last answer. Filter by `company` and `theme`
 - Entities: `GET /api/v1/entities`, key needed. Gaming companies with tickers, segments, aliases and ownership
 - Sources: `GET /api/v1/sources`, key needed. The news sources AST ingests
 - Saved filters: `GET /api/v1/saved-filters`, key needed. The feed filter sets the key's owner saved in the web app (read-only). Run one with `GET /api/v1/saved-filters/{id or name}/items`: the newest items it matches, the same ones the owner sees in their feed
@@ -29,7 +30,7 @@ Limits: 60 requests a minute per key and 50 briefs a day per account. Without a 
 
 ## MCP
 
-- [MCP discovery file](https://terminal.always-scheming.com/.well-known/mcp.json): endpoint `/api/mcp` (streamable HTTP, API key needed) with seven read-only tools: `ast_get_company` (one company: profile, owners, holdings, recent signals; by name, alias or ticker), `ast_get_signals` (filter by type, company, date), `ast_get_items`, `ast_get_entities`, `ast_brief`, and the key owner's saved feed filters: `ast_get_saved_filters` lists them, `ast_run_saved_filter` runs one by name
+- [MCP discovery file](https://terminal.always-scheming.com/.well-known/mcp.json): endpoint `/api/mcp` (streamable HTTP, API key needed) with eight read-only tools: `ast_get_company` (one company: profile, owners, holdings, recent signals; by name, alias or ticker), `ast_get_signals` (filter by type, company, date), `ast_get_items`, `ast_get_new_stories` (only what arrived since your last run, one entry per story; keep the `cursor`), `ast_get_entities`, `ast_brief`, and the key owner's saved feed filters: `ast_get_saved_filters` lists them, `ast_run_saved_filter` runs one by name
 
 ## Feeds
 

@@ -15,6 +15,7 @@ import { MCP_SIGN_IN_STAGE } from "@/lib/mcp-oauth";
 import { SERVER_INSTRUCTIONS, toolInfo } from "@/lib/mcp-tools";
 import { SIGNAL_TYPES } from "@/lib/signal-prompt";
 import { KNOWN_THEMES } from "@/lib/tagger";
+import { DEFAULT_STORIES, MAX_STORIES, findNewStories, parseStart } from "@/lib/new-stories";
 import { z } from "zod";
 import { loadStorySizes, shapeSignals, SIGNAL_SELECT, type RawSignalRow } from "@/lib/signals-api";
 
@@ -175,6 +176,30 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
         origin_cluster_id: item.origin_cluster_id ?? item.id,
       }));
       return textResult(items, notice);
+    }
+  );
+
+  server.registerTool(
+    "ast_get_new_stories",
+    {
+      ...describeTool("ast_get_new_stories"),
+      inputSchema: {
+        cursor: z.string().optional().describe("The cursor from your last answer, unchanged. Leave out on the first run"),
+        since: z.string().optional().describe("First run only: ISO date to start from (default: 24 hours ago). Ignored with a cursor"),
+        company: z.string().optional().describe("Company name, alias or ticker, e.g. 'Roblox' or 'RBLX'"),
+        theme: THEME_ENUM.optional().describe("Only stories tagged with this theme, e.g. 'world-models'"),
+        limit: z.number().int().min(1).max(MAX_STORIES).optional().describe(`Max stories (default ${DEFAULT_STORIES})`),
+      },
+      annotations: { title: "New stories since last time", ...READ_ONLY },
+    },
+    async ({ cursor, since, company, theme, limit = DEFAULT_STORIES }) => {
+      const start = parseStart({ cursor, since });
+      if (!start.ok) return errorResult(start.error);
+      const sb = makeSupabase();
+      const found = company ? await resolveCompany(sb, company) : null;
+      if (company && !found) return errorResult(companyNotFound(company));
+      const { result, shortened } = await findNewStories(sb, { start: start.value, limit, entityId: found?.id, theme, recentOnly });
+      return textResult(result, shortened ? RECENT_ONLY_NOTICE : undefined);
     }
   );
 
