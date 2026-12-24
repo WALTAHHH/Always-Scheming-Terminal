@@ -1,4 +1,4 @@
-# 037: A repeat signal means the same story, not just the same company
+# 039: A repeat signal means the same story, not just the same company
 
 Date: 2026-12-24. Follows 032, 035 and 036, part of making signals trustworthy (Matt's "Fix signals first").
 

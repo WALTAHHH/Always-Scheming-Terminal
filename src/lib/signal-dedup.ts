@@ -3,7 +3,7 @@ import { ORIGIN_THRESHOLD, STORY_JOIN_SIMILARITY, parseEmbedding, similarity } f
 
 /**
  * Tells a repeat report from a different story, for the daily signal
- * extraction (/api/admin/extract-signals). Decision 037.
+ * extraction (/api/admin/extract-signals). Decision 039.
  *
  * A signal of the same type about the same company in the last 7 days makes an
  * item a repeat only when both report the same story. Two lawsuits against one

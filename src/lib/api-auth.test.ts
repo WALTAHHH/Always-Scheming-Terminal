@@ -49,6 +49,7 @@ vi.mock("@supabase/supabase-js", () => ({
 }));
 
 import { requireApiKey, requireSignalAccess } from "./api-auth";
+import { withApiAnalytics } from "./analytics-server";
 import { NextResponse } from "next/server";
 
 const sha = (k: string) => createHash("sha256").update(k).digest("hex");
@@ -138,5 +139,27 @@ describe("request limits", () => {
     expect(((await requireSignalAccess(from("1.1.1.1", "Bearer ast_bad"))) as NextResponse).status).toBe(401);
     m.allowed = false;
     expect(((await requireSignalAccess(from("1.1.1.1"))) as NextResponse).status).toBe(429);
+  });
+});
+
+describe("counting callers", () => {
+  it("counts a call with a working key and not one with a bad key", async () => {
+    vi.stubEnv("NEXT_PUBLIC_POSTHOG_KEY", "phc_test");
+    const fetchMock = vi.fn(async () => new Response("{}"));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const route = withApiAnalytics("items", async (request) => {
+        const auth = await requireApiKey(request);
+        return auth instanceof NextResponse ? auth : new Response("ok");
+      });
+      const get = (key: string) => route(new Request("http://x/api/v1/items", { headers: { authorization: `Bearer ${key}` } }));
+      expect((await get("ast_bad")).status).toBe(401);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect((await get("ast_good")).status).toBe(200);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
   });
 });

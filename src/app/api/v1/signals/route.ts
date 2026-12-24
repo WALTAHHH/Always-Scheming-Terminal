@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { loadStorySizes, shapeSignals, SIGNAL_SELECT, type RawSignalRow } from "@/lib/signals-api";
+import { withApiAnalytics } from "@/lib/analytics-server";
 import { requireSignalAccess } from "@/lib/api-auth";
-import { RECENT_ONLY_NOTICE, recentStart } from "@/lib/api-limits";
+import { hiddenRange, recentOnlyNotice, recentStart } from "@/lib/api-limits";
 import { parseIsoDate, parseLimit, parseScore, parseSignalType, unknownParam } from "@/lib/api-params";
 import { resolveCompany, rowsTaggedWith, unknownCompanyParam } from "@/lib/company-lookup";
 
@@ -16,7 +17,9 @@ const SIGNALS_PARAMS = ["limit", "min_score", "signal_type", "company", "since",
 
 const badRequest = (error: string) => NextResponse.json({ error }, { status: 400 });
 
-export async function GET(request: Request) {
+export const GET = withApiAnalytics("signals", handleGet);
+
+async function handleGet(request: Request) {
   const access = await requireSignalAccess(request);
   if (access instanceof NextResponse) return access;
 
@@ -72,9 +75,14 @@ export async function GET(request: Request) {
   const storySizes = await loadStorySizes(supabase, rows);
   const signalsWithDetails = shapeSignals(rows, { since, until, storySizes }).slice(0, limit);
 
+  const hidden = access.recentOnly ? hiddenRange(sinceParam.value) : null;
+  const older = hidden
+    ? shapeSignals(rows, { since: hidden.from, until: until && Date.parse(until) < Date.parse(hidden.before) ? until : hidden.before }).length
+    : 0;
+
   return NextResponse.json({
     signals: signalsWithDetails,
     count: signalsWithDetails.length,
-    ...(access.recentOnly ? { notice: RECENT_ONLY_NOTICE } : {}),
+    ...(access.recentOnly ? { notice: recentOnlyNotice(older, true) } : {}),
   });
 }
