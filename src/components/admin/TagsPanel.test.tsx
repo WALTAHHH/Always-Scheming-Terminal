@@ -77,10 +77,10 @@ describe("TagsPanel", () => {
     expect(String(writes("DELETE")[0][0])).toContain("?id=t1");
   });
 
-  it("warns and blocks adding until migration 043 runs", async () => {
+  it("warns and blocks adding until migration 044 runs", async () => {
     serve({ tags: [], missing: true });
     render(<TagsPanel />);
-    await screen.findByText(/Run migration 043/);
+    await screen.findByText(/Run migration 044/);
     fireEvent.click(screen.getByRole("button", { name: "Suggest tags" }));
     const add = (await screen.findByRole("button", { name: "Add tag" })) as HTMLButtonElement;
     expect(add.disabled).toBe(true);

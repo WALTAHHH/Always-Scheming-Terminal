@@ -29,7 +29,7 @@ export const maxDuration = 60;
  */
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
-const MISSING = "The tags table is missing. Run migration 043.";
+const MISSING = "The tags table is missing. Run migration 044.";
 
 function failed(error: { code?: string; message: string }) {
   if (isMissingTable(error)) return bad(MISSING, 503);

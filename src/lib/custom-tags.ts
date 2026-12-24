@@ -12,7 +12,7 @@ export * from "./custom-tags-shared";
 /**
  * Tags an admin added from the Admin > Tags suggestions (decision 033).
  * Built-in tags stay in code (tagger.ts); these live in the custom_tags table
- * (migration 043) so an admin can add, rename or remove one without a deploy.
+ * (migration 044) so an admin can add, rename or remove one without a deploy.
  * Only themes and categories can be added: platforms are a fixed list.
  */
 
@@ -65,13 +65,13 @@ export function toTaxonomy(tags: CustomTag[]): CustomTaxonomy {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = any;
 
-/** True for PostgREST's "table not found" errors, i.e. migration 043 has not run. */
+/** True for PostgREST's "table not found" errors, i.e. migration 044 has not run. */
 export function isMissingTable(error: { code?: string; message?: string } | null | undefined): boolean {
   if (!error) return false;
   return error.code === "42P01" || error.code === "PGRST205" || /custom_tags/.test(error.message ?? "") && /does not exist|schema cache/.test(error.message ?? "");
 }
 
-/** Every custom_tags row, oldest first. `missing` is true before migration 043 runs. */
+/** Every custom_tags row, oldest first. `missing` is true before migration 044 runs. */
 export async function loadCustomTags(db: Db): Promise<{ tags: CustomTag[]; missing: boolean; error?: string }> {
   const { data, error } = await db
     .from("custom_tags")

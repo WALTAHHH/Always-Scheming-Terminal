@@ -246,7 +246,7 @@ export default function TagsPanel() {
     <div className="space-y-6">
       {missing ? (
         <p role="status" className="text-xs font-mono text-amber-400 border border-amber-400/40 rounded p-3">
-          The tags table is missing. Run migration 043 before adding tags. Suggestions still work.
+          The tags table is missing. Run migration 044 before adding tags. Suggestions still work.
         </p>
       ) : null}
 

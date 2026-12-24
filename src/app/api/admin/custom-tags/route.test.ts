@@ -71,12 +71,12 @@ describe("/api/admin/custom-tags", () => {
     expect(body).toEqual({ tags: [{ ...devTools, items: 4 }], missing: false });
   });
 
-  it("says when migration 043 has not run", async () => {
+  it("says when migration 044 has not run", async () => {
     m.tables.custom_tags = { error: { code: "PGRST205", message: "Could not find the table 'public.custom_tags' in the schema cache" } };
     expect(await (await GET()).json()).toEqual({ tags: [], missing: true });
     const res = await POST(req("POST", { dimension: "theme", slug: "creator-tools", meaning: "Tools for creators" }));
     expect(res.status).toBe(503);
-    expect((await res.json()).error).toMatch(/migration 043/);
+    expect((await res.json()).error).toMatch(/migration 044/);
   });
 
   it("adds a tag and re-tags the suggested items", async () => {

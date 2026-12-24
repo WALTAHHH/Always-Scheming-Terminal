@@ -1,5 +1,5 @@
--- Check for 043_custom_tags.sql. Reads only. One result row: expect every
--- column true. An error saying the table "does not exist" means 043 has not run.
+-- Check for 044_custom_tags.sql. Reads only. One result row: expect every
+-- column true. An error saying the table "does not exist" means 044 has not run.
 select
   (select relrowsecurity from pg_class where oid = 'public.custom_tags'::regclass)
     and not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'custom_tags') as rls_ok,

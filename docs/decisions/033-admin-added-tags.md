@@ -8,7 +8,7 @@ About 6% of items have no tags (2026-12-23), because the tagger may only pick fr
 ## Decision
 - Admin > Tags has a "Suggest tags" button (`POST /api/admin/tag-suggestions`). One call to `gemini-2.5-flash` reads the last 30 days: up to 200 untagged items and a random 100 tagged ones with their themes and categories. It proposes up to 8 themes or categories, each with at least 3 items: "untagged" (nothing covers them) or "loose-fit" (narrower than a tag the items carry). It skips names that are built in, already added, or dismissed. It writes nothing.
 - Each proposal can be renamed, reworded, or switched between theme and category, then added or dismissed. Adding re-tags the proposal's items (up to 60) with the new taxonomy, so they can get the tag at once; the AI decides each one, and the card says how many did.
-- Added tags live in `custom_tags` (migration 043), service role only. Only themes and categories can be added; platforms stay fixed. Built-in tags stay in code and cannot be renamed here.
+- Added tags live in `custom_tags` (migration 044), service role only. Only themes and categories can be added; platforms stay fixed. Built-in tags stay in code and cannot be renamed here.
 - Renaming an added tag renames it on every item, and removing one takes it off every item, each in one transaction (`admin_rename_custom_tag`, `admin_remove_custom_tag`). Remove asks for a second click.
 - The tagger reads active added tags with their meanings (cached 5 minutes) in ingest and in the daily untagged retry. `/api/v1/items` and MCP `ast_get_items` accept added themes. The feed's filter lists any theme or category an item carries, so frontier themes now show there too.
 
@@ -18,6 +18,6 @@ About 6% of items have no tags (2026-12-23), because the tagger may only pick fr
 - Let the AI tag companies that are not tracked: rejected, it fills the company list with one-offs.
 
 ## Consequences
-- Before migration 043 runs, Admin > Tags says the table is missing and ingest tags as before.
+- Before migration 044 runs, Admin > Tags says the table is missing and ingest tags as before.
 - Items ingested before a tag was added only get it if they were in the proposal; the daily retry also picks it up for items that are still untagged.
 - The suggestions are input for a later redesign of the taxonomy itself.
