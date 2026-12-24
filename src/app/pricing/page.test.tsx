@@ -8,7 +8,7 @@ vi.mock("@/lib/supabase", async (original) => ({
   ...(await original<typeof import("@/lib/supabase")>()),
   createAuthBrowserClient: () => ({ auth: { getSession } }),
 }));
-vi.mock("@/components/Header", () => ({ ThemeToggle: () => null }));
+vi.mock("@/components/HeaderAccount", () => ({ HeaderAccount: () => null }));
 
 import { SELF_SERVE_RATE_LIMIT_RPM } from "@/lib/api-keys";
 import { BRIEFS_PER_DAY } from "@/lib/api-limits";

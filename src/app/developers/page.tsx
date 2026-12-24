@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ThemeToggle } from "@/components/Header";
+import { HeaderAccount } from "@/components/HeaderAccount";
 import { DISCOVERY } from "@/lib/site-metadata";
 import CodeBlock from "./CodeBlock";
 import SetupTabs from "./SetupTabs";
@@ -72,7 +72,7 @@ export default function DevelopersPage() {
           <Link href="/" className="text-xs text-ast-muted hover:text-ast-accent transition-colors">
             ← Terminal
           </Link>
-          <ThemeToggle />
+          <HeaderAccount />
         </div>
       </header>
 

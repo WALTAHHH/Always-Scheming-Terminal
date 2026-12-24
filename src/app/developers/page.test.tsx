@@ -14,7 +14,7 @@ vi.mock("@/lib/api-auth", async (original) => ({
   ...(await original<typeof import("@/lib/api-auth")>()),
   requireMcpAccess: vi.fn(async () => ({ ok: true, keyId: "k", owner: "public" })),
 }));
-vi.mock("@/components/Header", () => ({ ThemeToggle: () => null }));
+vi.mock("@/components/HeaderAccount", () => ({ HeaderAccount: () => null }));
 
 import { POST } from "@/app/api/mcp/route";
 import DevelopersPage, { metadata } from "./page";

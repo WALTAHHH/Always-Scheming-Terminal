@@ -15,6 +15,8 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
 }));
 
+vi.mock("@/components/HeaderAccount", () => ({ HeaderAccount: () => null }));
+
 import AdminPage from "./page";
 
 const INVITES = [

@@ -21,11 +21,12 @@ As of 2026-12-24. Last merge to `main`: 2026-12-23 (daily earnings check).
 - Invite and password-reset email links land on `/auth/set-password`, which signs the person in and asks for a password. All of them use the implicit flow (tokens in the URL hash), so a link works in any browser, not only the one that asked for it.
 - Profile page (redesign merged as PR #201), watchlists, alerts and email digests. Settings include theme and ticker speed. The weekly digest ends with a card that invites readers to connect an agent over MCP (server URL, a link to make an API key, the setup guide), with an example question about a company from that digest.
 - Discovery layer: `llms.txt` (llmstxt.org shape, with a quick start for agents: first call, key, MCP setup), MCP well-known file, OpenAPI, RSS, and site-wide Open Graph tags and JSON-LD (decision 011). No sitemap: the only public page, `/developers`, is `noindex`.
+- The avatar menu is in the header of every page except sign-in, set-password and `/connect`: `Header` on the feed, Markets and profile, `HeaderAccount` in the slim headers of the API explorer, plans, developers and admin pages. Both read the session through `src/components/useAccount.ts`. Signed-out visitors to `/developers` see the theme switch and a sign-in link.
 - Accessibility pass (UX and a11y PRs merged through 2026-12-12) and two security passes (route auth hardening merged 2026-12-12, PR #206 review follow-ups closed 2026-12-14).
 - Live on Vercel; `main` deploys to production.
 
 ## Checks
-- `npm test`: 184 Vitest files, 1,991 tests, all pass (2026-12-24).
+- `npm test`: 185 Vitest files, 2,002 tests, all pass (2026-12-24).
 - `npm run typecheck` passes.
 - `npm run build` passes with placeholder Supabase variables (67 routes); it fails with none set.
 - `npm run lint`: ESLint with Next's recommended rules (`eslint.config.mjs`, decision 013). 0 errors, 153 warnings (2026-12-20), mostly `any` types and unused variables. `next build` also runs it, so a lint error fails the Vercel check.
