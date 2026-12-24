@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { isRepeatSignal, isSameStory } from "./signal-dedup";
+import { isRepeatSignal, isSameStory, likelySignalTypes } from "./signal-dedup";
 
 type Row = Record<string, unknown>;
 
@@ -74,11 +74,10 @@ describe("isRepeatSignal", () => {
     expect(await isRepeatSignal(db(tables), item, "regulatory", NOW)).toBe(false);
   });
 
-  it("does not take the item's own signal for a repeat", async () => {
+  it("does not signal one item twice", async () => {
     const tables = setup();
     tables.signals[0].content_id = "new";
-    tables.content_tags[0].content_id = "new";
-    expect(await isRepeatSignal(db(tables), item, "regulatory", NOW)).toBe(false);
+    expect(await isRepeatSignal(db(tables), item, "regulatory", NOW)).toBe(true);
   });
 
   it.each(["signals", "content_tags", "content"])("keeps the story when reading %s fails", async (table) => {
@@ -86,6 +85,21 @@ describe("isRepeatSignal", () => {
     expect(await isRepeatSignal(db(setup({ cos: 1 }), table), item, "regulatory", NOW)).toBe(false);
     expect(log).toHaveBeenCalled();
     log.mockRestore();
+  });
+});
+
+describe("likelySignalTypes", () => {
+  it("does not let an earnings signal hide a layoff story that mentions a loss", () => {
+    expect(likelySignalTypes(["earnings", "layoffs"])).toEqual(["layoffs"]);
+    expect(likelySignalTypes(["earnings"])).toEqual([]);
+  });
+
+  it("maps deals, funding and layoffs, and nothing else", () => {
+    expect(likelySignalTypes(["m-and-a", "fundraising", "layoffs", "sales", "m-and-a"])).toEqual([
+      "acquisition",
+      "fundraising",
+      "layoffs",
+    ]);
   });
 });
 

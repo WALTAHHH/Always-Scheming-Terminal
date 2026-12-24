@@ -19,6 +19,21 @@ export const DEDUP_DAYS = 7;
  */
 const ONE_PER_COMPANY = new Set(["earnings", "product_launch"]);
 
+const TYPE_BY_CATEGORY: Record<string, string> = {
+  fundraising: "fundraising",
+  "m-and-a": "acquisition",
+  layoffs: "layoffs",
+};
+
+/**
+ * Types an item's categories point to, checked before the item is scored to
+ * save a model call. `earnings` is left out: a layoff story that mentions a
+ * loss is tagged earnings too, and one earnings signal would hide it.
+ */
+export function likelySignalTypes(categories: string[]): string[] {
+  return [...new Set(categories.flatMap((c) => TYPE_BY_CATEGORY[c] ?? []))];
+}
+
 export interface DedupItem {
   id: string;
   /** Raw company tag values. */
@@ -73,10 +88,10 @@ export async function isRepeatSignal(
     console.error("[signal-dedup] recent signals lookup failed:", error);
     return false;
   }
-  const signalItemIds = [...new Set(((recent ?? []) as { content_id: string }[]).map((s) => s.content_id))].filter(
-    (id) => id !== item.id
-  );
+  const signalItemIds = [...new Set(((recent ?? []) as { content_id: string }[]).map((s) => s.content_id))];
   if (signalItemIds.length === 0) return false;
+  // Already signalled, but not marked as processed.
+  if (signalItemIds.includes(item.id)) return true;
 
   const { data: tags, error: tagsError } = await supabase
     .from("content_tags")

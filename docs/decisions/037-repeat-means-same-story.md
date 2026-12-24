@@ -10,6 +10,7 @@ The daily extraction skipped an item when any signal of the same type about any 
   - ingest linked both to one first report (`origin_cluster_id`), or
   - their stored embeddings are at least 0.785 alike, the average at which decision 022 joins two stories. This also covers retellings after the 72 hours in which ingest links reports, and follow-ups from one source. Without an embedding, title overlap decides.
 - `earnings` and `product_launch` keep one signal per company in 7 days. A company reports results once a quarter, and launches are frequent.
+- An item tagged `earnings` is scored before the check, no longer skipped on its tag. A layoff story that mentions a loss carries that tag, and an earnings signal that week hid it.
 - If the lookup fails, the item is kept.
 - The check on alike summaries is unchanged.
 
@@ -23,4 +24,5 @@ The daily extraction skipped an item when any signal of the same type about any 
 - Two similar cases in similar words ("Texas sues Roblox over child safety" after the FTC did) can still count as one, through the embeddings or the summary check.
 - The alert rule is unchanged, but each new signal the daily job stores can alert people who watch the company, so they may get a few more alerts.
 - Some items that were skipped before now cost one Gemini scoring call each.
+- Still open: an item whose scoring call fails is marked as processed and not tried again, so that story is lost.
 - No migration.

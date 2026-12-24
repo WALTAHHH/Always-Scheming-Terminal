@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { requireAdmin } from "@/lib/admin-auth";
 import { hasValidCronSecret, chainDepth, chainHeaders, shouldChain } from "@/lib/cron-auth";
-import { isRepeatSignal } from "@/lib/signal-dedup";
+import { isRepeatSignal, likelySignalTypes } from "@/lib/signal-dedup";
 import { fanOutAlerts, sendWeeklyDigests, type WeeklyDigestResult } from "@/lib/alerts";
 import {
   loadCompanyContext,
@@ -14,23 +14,6 @@ import {
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
-
-function inferLikelySignalTypes(categories: string[]): string[] {
-  const mapping: Record<string, string[]> = {
-    "fundraising": ["fundraising"],
-    "m-and-a": ["acquisition"],
-    "earnings": ["earnings"],
-    "layoffs": ["layoffs"],
-  };
-  const result: string[] = [];
-  for (const cat of categories) {
-    const mapped = mapping[cat];
-    if (mapped) {
-      result.push(...mapped);
-    }
-  }
-  return Array.from(new Set(result)); // dedupe
-}
 
 function jaccardSimilarity(a: string, b: string): number {
   const setA = new Set(a.toLowerCase().split(/\s+/).filter(w => w.length > 3));
@@ -144,7 +127,7 @@ async function runExtraction(depth: number) {
     const dedupItem = { id: item.id, companies, entityIds };
 
     // Pre-dedup: skip Gemini if a recent signal of a likely type already covers this story
-    const likelyTypes = inferLikelySignalTypes(categories);
+    const likelyTypes = likelySignalTypes(categories);
     if (likelyTypes.length > 0) {
       let preDeduped = false;
       for (const type of likelyTypes) {
