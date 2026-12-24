@@ -49,6 +49,12 @@ describe("/pricing", () => {
     expect(plan("Pro").getByText(`${SELF_SERVE_RATE_LIMIT_RPM} requests a minute`)).toBeTruthy();
   });
 
+  it("says earnings changes are the one thing that already needs Pro", () => {
+    expect(document.body.textContent).toMatch(/Earnings changes are the exception/);
+    const row = screen.getByRole("row", { name: /Earnings changes/ });
+    expect(within(row).getAllByRole("cell").map((c) => c.textContent)).toEqual(["One each", "All", "All"]);
+  });
+
   it("caps Free at 100 requests a day, and no paid plan", () => {
     expect(plan("Free").getByText("3 briefs and 100 requests a day")).toBeTruthy();
     const row = screen.getByRole("row", { name: /Requests a day/ });
