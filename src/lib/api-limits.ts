@@ -23,6 +23,13 @@ const DAY = 24 * 60 * 60;
 
 export const RECENT_ONLY_NOTICE = `Limited to the last ${RECENT_DAYS} days. Use your own API key for older stories and signals.`;
 
+/** The notice, with how many older stories match when that is known. `atLeast`: more may exist than were read. */
+export function recentOnlyNotice(hidden: number, atLeast = false): string {
+  if (hidden < 1) return RECENT_ONLY_NOTICE;
+  const count = `${atLeast ? "At least " : ""}${hidden} older ${hidden === 1 ? "one matches" : "ones match"}`;
+  return `Limited to the last ${RECENT_DAYS} days. ${count} too: use your own API key to read ${hidden === 1 ? "it" : "them"}.`;
+}
+
 export type LimitResult = { ok: true } | { ok: false; retryAfter: number };
 
 /** Count one call against `bucket` and say whether it is within `limit` for the window. */
@@ -93,4 +100,16 @@ export function recentStart(requested: string | null | undefined, now: Date = ne
   const asked = requested ? Date.parse(requested) : NaN;
   // Sent on as the date read here: Postgres reads some text differently.
   return asked > Date.parse(cutoff) ? new Date(asked).toISOString() : cutoff;
+}
+
+/**
+ * The part of what a caller asked for that the recent-only limit hides: from
+ * their own start date (null when they gave none) up to the cutoff. Null when
+ * they asked for recent stories only, so nothing is hidden.
+ */
+export function hiddenRange(requested: string | null | undefined, now: Date = new Date()): { from: string | null; before: string } | null {
+  const before = recentCutoff(now);
+  const asked = requested ? Date.parse(requested) : NaN;
+  if (Number.isNaN(asked)) return { from: null, before };
+  return asked < Date.parse(before) ? { from: new Date(asked).toISOString(), before } : null;
 }

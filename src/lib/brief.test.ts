@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { NO_SOURCES_BRIEF, synthesizeBrief } from "./brief";
+import { NO_MATCH_BRIEF, answerBrief, synthesizeBrief } from "./brief";
 
 const articles = [{ title: "Roblox raises guidance", body: "..." }];
 const ok = (text: string) =>
@@ -10,12 +10,6 @@ afterEach(() => {
 });
 
 describe("synthesizeBrief", () => {
-  it("answers plainly without a model call when nothing was retrieved", async () => {
-    const f = ok("x");
-    expect(await synthesizeBrief("q", [], f)).toEqual({ ok: true, text: NO_SOURCES_BRIEF });
-    expect(f).not.toHaveBeenCalled();
-  });
-
   it("is a 503 failure, not answer text, when the model key is missing", async () => {
     const r = await synthesizeBrief("q", articles, ok("x"));
     expect(r).toMatchObject({ ok: false, status: 503 });
@@ -40,12 +34,27 @@ describe("synthesizeBrief", () => {
     process.env.GOOGLE_AI_API_KEY = "k";
     expect(await synthesizeBrief("q", articles, ok("Roblox raised guidance [1]."))).toEqual({
       ok: true,
+      status: "answered",
       text: "Roblox raised guidance [1].",
     });
   });
+
+  it("reads the model's not-answered line as a status and cuts it from the text", async () => {
+    process.env.GOOGLE_AI_API_KEY = "k";
+    for (const text of ["NOT_ANSWERED\nNothing on fees; [1] covers guidance.", "**NOT_ANSWERED**\n\nNothing on fees; [1] covers guidance.", "`NOT_ANSWERED`\nNothing on fees; [1] covers guidance."]) {
+      expect(await synthesizeBrief("q", articles, ok(text))).toEqual({
+        ok: true,
+        status: "not_answered",
+        text: "Nothing on fees; [1] covers guidance.",
+      });
+    }
+    // A citation right after the marker keeps its bracket.
+    expect(await synthesizeBrief("q", articles, ok("NOT_ANSWERED\n[1] covers guidance."))).toMatchObject({ text: "[1] covers guidance." });
+    expect(await synthesizeBrief("q", articles, ok("NOT_ANSWERED"))).toMatchObject({ status: "not_answered", text: expect.stringMatching(/do not answer/) });
+  });
 });
 
-import { briefPrompt, briefSources, dedupeArticles, MIN_BRIEF_SIMILARITY, retrieveBriefArticles } from "./brief";
+import { briefPrompt, briefSources, dedupeArticles, MIN_BRIEF_SIMILARITY, findBriefArticles } from "./brief";
 
 describe("briefPrompt", () => {
   it("tells the model today's date and each article's publish date", () => {
@@ -94,7 +103,7 @@ describe("source similarity", () => {
   const retrieve = async (...db: Parameters<typeof client>) => {
     process.env.GOOGLE_AI_API_KEY = "k";
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ embedding: { values: unit(2) } }))));
-    return briefSources(await retrieveBriefArticles(client(...db), { query: "Roblox", k: 5 }));
+    return briefSources((await findBriefArticles(client(...db), { query: "Roblox", k: 5 })).articles);
   };
 
   it("says how close each source is, and drops those too far or without an embedding", async () => {
@@ -120,5 +129,60 @@ describe("source similarity", () => {
   it("keeps every source when the embeddings cannot be read", async () => {
     const sources = await retrieve({ data: null, error: { message: "down" } });
     expect(sources.map((s) => [s.id, s.similarity])).toEqual([["near", null], ["far", null], ["bare", null]]);
+  });
+});
+
+describe("answerBrief when nothing matches the filters", () => {
+  type Args = { date_from: string | null; entity_value: string | null };
+  const story = { id: "s", title: "Take-Two raises guidance", url: "https://e.com/s", body: null, published_at: "2026-11-10T00:00:00Z", similarity: 0.7 };
+  const chess = { ...story, id: "c", title: "A complicated game", similarity: 0.5 };
+  const calls: Args[] = [];
+  /** A search that finds `story` only when `visible` accepts its filters. */
+  const client = (visible: (args: Args) => boolean) => ({
+    rpc: async (_name: string, args: Args) => {
+      calls.push(args);
+      return { data: visible(args) ? [story] : [chess], error: null };
+    },
+    from: () => {
+      throw new Error("not read");
+    },
+  });
+  const fetchMock = vi.fn(async (_url: string) => new Response(JSON.stringify({ embedding: { values: [1, ...Array(1535).fill(0)] } })));
+  const ask = async (visible: (args: Args) => boolean, filters: { date_from?: string; entity?: string }) => {
+    process.env.GOOGLE_AI_API_KEY = "k";
+    calls.length = 0;
+    fetchMock.mockClear();
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await answerBrief(client(visible), { query: "Take-Two guidance", k: 5, ...filters });
+    // One embedding, and no model call.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0][0])).toContain("embedContent");
+    if (!result.ok) throw new Error(result.error);
+    return result.answer;
+  };
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("points at earlier stories when only the date hid them", async () => {
+    const a = await ask((f) => f.date_from === null, { date_from: "2026-12-15", entity: "Take-Two" });
+    expect(a).toMatchObject({ status: "outside_dates", sources: [], closest: [{ id: "s", url: "https://e.com/s", similarity: 0.7 }] });
+    expect(a.brief).toContain('for "Take-Two" since 2026-12-15');
+    expect(a.brief).toContain('"Take-Two raises guidance" (2026-11-10)');
+    // The company filter stays on while the date is lifted.
+    expect(calls[1]).toMatchObject({ date_from: null, entity_value: "Take-Two" });
+  });
+
+  it("points past the company filter when the date did not hide them", async () => {
+    const a = await ask((f) => f.entity_value === null, { date_from: "2026-11-01", entity: "TakeTwo" });
+    expect(a).toMatchObject({ status: "outside_company", sources: [], closest: [{ id: "s" }] });
+    expect(calls[2]).toMatchObject({ date_from: "2026-11-01", entity_value: null });
+  });
+
+  it("says AST does not cover it when nothing is close at any date or company", async () => {
+    const a = await ask(() => false, { date_from: "2026-12-15", entity: "Take-Two" });
+    expect(a).toMatchObject({ status: "no_match", brief: NO_MATCH_BRIEF, sources: [], closest: [] });
+    expect(calls).toHaveLength(3);
+    await ask(() => false, {});
+    expect(calls).toHaveLength(1);
   });
 });

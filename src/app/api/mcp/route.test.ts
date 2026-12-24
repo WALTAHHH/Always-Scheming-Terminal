@@ -28,7 +28,7 @@ vi.mock("@supabase/supabase-js", () => ({
         mocks.calls.push([table, name, ...args]);
         return chain;
       };
-      for (const name of ["select", "order", "limit", "gte", "lte", "in", "or", "range"]) chain[name] = record(name);
+      for (const name of ["select", "order", "limit", "gte", "lte", "in", "lt", "or", "range"]) chain[name] = record(name);
       chain.eq = (col: string, v: unknown) => {
         mocks.calls.push([table, "eq", col, v]);
         if (table === "entities" || table === "content_tags" || table === "saved_filters") rows = rows.filter((r) => r[col] === v);
@@ -317,7 +317,7 @@ describe("MCP ast_brief", () => {
   it("answers a personal key", async () => {
     const result = await callTool("ast_brief", { query: "Roblox this week" });
     expect(result.isError).toBeFalsy();
-    expect(JSON.parse(result.content[0].text)).toHaveProperty("brief");
+    expect(JSON.parse(result.content[0].text)).toMatchObject({ status: "no_match", sources: [], closest: [] });
     expect(mocks.embed).toHaveBeenCalledTimes(1);
   });
 
@@ -353,7 +353,7 @@ describe("limits", () => {
       const demo = await callTool(tool, args);
       expect(demo.content[0].text, tool).toContain("fresh");
       expect(demo.content[0].text, tool).not.toContain("stale");
-      expect(demo.content[1].text).toMatch(/last 7 days/);
+      expect(demo.content[1].text).toMatch(/last 7 days\. At least 1 older one matches too/);
       mocks.owner = PERSONAL;
       const own = await callTool(tool, args);
       expect(own.content[0].text, tool).toContain("stale");
@@ -364,6 +364,10 @@ describe("limits", () => {
     await callTool("ast_get_items", { date_from: "2020-01-01" });
     const from = mocks.calls.find((c) => c[0] === "content" && c[1] === "gte")!;
     expect(Date.now() - Date.parse(from[3] as string)).toBeLessThan(8 * 86_400_000);
+    // The older ones are only counted, from the date asked for up to the cutoff.
+    expect(mocks.calls).toContainEqual(["content", "gte", "published_at", "2020-01-01T00:00:00.000Z"]);
+    expect(mocks.calls.filter((c) => c[0] === "content" && c[1] === "lt")).toHaveLength(1);
+    expect(mocks.calls.filter((c) => c[0] === "content" && c[1] === "select").at(-1)?.[3]).toEqual({ count: "exact", head: true });
   });
 
   it("stops briefs once the day's are used, before spending anything", async () => {
@@ -406,5 +410,30 @@ describe("MCP ast_get_new_stories", () => {
     mocks.tables = { content: [story] };
     expect((await callTool("ast_get_new_stories", { since: "2026-01-01" })).content[1].text).toMatch(/last 7 days/);
     expect((await callTool("ast_get_new_stories", {})).content).toHaveLength(1);
+  });
+});
+
+describe("MCP analytics", () => {
+  it("counts a tool call and a failed one, and the answer still reaches the caller", async () => {
+    vi.stubEnv("NEXT_PUBLIC_POSTHOG_KEY", "phc_test");
+    const sent: Array<{ event: string; properties: Record<string, unknown> }> = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+      sent.push(JSON.parse(String(init.body)));
+      return new Response("{}");
+    }));
+    try {
+      mocks.tables = { entities: [roblox] };
+      const good = await callTool("ast_get_entities", {});
+      expect(good.content[0].text).toContain("Roblox");
+      expect((await callTool("ast_get_company", { company: "Nobody Games" })).isError).toBe(true);
+      expect(sent.map((e) => [e.event, e.properties.$mcp_tool_name, e.properties.$mcp_is_error])).toEqual([
+        ["$mcp_tool_call", "ast_get_entities", false],
+        ["$mcp_tool_call", "ast_get_company", true],
+      ]);
+      expect(JSON.stringify(sent)).not.toContain("Nobody");
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
   });
 });
