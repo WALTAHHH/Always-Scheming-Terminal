@@ -7,6 +7,10 @@ vi.mock("@/lib/new-stories", async (original) => ({
   ...(await original<typeof import("@/lib/new-stories")>()),
   findNewStories: m.find,
 }));
+vi.mock("@/lib/custom-tags", async (original) => ({
+  ...(await original<typeof import("@/lib/custom-tags")>()),
+  getActiveTaxonomy: async () => ({ themes: { "dev-tools": "Tools for developers" }, categories: {} }),
+}));
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => {
     const chain: Record<string, unknown> = {};
@@ -33,6 +37,12 @@ describe("GET /api/v1/new-stories", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ stories: [], cursor: "c" });
     expect(m.find.mock.calls[0][1]).toMatchObject({ entityId: "rb", theme: "world-models", limit: 5, recentOnly: false, start: { at: "2026-12-01T00:00:00.000Z" } });
+  });
+
+  it("accepts a theme an admin added in Admin > Tags", async () => {
+    const res = await get("?theme=dev-tools");
+    expect(res.status).toBe(200);
+    expect(m.find.mock.calls[0][1]).toMatchObject({ theme: "dev-tools" });
   });
 
   it("answers 400 and reads nothing for a parameter it cannot use", async () => {

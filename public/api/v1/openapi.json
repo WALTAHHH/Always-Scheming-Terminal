@@ -524,32 +524,10 @@
           {
             "name": "theme",
             "in": "query",
-            "description": "Only items tagged with this theme. Frontier themes (world-models, voice-ai, smart-glasses, xr-input, ai-dev-tools, ai-game-creation, generative-npcs, patents) are set by the AI tagger from what an article is about. Unknown values get a 400 listing the known themes",
+            "description": "Only items tagged with this theme. Frontier themes (world-models, voice-ai, smart-glasses, xr-input, ai-dev-tools, ai-game-creation, generative-npcs, patents) are set by the AI tagger from what an article is about. Built-in themes: ai, ugc, live-services, cloud-gaming, vr-ar, blockchain, esports, indie, mobile-first, free-to-play, premium, subscription, world-models, voice-ai, smart-glasses, xr-input, ai-dev-tools, ai-game-creation, generative-npcs, patents. An admin can add more, so the list can grow; an unknown value gets a 400 that lists every current theme.",
             "required": false,
             "schema": {
-              "type": "string",
-              "enum": [
-                "ai",
-                "ugc",
-                "live-services",
-                "cloud-gaming",
-                "vr-ar",
-                "blockchain",
-                "esports",
-                "indie",
-                "mobile-first",
-                "free-to-play",
-                "premium",
-                "subscription",
-                "world-models",
-                "voice-ai",
-                "smart-glasses",
-                "xr-input",
-                "ai-dev-tools",
-                "ai-game-creation",
-                "generative-npcs",
-                "patents"
-              ]
+              "type": "string"
             }
           },
           {
@@ -687,32 +665,10 @@
           {
             "name": "theme",
             "in": "query",
-            "description": "Only items tagged with this theme. Frontier themes (world-models, voice-ai, smart-glasses, xr-input, ai-dev-tools, ai-game-creation, generative-npcs, patents) are set by the AI tagger from what an article is about. Unknown values get a 400 listing the known themes",
+            "description": "Only items tagged with this theme. Frontier themes (world-models, voice-ai, smart-glasses, xr-input, ai-dev-tools, ai-game-creation, generative-npcs, patents) are set by the AI tagger from what an article is about. Built-in themes: ai, ugc, live-services, cloud-gaming, vr-ar, blockchain, esports, indie, mobile-first, free-to-play, premium, subscription, world-models, voice-ai, smart-glasses, xr-input, ai-dev-tools, ai-game-creation, generative-npcs, patents. An admin can add more, so the list can grow; an unknown value gets a 400 that lists every current theme.",
             "required": false,
             "schema": {
-              "type": "string",
-              "enum": [
-                "ai",
-                "ugc",
-                "live-services",
-                "cloud-gaming",
-                "vr-ar",
-                "blockchain",
-                "esports",
-                "indie",
-                "mobile-first",
-                "free-to-play",
-                "premium",
-                "subscription",
-                "world-models",
-                "voice-ai",
-                "smart-glasses",
-                "xr-input",
-                "ai-dev-tools",
-                "ai-game-creation",
-                "generative-npcs",
-                "patents"
-              ]
+              "type": "string"
             }
           },
           {

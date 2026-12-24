@@ -16,6 +16,8 @@ import { MCP_SIGN_IN_STAGE } from "@/lib/mcp-oauth";
 import { MCP_TOOLS, SERVER_INSTRUCTIONS, toolInfo } from "@/lib/mcp-tools";
 import { SIGNAL_TYPES } from "@/lib/signal-prompt";
 import { KNOWN_THEMES } from "@/lib/tagger";
+import { parseTheme } from "@/lib/items-api";
+import { getActiveTaxonomy } from "@/lib/custom-tags";
 import { DEFAULT_STORIES, MAX_STORIES, findNewStories, parseStart } from "@/lib/new-stories";
 import { z } from "zod";
 import { loadStorySizes, shapeSignals, SIGNAL_SELECT, type RawSignalRow } from "@/lib/signals-api";
@@ -39,7 +41,9 @@ const NO_ACCOUNT_NOTE =
   "This key belongs to no user account (the public demo key or an admin-made key), so it has no saved filters. A key the user makes on their AST profile sees their saved filters.";
 
 const SIGNAL_TYPE_ENUM = z.enum(SIGNAL_TYPES);
-const THEME_ENUM = z.enum(KNOWN_THEMES as [string, ...string[]]);
+// A free string, checked in the handler, so themes an admin adds in
+// Admin > Tags (decision 040) work without a deploy.
+const THEME_PARAM = z.string();
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 
@@ -138,13 +142,19 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
         date_to: z.string().optional().describe("ISO date"),
         entity: z.string().optional().describe("Company name, alias or ticker, e.g. 'Roblox' or 'RBLX'"),
         min_importance: z.number().min(0).max(1).optional().describe("Min importance score (0.4+ for high-signal only)"),
-        theme: THEME_ENUM.optional().describe("Only items tagged with this theme, e.g. 'world-models'"),
+        theme: THEME_PARAM.optional().describe(`Only items tagged with this theme, e.g. 'world-models'. Built-in themes: ${KNOWN_THEMES.join(", ")}; an unknown theme returns the full list, including themes added since.`),
       },
       annotations: { title: "News items", ...READ_ONLY },
     },
-    async ({ limit = 20, date_from: askedFrom, date_to, min_importance, entity, theme }) => {
+    async ({ limit = 20, date_from: askedFrom, date_to, min_importance, entity, theme: askedTheme }) => {
       const date_from = startFrom(askedFrom);
       const sb = makeSupabase();
+      let theme: string | null = null;
+      if (askedTheme) {
+        const parsed = parseTheme(askedTheme, Object.keys((await getActiveTaxonomy(sb)).themes));
+        if (!parsed.ok) return errorResult(parsed.error);
+        theme = parsed.value;
+      }
       let entityId: string | null = null;
       if (entity) {
         const found = await resolveCompany(sb, entity);
@@ -201,15 +211,21 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
         cursor: z.string().optional().describe("The cursor from your last answer, unchanged. Leave out on the first run"),
         since: z.string().optional().describe("First run only: ISO date to start from (default: 24 hours ago). Ignored with a cursor"),
         company: z.string().optional().describe("Company name, alias or ticker, e.g. 'Roblox' or 'RBLX'"),
-        theme: THEME_ENUM.optional().describe("Only stories tagged with this theme, e.g. 'world-models'"),
+        theme: THEME_PARAM.optional().describe(`Only stories tagged with this theme, e.g. 'world-models'. Built-in themes: ${KNOWN_THEMES.join(", ")}; an unknown theme returns the full list, including themes added since.`),
         limit: z.number().int().min(1).max(MAX_STORIES).optional().describe(`Max stories (default ${DEFAULT_STORIES})`),
       },
       annotations: { title: "New stories since last time", ...READ_ONLY },
     },
-    async ({ cursor, since, company, theme, limit = DEFAULT_STORIES }) => {
+    async ({ cursor, since, company, theme: askedTheme, limit = DEFAULT_STORIES }) => {
       const start = parseStart({ cursor, since });
       if (!start.ok) return errorResult(start.error);
       const sb = makeSupabase();
+      let theme: string | undefined;
+      if (askedTheme) {
+        const parsed = parseTheme(askedTheme, Object.keys((await getActiveTaxonomy(sb)).themes));
+        if (!parsed.ok) return errorResult(parsed.error);
+        theme = parsed.value ?? undefined;
+      }
       const found = company ? await resolveCompany(sb, company) : null;
       if (company && !found) return errorResult(companyNotFound(company));
       const { result, shortened } = await findNewStories(sb, { start: start.value, limit, entityId: found?.id, theme, recentOnly });

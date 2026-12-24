@@ -88,12 +88,16 @@ export function itemsCursorFilter(c: ItemsCursor): string {
   ].join(",");
 }
 
-/** Theme filter: missing means no filter; unknown values are an error that lists the known ones. */
-export function parseTheme(raw: string | null): ParamResult<string | null> {
+/**
+ * Theme filter: missing means no filter; unknown values are an error that
+ * lists the known ones. `extra` is the themes an admin added (decision 040).
+ */
+export function parseTheme(raw: string | null, extra: readonly string[] = []): ParamResult<string | null> {
   if (raw === null || raw === "") return { ok: true, value: null };
   const theme = raw.trim().toLowerCase();
-  if (!KNOWN_THEMES.includes(theme)) {
-    return { ok: false, error: `Unknown theme "${raw}". Use one of: ${KNOWN_THEMES.join(", ")}` };
+  const known = [...KNOWN_THEMES, ...extra.filter((t) => !KNOWN_THEMES.includes(t))];
+  if (!known.includes(theme)) {
+    return { ok: false, error: `Unknown theme "${raw}". Use one of: ${known.join(", ")}` };
   }
   return { ok: true, value: theme };
 }
