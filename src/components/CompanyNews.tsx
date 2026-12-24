@@ -1,0 +1,151 @@
+"use client";
+
+/**
+ * Signals and recent coverage for one company, first in the company drawer.
+ * The chart marks the same stories, so the drawer owns the data (useCompanyNews).
+ */
+
+import { useCallback, useEffect, useState } from "react";
+import { TimeAgo } from "@/components/TimeAgo";
+import { getSignalChip, getSignalStripeClass } from "@/lib/chip-styles";
+import type { CompanyNews as News, CompanySignal, CompanyStory } from "@/lib/company-news";
+
+const STORIES_SHOWN = 5;
+
+export type NewsState = News & { status: "loading" | "ready" | "failed" | "signed-out" };
+
+const EMPTY: News = { signals: [], stories: [] };
+
+export function useCompanyNews(entityId: string | undefined): NewsState & { retry: () => void } {
+  const [state, setState] = useState<NewsState>({ ...EMPTY, status: "loading" });
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    setState({ ...EMPTY, status: "loading" });
+    if (!entityId) return;
+    let current = true;
+    const finish = (next: NewsState) => {
+      if (current) setState(next);
+    };
+    fetch(`/api/company-news?entity_id=${encodeURIComponent(entityId)}`)
+      .then(async (res) => {
+        if (res.status === 401) return finish({ ...EMPTY, status: "signed-out" });
+        if (!res.ok) throw new Error(String(res.status));
+        const news = (await res.json()) as News;
+        finish({ signals: news.signals ?? [], stories: news.stories ?? [], status: "ready" });
+      })
+      .catch(() => finish({ ...EMPTY, status: "failed" }));
+    return () => {
+      current = false;
+    };
+  }, [entityId, attempt]);
+
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  return { ...state, retry };
+}
+
+const HEADING = "text-xs text-ast-accent uppercase font-semibold";
+
+function Meta({ reports, date, source }: { reports: number; date: string | null; source?: string | null }) {
+  return (
+    <span className="text-[11px] text-ast-muted">
+      {source && <>{source} · </>}
+      {reports > 1 && <>{reports} reports · </>}
+      <TimeAgo date={date} relativeOnly />
+    </span>
+  );
+}
+
+function SignalCard({ signal }: { signal: CompanySignal }) {
+  const chip = getSignalChip(signal.signal_type);
+  return (
+    <li>
+      <a
+        href={signal.url}
+        data-story="company"
+        target="_blank"
+        rel="noopener noreferrer"
+        className={`group block rounded border border-ast-border border-l-2 ${getSignalStripeClass(signal.signal_type)} bg-ast-surface/40 px-3 py-2.5 transition-colors hover:bg-ast-surface/70`}
+      >
+        <span className="flex items-center gap-2">
+          <span className={chip.className}>{chip.label}</span>
+          <Meta reports={signal.report_count} date={signal.published_at} />
+        </span>
+        <span className="mt-1.5 block text-sm font-semibold leading-snug text-ast-text group-hover:text-ast-accent">
+          {signal.summary}
+        </span>
+        {signal.reasoning && (
+          <span className="mt-1 line-clamp-2 text-xs leading-relaxed text-ast-muted">{signal.reasoning}</span>
+        )}
+      </a>
+    </li>
+  );
+}
+
+function StoryRow({ story }: { story: CompanyStory }) {
+  return (
+    <li>
+      <a href={story.url} data-story="company" target="_blank" rel="noopener noreferrer" className="group block py-1.5">
+        <span className="line-clamp-2 text-[13px] leading-snug text-ast-text group-hover:text-ast-accent">{story.title}</span>
+        <span className="block leading-tight">
+          <Meta reports={story.reports} date={story.published_at} source={story.source} />
+        </span>
+      </a>
+    </li>
+  );
+}
+
+export default function CompanyNews({ news, onRetry }: { news: NewsState; onRetry: () => void }) {
+  const [all, setAll] = useState(false);
+  const { signals, stories, status } = news;
+  const shown = all ? stories : stories.slice(0, STORIES_SHOWN);
+
+  return (
+    <div className="space-y-6">
+      {signals.length > 0 && (
+        <section data-testid="drawer-signals">
+          <h3 className={`${HEADING} mb-2`}>Signals</h3>
+          <ul className="space-y-2">
+            {signals.map((s) => (
+              <SignalCard key={s.id} signal={s} />
+            ))}
+          </ul>
+        </section>
+      )}
+      <section data-testid="drawer-coverage">
+        <h3 className={`${HEADING} mb-1`}>Recent coverage</h3>
+        {status === "loading" && (
+          <div className="animate-pulse space-y-3 py-2" role="status" aria-label="Loading coverage">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="h-8 rounded bg-ast-surface" />
+            ))}
+          </div>
+        )}
+        {status === "signed-out" && <p className="py-2 text-xs text-ast-muted">Sign in to see this company&apos;s coverage.</p>}
+        {status === "failed" && (
+          <p className="py-2 text-xs text-ast-muted">
+            Coverage didn&apos;t load.{" "}
+            <button type="button" onClick={onRetry} className="text-ast-accent hover:underline">
+              Try again
+            </button>
+          </p>
+        )}
+        {status === "ready" && stories.length === 0 && (
+          <p className="py-2 text-xs text-ast-muted">
+            {signals.length > 0 ? "No other stories about this company." : "No stories about this company yet."}
+          </p>
+        )}
+        <ul>
+          {shown.map((s) => (
+            <StoryRow key={s.id} story={s} />
+          ))}
+        </ul>
+        {stories.length > shown.length && (
+          <button type="button" onClick={() => setAll(true)} className="min-h-11 text-xs text-ast-accent hover:underline sm:min-h-8">
+            Show {stories.length - shown.length} more
+          </button>
+        )}
+      </section>
+    </div>
+  );
+}

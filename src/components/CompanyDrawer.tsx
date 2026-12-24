@@ -7,19 +7,20 @@ import { fetchWatchedEntityIds } from "@/lib/watchlist";
 import { notifyWatchlistChanged } from "@/lib/watchlist";
 import { track } from "@/lib/analytics";
 import { createAuthBrowserClient } from "@/lib/supabase";
-import type { StockResponse, StockQuote, StockHistory } from "@/app/api/stock/[ticker]/route";
+import type { StockResponse, StockHistory } from "@/app/api/stock/[ticker]/route";
 import { resolveUsdDisplay, type FxRate } from "@/lib/fx";
-import type { FeedItem } from "@/lib/database.types";
+import type { CompanyStory } from "@/lib/company-news";
+import { rangeChangePercent } from "@/lib/companies-list";
 import { controllingOwner } from "@/lib/ownership";
 import CompanyOwnership from "@/components/CompanyOwnership";
 import CompanyEarningsChanges from "@/components/CompanyEarningsChanges";
+import CompanyNews, { useCompanyNews } from "@/components/CompanyNews";
 
 /** localStorage key for the persisted "Show in USD" preference. */
 const SHOW_USD_STORAGE_KEY = "ast-drawer-show-usd";
 
 // Global state for the drawer (avoids context issues with SSR)
 let globalOpenCompany: ((name: string) => void) | null = null;
-let globalItems: FeedItem[] = [];
 
 /**
  * Follow/unfollow an entity, reporting the HTTP status so the star can explain
@@ -60,10 +61,6 @@ function watchlistErrorMessage(status: number): string {
   return `Couldn't update watchlist (${status})`;
 }
 
-export function setGlobalItems(items: FeedItem[]) {
-  globalItems = items;
-}
-
 export function openCompanyDrawer(name: string) {
   if (globalOpenCompany) {
     globalOpenCompany(name);
@@ -84,14 +81,14 @@ export function parseCompanyDeepLink(search: string): string | null {
 
 type ChartRange = "1d" | "1w" | "1mo" | "3mo" | "ytd" | "1y" | "all";
 
-const RANGE_CONFIG: Record<ChartRange, { range: string; label: string }> = {
-  "1d": { range: "1d", label: "1D" },
-  "1w": { range: "5d", label: "1W" },
-  "1mo": { range: "1mo", label: "1M" },
-  "3mo": { range: "3mo", label: "3M" },
-  "ytd": { range: "ytd", label: "YTD" },
-  "1y": { range: "1y", label: "1Y" },
-  "all": { range: "5y", label: "ALL" },
+const RANGE_CONFIG: Record<ChartRange, { range: string; label: string; title: string }> = {
+  "1d": { range: "1d", label: "1D", title: "1 day" },
+  "1w": { range: "5d", label: "1W", title: "1 week" },
+  "1mo": { range: "1mo", label: "1M", title: "1 month" },
+  "3mo": { range: "3mo", label: "3M", title: "3 months" },
+  "ytd": { range: "ytd", label: "YTD", title: "this year" },
+  "1y": { range: "1y", label: "1Y", title: "1 year" },
+  "all": { range: "5y", label: "ALL", title: "5 years" },
 };
 
 // Default chart range for a freshly-opened drawer (t_21b0b117): 1 month.
@@ -134,6 +131,15 @@ function formatDateShort(dateStr: string): string {
   return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
+/** Dates from the stock API are plain days, so they are read as UTC. */
+function formatChartDate(date: string, range: ChartRange): string {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {
+    month: "short",
+    timeZone: "UTC",
+    ...(range === "1y" || range === "all" ? { year: "numeric" } : { day: "numeric" }),
+  });
+}
+
 // ── News marker sizing (CSS pixels) ──
 // The chart <svg> uses viewBox="0 0 100 100" + preserveAspectRatio="none", so the
 // viewBox is stretched non-uniformly to the container. Anything drawn inside it is
@@ -151,7 +157,7 @@ interface NewsMarker {
   date: string;
   x: number;
   y: number;
-  item: FeedItem;
+  item: CompanyStory;
 }
 
 // ── Chart skeleton for loading state ──
@@ -176,9 +182,8 @@ function ChartSkeleton() {
 interface InteractiveChartProps {
   history: StockHistory[];
   isPositive: boolean;
-  currency: string;
   previousClose?: number;
-  newsItems?: FeedItem[];
+  newsItems?: CompanyStory[];
   onHover?: (price: number | null, date: string | null) => void;
   isLoading?: boolean;
 }
@@ -186,7 +191,6 @@ interface InteractiveChartProps {
 function InteractiveChart({ 
   history, 
   isPositive, 
-  currency, 
   previousClose,
   newsItems = [],
   onHover,
@@ -198,7 +202,7 @@ function InteractiveChart({
   const [hoveredMarkerId, setHoveredMarkerId] = useState<string | null>(null);
 
   // Compute chart data (always, for hooks stability)
-  const padding = { top: 12, bottom: 20, left: 8, right: 8 };
+  const padding = { top: 12, bottom: 12, left: 1, right: 1 };
   const width = 100;
   const height = 100;
   const chartWidth = width - padding.left - padding.right;
@@ -513,14 +517,6 @@ function InteractiveChart({
   );
 }
 
-function getHoursAgo(dateStr: string | null): string {
-  if (!dateStr) return "";
-  const hours = Math.floor((Date.now() - new Date(dateStr).getTime()) / 3600000);
-  if (hours < 1) return "just now";
-  if (hours < 24) return `${hours}h ago`;
-  return `${Math.floor(hours / 24)}d ago`;
-}
-
 /**
  * Focus trap for the company drawer (AST issue #96).
  *
@@ -618,10 +614,12 @@ export function restoreFocusTo(opener: HTMLElement | null): void {
 interface DrawerContentProps {
   companyName: string;
   companyData: EntityData | null;
+  /** The company is still being looked up, so null does not mean unknown. */
+  resolving?: boolean;
   onClose: () => void;
 }
 
-export function DrawerContent({ companyName, companyData, onClose }: DrawerContentProps) {
+export function DrawerContent({ companyName, companyData, resolving = false, onClose }: DrawerContentProps) {
   // The current parent (controlling owner), from entity_ownership (033).
   const parent = controllingOwner(companyData);
   // Only on the company's own page: a subsidiary can carry its parent's ticker.
@@ -697,17 +695,15 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
     };
   }, []);
 
-  const relatedItems = useMemo(() => {
-    if (!companyData) return [];
-    const matchTerms = [companyData.canonical_name.toLowerCase(), ...(companyData.entity_aliases || []).map((a) => a.alias.toLowerCase())];
-    return globalItems
-      .filter((item) => {
-        const tags = (item.tags as Record<string, string[]>) || {};
-        const companies = (tags.company || []).map((c) => c.toLowerCase());
-        return companies.some((c) => matchTerms.some((term) => c.includes(term) || term.includes(c)));
-      })
-      .slice(0, 8);
-  }, [companyData]);
+  const news = useCompanyNews(companyData?.id);
+  // Stories the chart marks: the signals and the headlines beside it.
+  const chartStories: CompanyStory[] = useMemo(
+    () => [
+      ...news.signals.map((g) => ({ ...g, title: g.summary, source: null, reports: g.report_count })),
+      ...news.stories,
+    ],
+    [news.signals, news.stories]
+  );
 
   // Reset the range to the default when the drawer opens for a different
   // company (t_21b0b117). Keyed on the company identity — not the range — so a
@@ -716,6 +712,9 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
   useEffect(() => {
     setChartRange(DEFAULT_CHART_RANGE);
     setPendingRange(null);
+    // Never show the last company's price while this one's loads.
+    setStockData(null);
+    prevHistoryRef.current = [];
   }, [companyData?.id, companyName]);
 
   useEffect(() => {
@@ -724,22 +723,28 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
     // can never fire a failed quote request (AST t_64cba19d — EA went private).
     if (!companyData || !companyData.ticker || companyData.is_public === false) return;
 
+    let current = true;
     const fetchStock = async () => {
       setLoading(true);
       try {
         const config = RANGE_CONFIG[chartRange];
         const res = await fetch(`/api/stock/${companyData.ticker}?range=${config.range}`);
         const data = await res.json();
-        setStockData(data);
+        if (current) setStockData(data);
       } catch {
-        setStockData(null);
+        if (current) setStockData(null);
       } finally {
-        setLoading(false);
-        setPendingRange(null);
+        if (current) {
+          setLoading(false);
+          setPendingRange(null);
+        }
       }
     };
 
     fetchStock();
+    return () => {
+      current = false;
+    };
   }, [companyData, chartRange]);
 
   // Keyboard shortcuts for chart ranges
@@ -829,6 +834,8 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
     setChartRange(newRange);
   };
 
+  // A share price to show: listed, and not a stale ticker left on a private row.
+  const listed = !!companyData?.ticker && companyData.is_public !== false;
   const quote = stockData?.quote;
   const fx: FxRate | null = stockData?.fx ?? null;
   // Use cached history during loading to prevent flicker
@@ -860,6 +867,10 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
     [history, rate]
   );
 
+  // The chart is about its range, so its colour and return are too, not the day's.
+  const rangeReturn = rangeChangePercent(chartRange, quote, history);
+  const closes = chartHistory.map((h) => h.close);
+
   // Drop a lingering hover readout when the currency flips so a stale price is
   // never formatted with the new currency symbol.
   useEffect(() => {
@@ -872,15 +883,18 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="drawer-title" className="absolute inset-y-0 right-0 w-full sm:w-[92vw] sm:max-w-6xl bg-ast-bg border-l border-ast-border flex flex-col shadow-2xl">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-ast-border flex items-start justify-between gap-3">
+        <div className="px-5 py-4 border-b border-ast-border">
+          <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 id="drawer-title" className="text-lg font-semibold text-ast-text">{companyData?.canonical_name || companyName}</h2>
-            {companyData?.ticker && !parent && companyData.is_public && (
-              <span className="text-ast-accent text-sm">{companyData.ticker} · {companyData.exchange}</span>
-            )}
-            {parent && companyData?.ticker && (
-              <span className="text-ast-muted text-sm">via {parent.entity.canonical_name} · {companyData.ticker}</span>
-            )}
+            <div className="flex flex-wrap items-baseline gap-x-3">
+              <h2 id="drawer-title" className="text-lg font-semibold text-ast-text">{companyData?.canonical_name || companyName}</h2>
+              {companyData?.ticker && !parent && companyData.is_public && (
+                <span className="text-ast-accent text-sm">{companyData.ticker} · {companyData.exchange}</span>
+              )}
+              {parent && companyData?.ticker && (
+                <span className="text-ast-muted text-sm">via {parent.entity.canonical_name} · {companyData.ticker}</span>
+              )}
+            </div>
             {companyData?.description && (
               <p className="text-xs text-ast-muted mt-1 line-clamp-2 max-w-prose" data-testid="drawer-description">
                 {companyData.description}
@@ -916,46 +930,9 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
             )}
             <button onClick={onClose} autoFocus aria-label="Close drawer" className="w-8 h-8 rounded border border-ast-border text-ast-muted hover:text-ast-text flex items-center justify-center">✕</button>
           </div>
-        </div>
-
-        {/* Phones read top-down: price, then coverage, then the chart. Wider
-            screens keep the chart above the coverage list. */}
-        <div className="flex-1 overflow-y-auto relative flex flex-col">
-          {!companyData || !companyData.ticker || companyData.is_public === false ? (
-            <div className="p-5 space-y-3 order-1">
-              {companyData?.segment && !companyData.description && (
-                <div className="text-ast-muted text-xs uppercase tracking-wide">{companyData.segment}</div>
-              )}
-              {parent && (
-                <div className="text-sm text-ast-text">
-                  Subsidiary of{" "}
-                  <button type="button" onClick={() => openCompanyDrawer(parent.entity.canonical_name)} className="text-ast-accent hover:underline">
-                    {parent.entity.canonical_name}
-                  </button>
-                  . Stock data, if any, is on the parent&apos;s page.
-                </div>
-              )}
-              {!companyData?.is_public && (
-                <div className="text-sm text-ast-muted">Private company — no public market data</div>
-              )}
-              {companyData?.ir_url && (
-                <a
-                  href={companyData.ir_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-block text-xs text-ast-accent hover:underline"
-                >
-                  Company website ↗
-                </a>
-              )}
-              {!companyData && (
-                <div className="text-ast-muted text-sm">No data available for "{companyName}"</div>
-              )}
-            </div>
-          ) : (
-            <>
-              {/* Price display - show during load too */}
-              <div className="px-5 py-4 border-b border-ast-border order-1">
+          </div>
+          {listed && (
+            <div className="mt-2" data-testid="drawer-price">
                 {loading && !stockData ? (
                   <div className="animate-pulse">
                     <div className="h-8 w-32 bg-ast-surface rounded mb-2" />
@@ -964,8 +941,8 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
                 ) : quote && quote.price != null ? (
                   <>
                     {/* Show hover price or current price (display currency may be USD) */}
-                    <div className="flex items-baseline gap-3">
-                      <span className="text-3xl font-semibold text-ast-text">
+                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                      <span className="text-2xl font-semibold text-ast-text">
                         {formatCurrency(hoverPrice ?? displayPrice, display.currency)}
                       </span>
                       {hoverPrice === null ? (
@@ -975,6 +952,15 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
                       ) : (
                         <span className="text-ast-muted text-sm">{hoverDate}</span>
                       )}
+                      <span className="text-xs text-ast-muted">
+                        Cap <span className="text-ast-text">{formatMarketCap(displayMarketCap, display.currency)}</span>
+                      </span>
+                      <span className="text-xs text-ast-muted">
+                        52W{" "}
+                        <span className="text-ast-text">
+                          {formatCurrency(displayLow, display.currency)} to {formatCurrency(displayHigh, display.currency)}
+                        </span>
+                      </span>
                     </div>
                     {/* Optional USD conversion for a non-USD quote (t_4ced94a8). */}
                     {quote.currency?.toUpperCase() !== "USD" && (
@@ -1008,56 +994,113 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
                 ) : (
                   <div className="text-ast-muted text-sm">Unable to load price data</div>
                 )}
-              </div>
+            </div>
+          )}
+        </div>
 
-              {/* Stats row */}
-              {quote && quote.price != null && (
-                <div className="grid grid-cols-3 gap-4 px-5 py-3 border-b border-ast-border bg-ast-surface/30 order-2">
-                  <div className="text-center">
-                    <div className="text-sm font-medium text-ast-text">{formatMarketCap(displayMarketCap, display.currency)}</div>
-                    <div className="text-[10px] text-ast-muted">Market Cap</div>
-                  </div>
-                  <div className="text-center">
-                    <div className="text-sm font-medium text-ast-text">{formatCurrency(displayHigh, display.currency)}</div>
-                    <div className="text-[10px] text-ast-muted">52W High</div>
-                  </div>
-                  <div className="text-center">
-                    <div className="text-sm font-medium text-ast-text">{formatCurrency(displayLow, display.currency)}</div>
-                    <div className="text-[10px] text-ast-muted">52W Low</div>
-                  </div>
+        {/* One order everywhere: news, then the chart, then the letter changes,
+            which are deeper reading. Wide screens put the chart beside the news. */}
+        <div className="flex-1 overflow-y-auto relative">
+          <div className={listed ? "lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:grid-rows-[auto_1fr] lg:min-h-full" : ""}>
+            <div className="px-5 pt-5 pb-6 space-y-5">
+              {resolving && !companyData && <p className="text-sm text-ast-muted">Loading {companyName}...</p>}
+              {!resolving && !companyData && <p className="text-sm text-ast-muted">AST has no page for &quot;{companyName}&quot; yet.</p>}
+              {companyData && !listed && (
+                <div className="space-y-2" data-testid="drawer-unlisted">
+                  {companyData.segment && !companyData.description && (
+                    <div className="text-ast-muted text-xs uppercase tracking-wide">{companyData.segment}</div>
+                  )}
+                  {parent ? (
+                    <div className="text-sm text-ast-text">
+                      Subsidiary of{" "}
+                      <button type="button" onClick={() => openCompanyDrawer(parent.entity.canonical_name)} className="text-ast-accent hover:underline">
+                        {parent.entity.canonical_name}
+                      </button>
+                      . Stock data, if any, is on the parent&apos;s page.
+                    </div>
+                  ) : (
+                    !companyData.is_public && <div className="text-sm text-ast-muted">Private company, so no share price</div>
+                  )}
+                  {companyData.ir_url && (
+                    <a
+                      href={companyData.ir_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-block text-xs text-ast-accent hover:underline"
+                    >
+                      Company website ↗
+                    </a>
+                  )}
                 </div>
               )}
+              {companyData && <CompanyNews key={companyData.id} news={news} onRetry={news.retry} />}
+            </div>
 
-              {/* Chart section */}
-              <div className="px-5 py-4 border-b border-ast-border order-4 sm:order-3" data-testid="drawer-chart-section">
+            {listed && (
+              <div
+                className="px-5 py-5 border-t border-ast-border lg:border-t-0 lg:border-l lg:col-start-2 lg:row-start-1 lg:row-span-2"
+                data-testid="drawer-chart-section"
+              >
+                <div className="flex items-baseline justify-between mb-2">
+                  <h3 className="text-xs text-ast-accent uppercase font-semibold">Price, {RANGE_CONFIG[chartRange].title}</h3>
+                  {rangeReturn !== null && !loading && (
+                    <span className={`text-xs ${rangeReturn >= 0 ? "text-ast-mint" : "text-ast-pink"}`} data-testid="drawer-range-return">
+                      {rangeReturn >= 0 ? "+" : ""}
+                      {rangeReturn.toFixed(1)}%
+                    </span>
+                  )}
+                </div>
                 {/* The chart fills this box, so it can't overflow and overlay
-                    the range buttons below (that swallowed clicks). Shorter on
-                    phones so the coverage list isn't pushed off the screen. */}
-                <div className="h-44 sm:h-80" data-testid="drawer-chart-box">
-                  <InteractiveChart 
-                    history={chartHistory} 
-                    isPositive={isPositive}
-                    currency={display.currency}
-                    previousClose={displayPreviousClose}
-                    newsItems={relatedItems}
+                    the range buttons below (that swallowed clicks). */}
+                <div className="relative h-44 sm:h-52" data-testid="drawer-chart-box">
+                  <InteractiveChart
+                    history={chartHistory}
+                    isPositive={(rangeReturn ?? 0) >= 0}
+                    previousClose={chartRange === "1d" ? displayPreviousClose : undefined}
+                    newsItems={chartStories}
                     isLoading={loading || pendingRange !== null}
                     onHover={(price, date) => {
                       setHoverPrice(price);
                       setHoverDate(date);
                     }}
                   />
+                  {closes.length > 1 && (
+                    <>
+                      <span className="pointer-events-none absolute right-0 top-0 text-[11px] text-ast-muted">
+                        High {formatCurrency(Math.max(...closes), display.currency)}
+                      </span>
+                      <span className="pointer-events-none absolute right-0 bottom-0 text-[11px] text-ast-muted">
+                        Low {formatCurrency(Math.min(...closes), display.currency)}
+                      </span>
+                    </>
+                  )}
                 </div>
-                
-                {/* Range selector - minimal text style */}
-                <div className="flex justify-end gap-1 mt-3 text-xs">
+                {chartHistory.length > 1 && (
+                  <div className="mt-1 flex justify-between text-[11px] text-ast-muted">
+                    <span>{formatChartDate(chartHistory[0].date, chartRange)}</span>
+                    {chartStories.length > 0 && (
+                      <span>
+                        <span aria-hidden="true" className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-amber-400 align-middle" />
+                        stories
+                      </span>
+                    )}
+                    {chartHistory[0].date !== chartHistory[chartHistory.length - 1].date && (
+                      <span>{formatChartDate(chartHistory[chartHistory.length - 1].date, chartRange)}</span>
+                    )}
+                  </div>
+                )}
+
+                <div className="mt-2 flex justify-between text-xs">
                   {(Object.keys(RANGE_CONFIG) as ChartRange[]).map((r) => (
                     <button
                       key={r}
+                      type="button"
+                      aria-pressed={chartRange === r}
                       onClick={() => handleRangeChange(r)}
                       disabled={loading}
-                      className={`px-2 py-1 rounded transition-colors ${
-                        chartRange === r 
-                          ? "text-ast-accent font-semibold" 
+                      className={`min-h-11 flex-1 rounded transition-colors lg:min-h-8 ${
+                        chartRange === r
+                          ? "text-ast-accent font-semibold"
                           : "text-ast-muted hover:text-ast-text"
                       } ${loading ? "opacity-50 cursor-not-allowed" : ""}`}
                     >
@@ -1065,62 +1108,27 @@ export function DrawerContent({ companyName, companyData, onClose }: DrawerConte
                     </button>
                   ))}
                 </div>
-                
-                {/* Scroll hint */}
-                {relatedItems.length > 0 && (
-                  <div className="hidden sm:block text-[10px] text-ast-muted text-center mt-2">
-                    ↓ Recent Coverage
+
+                {(companyData?.ir_url || companyData?.sec_url) && (
+                  <div className="mt-3 flex gap-4 text-xs">
+                    {companyData.ir_url && (
+                      <a href={companyData.ir_url} target="_blank" rel="noopener noreferrer" className="py-2 text-ast-muted hover:text-ast-accent">
+                        Investor relations ↗
+                      </a>
+                    )}
+                    {companyData.sec_url && (
+                      <a href={companyData.sec_url} target="_blank" rel="noopener noreferrer" className="py-2 text-ast-muted hover:text-ast-accent">
+                        SEC filings ↗
+                      </a>
+                    )}
                   </div>
                 )}
               </div>
-
-              {/* Links */}
-              {companyData.ir_url && (
-                <div className="px-5 py-3 border-b border-ast-border flex gap-2 order-5 sm:order-4">
-                  <a href={companyData.ir_url} target="_blank" rel="noopener noreferrer" className="flex-1 px-3 py-2 bg-ast-surface border border-ast-border rounded text-xs text-ast-muted hover:text-ast-accent text-center transition-colors">
-                    📊 Investor Relations
-                  </a>
-                  {companyData.sec_url && (
-                    <a href={companyData.sec_url} target="_blank" rel="noopener noreferrer" className="flex-1 px-3 py-2 bg-ast-surface border border-ast-border rounded text-xs text-ast-muted hover:text-ast-accent text-center transition-colors">
-                      📄 SEC Filings
-                    </a>
-                  )}
-                </div>
-              )}
-            </>
-          )}
-
-          {earningsTicker && <CompanyEarningsChanges ticker={earningsTicker} />}
-
-          {/* Coverage — always shown, outside both branches */}
-          <div className="px-5 py-4 order-3 sm:order-5 border-b border-ast-border sm:border-b-0" data-testid="drawer-coverage">
-            <div className="text-xs text-ast-accent uppercase font-semibold mb-3">
-              Recent Coverage ({relatedItems.length})
-              {relatedItems.length > 0 && companyData?.ticker && (
-                <span className="text-ast-muted font-normal ml-2">· shown on chart</span>
-              )}
-            </div>
-            {relatedItems.length === 0 ? (
-              <p className="text-ast-muted text-xs">No recent coverage found.</p>
-            ) : (
-              <div className="space-y-3">
-                {relatedItems.map((item) => (
-                  <a key={item.id} href={item.url} data-story="company" target="_blank" rel="noopener noreferrer" className="block group">
-                    <div className="flex items-start gap-2">
-                      <span className="w-2 h-2 rounded-full bg-amber-400 mt-1.5 flex-shrink-0" />
-                      <div>
-                        <p className="text-xs text-ast-text group-hover:text-ast-accent line-clamp-2">{item.title}</p>
-                        <div className="flex items-center gap-2 mt-1">
-                          <span className="text-[10px] text-ast-muted">{item.sources?.name}</span>
-                          <span className="text-[10px] text-ast-muted">{getHoursAgo(item.published_at)}</span>
-                        </div>
-                      </div>
-                    </div>
-                  </a>
-                ))}
-              </div>
             )}
+
+            {earningsTicker && <CompanyEarningsChanges ticker={earningsTicker} />}
           </div>
+          <div className="h-12" aria-hidden="true" />
         </div>
         {/* Outside the scroller, so it stays at the bottom edge instead of
             scrolling up across the text. */}
@@ -1134,6 +1142,7 @@ export function CompanyDrawerPortal() {
   const [selectedCompany, setSelectedCompany] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
   const [companyData, setCompanyData] = useState<EntityData | null>(null);
+  const [resolving, setResolving] = useState(true);
 
   useEffect(() => {
     setMounted(true);
@@ -1153,9 +1162,21 @@ export function CompanyDrawerPortal() {
   }, []);
 
   useEffect(() => {
-    if (!selectedCompany) { setCompanyData(null); return; }
+    // Clear the last company first, and drop an answer that arrives after the
+    // reader has moved on to another one.
+    setCompanyData(null);
+    if (!selectedCompany) return;
+    let current = true;
+    setResolving(true);
     track("company_opened", { company: selectedCompany });
-    fetchEntityByAlias(selectedCompany).then(setCompanyData);
+    fetchEntityByAlias(selectedCompany).then((data) => {
+      if (!current) return;
+      setCompanyData(data);
+      setResolving(false);
+    });
+    return () => {
+      current = false;
+    };
   }, [selectedCompany]);
 
   if (!mounted || !selectedCompany) return null;
@@ -1164,6 +1185,7 @@ export function CompanyDrawerPortal() {
     <DrawerContent
       companyName={selectedCompany}
       companyData={companyData}
+      resolving={resolving}
       onClose={() => setSelectedCompany(null)}
     />,
     document.body

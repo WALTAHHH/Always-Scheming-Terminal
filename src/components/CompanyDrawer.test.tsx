@@ -224,9 +224,9 @@ describe("CompanyDrawer private-entity handling (AST t_64cba19d — EA went priv
   });
 
   it("renders the private annotation instead of the price view for a private entity", () => {
-    expect(source).toContain("!companyData.ticker || companyData.is_public === false ? (");
+    expect(source).toContain("!!companyData?.ticker && companyData.is_public !== false");
     const html = render(privateWithStaleTicker);
-    expect(html).toContain("Private company — no public market data");
+    expect(html).toContain("Private company, so no share price");
   });
 
   it("still shows the ticker header for a public entity", () => {
@@ -234,7 +234,7 @@ describe("CompanyDrawer private-entity handling (AST t_64cba19d — EA went priv
     // React inserts `<!-- -->` between adjacent text nodes, so assert on the parts.
     expect(html).toContain("ACME");
     expect(html).toContain("NASDAQ");
-    expect(html).not.toContain("Private company — no public market data");
+    expect(html).not.toContain("Private company, so no share price");
   });
 });
 
@@ -266,7 +266,7 @@ describe("CompanyDrawer 'Show in USD' toggle (t_4ced94a8)", () => {
     // Chart history is converted before it reaches the chart.
     expect(source).toContain("close: h.close * rate");
     expect(source).toContain("history={chartHistory}");
-    expect(source).toContain("currency={display.currency}");
+    expect(source).toContain("Math.max(...closes), display.currency)");
   });
 
   it("disables the switch when no FX rate is available", () => {
