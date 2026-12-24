@@ -4,7 +4,8 @@ import type { Database } from '@/lib/database.types';
 import { requireApiKey } from '@/lib/api-auth';
 import { isDemoKeyOwner } from '@/lib/api-keys-shared';
 import { BRIEF_LIMIT_ERROR, countBrief, tooManyRequests } from '@/lib/api-limits';
-import { BRIEF_MODEL, briefSources, retrieveBriefArticles, synthesizeBrief } from '@/lib/brief';
+import { parseIsoDate } from '@/lib/api-params';
+import { answerBrief } from '@/lib/brief';
 
 export const runtime = 'nodejs';
 
@@ -37,6 +38,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: `limit must be a whole number of at least 1 (values above 20 are capped); got ${JSON.stringify(limit)}` }, { status: 400 });
   }
 
+  const from = parseIsoDate('date_from', date_from == null ? null : String(date_from));
+  if (!from.ok) return NextResponse.json({ error: from.error }, { status: 400 });
+
   // Counted once the request is valid and before anything is spent.
   const allowance = await countBrief(auth);
   if (!allowance.ok) return tooManyRequests(BRIEF_LIMIT_ERROR, allowance.retryAfter);
@@ -44,16 +48,7 @@ export async function POST(request: Request) {
   const supabase = createClient<Database>(supabaseUrl, supabaseKey);
   const k = Math.min(limit, 20);
 
-  const articles = await retrieveBriefArticles(supabase, { query, k, date_from, entity });
-
-  const synthesis = await synthesizeBrief(query, articles);
-  if (!synthesis.ok) {
-    return NextResponse.json({ error: synthesis.error }, { status: synthesis.status });
-  }
-
-  return NextResponse.json({
-    brief: synthesis.text,
-    sources: briefSources(articles),
-    model: BRIEF_MODEL,
-  });
+  const result = await answerBrief(supabase, { query, k, date_from: from.value ?? undefined, entity });
+  if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+  return NextResponse.json(result.answer);
 }

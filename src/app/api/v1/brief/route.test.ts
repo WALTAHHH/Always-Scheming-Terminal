@@ -74,8 +74,16 @@ describe('POST /api/v1/brief', () => {
     const res = await ask();
     expect(res.status).toBe(200);
     const json = await res.json();
-    expect(json.brief).toMatch(/no items that match/);
-    expect(json.sources).toEqual([]);
+    expect(json).toMatchObject({ status: 'no_match', sources: [], closest: [] });
+    expect(json.brief).toMatch(/nothing close to this question/);
+  });
+
+  it('answers 400 for a date_from that is not a date, before spending anything', async () => {
+    mocks.owner = 'user:11111111-1111-1111-1111-111111111111';
+    const res = await POST(new Request('http://x/api/v1/brief', { method: 'POST', body: JSON.stringify({ query: 'q', date_from: 'last week' }) }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/date_from must be an ISO date/);
+    expect(mocks.embed).not.toHaveBeenCalled();
   });
 
   it('returns an error status, not an error dressed as a brief, when the model is unavailable', async () => {

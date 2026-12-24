@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { loadStorySizes, shapeSignals, SIGNAL_SELECT, type RawSignalRow } from "@/lib/signals-api";
 import { requireSignalAccess } from "@/lib/api-auth";
-import { RECENT_ONLY_NOTICE, recentStart } from "@/lib/api-limits";
+import { hiddenRange, recentOnlyNotice, recentStart } from "@/lib/api-limits";
 import { parseLimit, parseSignalType } from "@/lib/api-params";
 
 export const runtime = "nodejs";
@@ -35,7 +35,8 @@ export async function GET(request: Request) {
     .gte("investment_relevance_score", minScore);
 
   if (signalType) query = query.eq("signal_type", signalType);
-  if (since) query = query.gte("content.published_at", since);
+  // Without their own key, older rows are read too, only to count them in the notice.
+  if (since && !access.recentOnly) query = query.gte("content.published_at", since);
   if (until) query = query.lte("content.published_at", until);
 
   const { data: signalsData, error: signalsError } = await query
@@ -50,9 +51,14 @@ export async function GET(request: Request) {
   const storySizes = await loadStorySizes(supabase, rows);
   const signalsWithDetails = shapeSignals(rows, { company, since, until, storySizes });
 
+  const hidden = access.recentOnly ? hiddenRange(sinceParam) : null;
+  const older = hidden
+    ? shapeSignals(rows, { company, since: hidden.from, until: until && Date.parse(until) < Date.parse(hidden.before) ? until : hidden.before }).length
+    : 0;
+
   return NextResponse.json({
     signals: signalsWithDetails,
     count: signalsWithDetails.length,
-    ...(access.recentOnly ? { notice: RECENT_ONLY_NOTICE } : {}),
+    ...(access.recentOnly ? { notice: recentOnlyNotice(older, true) } : {}),
   });
 }

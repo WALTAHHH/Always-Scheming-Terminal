@@ -1,0 +1,23 @@
+# 030: Say why there is no answer
+
+Date: 2026-12-24. Matt asked for better feedback than "no match": close stories, stories outside the date range, stories the caller has no access to.
+
+## Context
+Since decision 024 a brief with no close sources gave one message for every case. An agent had to read the text to learn that nothing was found, and could not tell "not covered" from "covered, but before your date_from". The demo key's 7-day notice never said whether anything older matched.
+
+## Decision
+- Every brief carries a `status`: `answered`, `not_answered`, `outside_dates`, `outside_company` or `no_match`. `brief` stays plain text a person can read.
+- With no close sources, the search runs again without `date_from`, then without `entity`. Up to 3 stories it finds go in `closest`, with titles and dates in the text. No model call is made.
+- When sources are close but do not answer the question, the model says so on its first line, which becomes `not_answered`. The text says what the sources do cover.
+- Callers without their own key are told how many older stories or signals match, not which. Signals say "at least", because only the rows read are counted.
+- A `date_from` that is not a date is an error, not an empty answer.
+
+## Alternatives
+- Writing the brief from the older stories anyway: the caller asked for a period, and the answer would look current.
+- Listing near misses below the cutoff: for a question AST does not cover they are noise (decision 024).
+- Naming a paid plan: none is on sale (decision 026). The notice can name one once limits follow the plan.
+
+## Consequences
+- An empty brief costs one or two more searches, no more model calls. It still counts toward the 50 a day.
+- `not_answered` depends on the model following the instruction. If it does not, the status is `answered` and the text still says what is missing.
+- When the question cannot be embedded, there is no second search.

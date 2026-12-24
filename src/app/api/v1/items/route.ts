@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { requireApiKey } from "@/lib/api-auth";
 import { isDemoKeyOwner } from "@/lib/api-keys-shared";
-import { RECENT_ONLY_NOTICE, recentStart } from "@/lib/api-limits";
+import { hiddenRange, recentOnlyNotice, recentStart } from "@/lib/api-limits";
 import { parseLimit, parseSignalType } from "@/lib/api-params";
 import {
   encodeItemsCursor,
@@ -79,9 +79,9 @@ export async function GET(request: Request) {
   // The filters every page shares. `total` counts them without the cursor,
   // so it is the same on every page of one listing.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const applyFilters = (query: any) => {
+  const applyFilters = (query: any, from: string | null = dateFrom) => {
     if (sourceId) query = query.eq("source_id", sourceId);
-    if (dateFrom) query = query.gte("published_at", dateFrom);
+    if (from) query = query.gte("published_at", from);
     if (dateTo) query = query.lte("published_at", dateTo);
     if (signalType) query = query.eq("signals.signal_type", signalType);
     if (minImportance !== null) query = query.gte("importance_score", minImportance);
@@ -104,7 +104,7 @@ export async function GET(request: Request) {
     pageQuery = pageQuery.or(itemsCursorFilter(cursor));
   }
 
-  const totalQuery = applyFilters(
+  const countQuery = () =>
     supabase
       .from("content")
       .select(
@@ -112,10 +112,12 @@ export async function GET(request: Request) {
           .filter(Boolean)
           .join(", "),
         { count: "exact", head: true }
-      )
-  );
+      );
+  // What the demo key cannot see: counted for the notice, never returned.
+  const hidden = recentOnly ? hiddenRange(searchParams.get("date_from")) : null;
+  const hiddenQuery = hidden ? applyFilters(countQuery(), hidden.from).lt("published_at", hidden.before) : null;
 
-  const [page, totalResult] = await Promise.all([pageQuery, totalQuery]);
+  const [page, totalResult, hiddenResult] = await Promise.all([pageQuery, applyFilters(countQuery()), hiddenQuery]);
 
   if (page.error) {
     return NextResponse.json({ error: page.error.message }, { status: 500 });
@@ -147,6 +149,6 @@ export async function GET(request: Request) {
     count: data.length,
     total: totalResult.count ?? 0,
     next_cursor: nextCursor,
-    ...(recentOnly ? { notice: RECENT_ONLY_NOTICE } : {}),
+    ...(recentOnly ? { notice: recentOnlyNotice(hiddenResult?.count ?? 0) } : {}),
   });
 }

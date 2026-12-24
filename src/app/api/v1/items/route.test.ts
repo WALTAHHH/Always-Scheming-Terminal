@@ -5,6 +5,7 @@ const m = vi.hoisted(() => ({
   select: "" as string,
   calls: [] as Array<[string, ...unknown[]]>,
   data: [] as unknown[],
+  count: 0,
 }));
 
 vi.mock("@/lib/api-auth", () => ({ requireApiKey: async () => ({ ok: true, keyId: "k", owner: m.owner }) }));
@@ -23,7 +24,7 @@ vi.mock("@supabase/supabase-js", () => ({
         if (!opts?.head) m.select = s;
         return b;
       };
-      b.then = (resolve: (v: unknown) => void) => resolve({ data: m.data, error: null });
+      b.then = (resolve: (v: unknown) => void) => resolve({ data: m.data, count: m.count, error: null });
       return b;
     },
   }),
@@ -59,7 +60,7 @@ describe("GET /api/v1/items", () => {
       m.calls = [];
       const res = await get(qs);
       expect((await res.json()).notice).toMatch(/last 7 days/);
-      const from = m.calls.filter((c) => c[0] === "gte" && c[1] === "published_at");
+      const from = m.calls.filter((c) => c[0] === "gte" && c[1] === "published_at" && c[2] !== "2020-01-01T00:00:00.000Z");
       // The page and the total are both bounded.
       expect(from, qs).toHaveLength(2);
       for (const c of from) expect(Math.abs(Date.parse(c[2] as string) - weekAgo)).toBeLessThan(5000);
@@ -126,5 +127,18 @@ describe("GET /api/v1/items", () => {
   it("has no theme embed without the filter", async () => {
     await get("");
     expect(m.select).not.toContain("theme_tag");
+  });
+
+  it("tells the demo key how many older stories match", async () => {
+    m.owner = "public";
+    m.count = 12;
+    expect((await (await get("?date_from=2026-01-01")).json()).notice).toMatch(/12 older ones match too: use your own API key/);
+    expect(m.calls).toContainEqual(["gte", "published_at", "2026-01-01T00:00:00.000Z"]);
+    expect(m.calls.filter((c) => c[0] === "lt")).toHaveLength(1);
+    // Asked for the last day only: nothing is hidden.
+    m.calls = [];
+    const body = await (await get(`?date_from=${new Date(Date.now() - 86_400_000).toISOString()}`)).json();
+    expect(body.notice).not.toMatch(/older one/);
+    expect(m.calls.some((c) => c[0] === "lt")).toBe(false);
   });
 });
