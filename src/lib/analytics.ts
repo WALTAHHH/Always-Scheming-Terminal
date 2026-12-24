@@ -6,6 +6,8 @@ import posthog from "posthog-js";
  * by name. Properties never carry what someone typed, an email or a key.
  */
 export type AnalyticsEvents = {
+  access_requested: { from: "sign-in" | "api-explorer" };
+  account_created: { how: "code" | "invite" };
   story_opened: { from: StoryPlace };
   company_opened: { company: string };
   filter_saved: { saved_count: number };
@@ -15,7 +17,7 @@ export type AnalyticsEvents = {
   plan_interest: { plan: string; billing: "monthly" | "yearly"; from: string };
 };
 
-const STORY_PLACES = ["feed", "signals", "company", "alert"] as const;
+const STORY_PLACES = ["feed", "signals", "company", "alert", "watch"] as const;
 export type StoryPlace = (typeof STORY_PLACES)[number];
 
 let started = false;
