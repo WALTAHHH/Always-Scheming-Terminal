@@ -9,31 +9,50 @@ const PIKMIN = "Pikmin 4 is one of Nintendo’s best Switch games, and it’s $2
 describe("isStoreDeal", () => {
   it.each([
     PIKMIN,
-    "This Relaxing, Meditative VR Game Where You Explore Serene Scenes Is on Sale",
-    "Steam’s Winter Sale is a great chance to grab some of our favorite games of 2026",
     "Fanatical’s Winter Sale continues this week, with discounts of up to 63% off PlayStation games on PC",
     "PS5 Pro hits a record-low price at $100 off",
     "Physical copies of Zelda: Tears of the Kingdom are $20 off",
     "Steam Winter Sales up to 90% off",
+    "Capcom classics are half off this weekend",
     "Save $50 on the Meta Quest 3S",
     "The best Black Friday Switch 2 deals",
     "Metroid Prime 4 drops to its lowest price ever",
+    "Meta Quest 3S returns to its all-time low price",
   ])("is a deal: %s", (title) => expect(isStoreDeal(title)).toBe(true));
 
   it.each([
+    // Sales figures
     "GTA 6 tops Newzoo's November console revenue and MAU charts after 12 days on sale",
     "Console sales fall 12% in November",
     "Valve reports Steam sales up 20% after discounts",
     "PS5 discount drives record Black Friday console sales",
     "Pokémon TCG Pocket revenue drops 60% off peak",
-    "Unity shares hit an all-time low of $11",
-    "Epic takes 12% off its store fees for developers",
-    "Sony raises PS5 price by $50",
-    "Microsoft cuts Xbox Series X price by $100",
+    "Black Friday deals lift PS5 to top US console, Circana says",
+    "PlayStation Black Friday sale helps PS5 outsell Xbox 3 to 1",
+    "Holiday sale season weakest since 1995 for consoles, Circana says",
+    "Steam Winter Sale drives 30% jump in spending",
+    // Cost cuts, deals between companies, share prices
+    "Epic lays off 1,000 staff in bid to save $500 million",
+    "EA expects to save $700 million a year after $55bn buyout",
+    "Unity to save 10% of costs in restructuring",
+    "Early-stage gaming deals fall 30% in Q4",
+    "Best year for gaming M&A deals since 2022",
     "UK filings reveal VC payday from $2.4bn Dream Games stake sale",
-    "Esports Foundation pens Roblox deal to bring Rivals to the Esports Nations Cup",
     "Ubisoft puts its Toronto studio up for sale",
-    "GameMaker lays off staff as it changes its business model",
+    "Unity shares hit an all-time low of $11",
+    "Take-Two falls 8% off its highs after GTA 6 delay",
+    "Roblox trades 40% off its peak",
+    "Ubisoft market cap falls to all-time low of €600 million",
+    "CD Projekt falls to lowest price in two years",
+    // Launches, platform prices and regulators
+    "Steam Machine goes on sale for $799",
+    "Nintendo Switch 2 goes on sale at $449.99",
+    "Grand Theft Auto 6 is now on sale",
+    "Sony takes $50 off PS5 in permanent US price cut",
+    "Microsoft cuts Xbox Series X price by $100",
+    "Epic takes 12% off its store fees for developers",
+    "UK's CMA probes Nintendo over discounts on eShop",
+    "Valve sued over discounts on Steam keys",
   ])("is news: %s", (title) => expect(isStoreDeal(title)).toBe(false));
 });
 

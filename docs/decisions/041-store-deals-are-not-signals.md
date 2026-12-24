@@ -7,9 +7,9 @@ Date: 2026-12-24. Matt saw "Pikmin 4 is one of Nintendo's best Switch games, and
 - Decision 036 drops `sales` from deals when an item is tagged. This item was tagged an hour before that change, and nothing after tagging checked for deals.
 
 ## Decision
-- `isStoreDeal` (`src/lib/store-deal.ts`) recognises a deal by its title: a price or percentage off, "is on sale", seasonal sales, lowest prices, deal lists. Titles that also report sales figures, shares, fees or a legal case are news.
+- `isStoreDeal` (`src/lib/store-deal.ts`) recognises a clear offer by its title: a price or percentage off, "save $50 on", a lowest price, a list of best deals. Titles that also use words of business news (revenue, costs, shares, layoffs, fees, a price cut, a lawsuit) are news. A wrong match would hide a real story, so launches ("goes on sale for $799") and vague deals ("is on sale") are left to the prompt.
 - A deal is scored as commentary, which caps it at 0.35, below the 0.4 a signal needs. This holds for ingest and the daily extraction. The prompt also says so, for deals the title does not give away.
-- Stored signals from deals are left out wherever signals are shown: the site, REST, MCP, the company drawer and company watch. Nothing is deleted.
+- Stored signals from deals are left out of the signals list on the site, REST and MCP, the company drawer, company watch and the new-stories feed for agents. Nothing is deleted.
 - The tagger uses the same rule to keep `sales` for sales figures.
 
 ## Alternatives
@@ -17,8 +17,9 @@ Date: 2026-12-24. Matt saw "Pikmin 4 is one of Nintendo's best Switch games, and
 - Removing the `sales` category: sales figures would stop becoming signals.
 
 ## Measured
-356 different live titles from 17 to 24 December: 6 match. Five are store deals; one is a conference ticket offer ("save up to £150"), which is not a signal either. No news title matched.
+356 different live titles from 17 to 24 December: 3 match, all store deals. Three other deals are left to the prompt. No news title matched, nor did 29 news headlines written to look like deals, many of them wrongly caught by a first, broader version.
 
 ## Consequences
 - A deal whose title hides it ("our favorite on-sale gifts") depends on the prompt, which could not be tested against the live model.
+- An item that already has such a signal still carries it where items are read with their signals attached: `/api/v1/items`, brief sources and the RSS feed.
 - Deals stay in the news feed.

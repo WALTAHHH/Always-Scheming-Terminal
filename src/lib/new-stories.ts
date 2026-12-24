@@ -11,6 +11,7 @@
 import { recentCutoff } from "./api-limits";
 import { parseIsoDate, type ParamResult } from "./api-params";
 import { loadStorySizes, type RawSignalRow } from "./signals-api";
+import { isStoreDeal } from "./store-deal";
 
 /**
  * Items wait this long before they are reported. Tags, story grouping and
@@ -201,7 +202,7 @@ export async function findNewStories(
       ...new Set(reports.flatMap((r) => r.content_tags ?? []).filter((t) => t.dimension === dimension).map((t) => t.value)),
     ];
     const signal = reports
-      .flatMap((r) => r.signals ?? [])
+      .flatMap((r) => (isStoreDeal(r.title ?? "") ? [] : r.signals ?? []))
       .sort((a, b) => b.investment_relevance_score - a.investment_relevance_score)[0];
     const scores = reports.flatMap((r) => (r.importance_score === null ? [] : [r.importance_score]));
     return {
