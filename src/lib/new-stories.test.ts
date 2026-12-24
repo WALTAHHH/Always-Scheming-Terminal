@@ -105,6 +105,16 @@ describe("findNewStories", () => {
     expect(titles(await run({ cursor: second.result.cursor }))).toEqual(["Story 3"]);
   });
 
+  it("does not pass on a stored signal from a store deal", async () => {
+    const signals = [{ signal_type: "macro", summary: "s", investment_relevance_score: 0.48 }];
+    rows = [
+      item(1, "2026-12-24T08:00:00Z", { title: "Pikmin 4 is $20 off", signals }),
+      item(2, "2026-12-24T08:01:00Z", { title: "Console sales fall 12%", signals }),
+    ];
+    const { result } = await run({ since: "2026-12-24" });
+    expect(result.stories.map((s) => s.signal?.signal_type ?? null)).toEqual([null, "macro"]);
+  });
+
   it("makes one entry of several reports, led by the first published", async () => {
     const company = (value: string) => [{ dimension: "company", value, entity_id: value }];
     rows = [

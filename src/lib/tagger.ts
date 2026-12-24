@@ -1,3 +1,4 @@
+import { isStoreDeal } from './store-deal';
 import { createWordBoundaryRegex } from './utils';
 
 /**
@@ -437,13 +438,9 @@ function withoutRegulators(companies: string[]): string[] {
   return companies.filter((c) => typeof c !== "string" || !REGULATORS.has(c.trim().toLowerCase()));
 }
 
-/** Titles that offer a store discount. The model calls some of these `sales`, though the prompt says not to. */
-const STORE_DISCOUNT = /(?:[$£€]\d[\d.,]*|\d+%)\s+off\b|\bdiscount(?:s|ed)?\b/i;
-/** Unless the title also reports how something sold. */
-const SALES_FIGURES = /\b(?:revenues?|record(?![-\s]+low)|(?:million|sold)\b.*\b(?:copies|units)|(?:copies|units) sold|(?:sales|spending) (?:up|down|ris|rose|fall|fell|grow|grew|jump|drop|surg)\w*)\b/i;
-
-function withoutDiscountSales(title: string, categories: string[]): string[] {
-  return STORE_DISCOUNT.test(title) && !SALES_FIGURES.test(title) ? categories.filter((c) => c !== "sales") : categories;
+/** The model calls some store deals `sales`, though the prompt says not to. */
+function withoutDealSales(title: string, categories: string[]): string[] {
+  return isStoreDeal(title) ? categories.filter((c) => c !== "sales") : categories;
 }
 
 /** Keeps only theme slugs the tagger may return, lowercased and deduplicated. */
@@ -528,7 +525,7 @@ export async function tagItemWithAIDetailed(
         ? keepKnown(parsed.themes, [...AI_THEMES, ...Object.keys(custom.themes)])
         : keepKnownAIThemes(parsed.themes),
       platform: keepKnown(parsed.platforms, Object.keys(AI_PLATFORM_MEANINGS)),
-      category: withoutDiscountSales(
+      category: withoutDealSales(
         title,
         keepKnown(parsed.categories, [...Object.keys(AI_CATEGORY_MEANINGS), ...Object.keys(custom?.categories ?? {})])
       ),

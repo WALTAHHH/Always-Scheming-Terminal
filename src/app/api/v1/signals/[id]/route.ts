@@ -40,5 +40,7 @@ async function handleGet(
 
   // The same fields as the list.
   const [signal] = shapeSignals([row], { storySizes: await loadStorySizes(supabase, [row]) });
+  // Left out of the list, so not served here either (a store deal).
+  if (!signal) return NextResponse.json({ error: "Signal not found" }, { status: 404 });
   return NextResponse.json(signal);
 }
