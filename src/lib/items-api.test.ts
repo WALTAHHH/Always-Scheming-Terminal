@@ -61,6 +61,12 @@ describe("parseMinImportance", () => {
 });
 
 describe("parseTheme", () => {
+  it("accepts themes an admin added, and lists them when a theme is unknown", () => {
+    expect(parseTheme("dev-tools", ["dev-tools"])).toEqual({ ok: true, value: "dev-tools" });
+    expect(parseTheme("dev-tools").ok).toBe(false);
+    const r = parseTheme("nope", ["dev-tools"]);
+    if (!r.ok) expect(r.error).toContain("dev-tools");
+  });
   it("accepts rule and frontier themes, case-insensitively", () => {
     expect(parseTheme("world-models")).toEqual({ ok: true, value: "world-models" });
     expect(parseTheme("ESPORTS")).toEqual({ ok: true, value: "esports" });

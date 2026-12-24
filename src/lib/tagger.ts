@@ -339,21 +339,34 @@ export const AI_CATEGORY_MEANINGS: Record<string, string> = {
   opinion: "an opinion, column, review or analysis piece",
 };
 
+/**
+ * Themes and categories an admin added in Admin > Tags (custom_tags table,
+ * decision 028), slug -> one-line meaning. Callers load them with
+ * getActiveTaxonomy() in custom-tags.ts.
+ */
+export interface CustomTaxonomy {
+  themes: Record<string, string>;
+  categories: Record<string, string>;
+}
+
 /** The AI tagging prompt. Frontier themes, platforms and categories come with what they mean. */
-export function buildAITagPrompt(title: string, excerpt: string): string {
+export function buildAITagPrompt(title: string, excerpt: string, custom?: CustomTaxonomy): string {
   const meanings = (m: Record<string, string>) =>
     Object.entries(m)
       .map(([slug, meaning]) => `- ${slug}: ${meaning}`)
       .join("\n");
+  const customThemes = Object.keys(custom?.themes ?? {}).length
+    ? `Editor-added themes (use one only when the article is mainly about it):\n${meanings(custom!.themes)}\n`
+    : "";
   return `Extract gaming industry tags from this article. Return JSON only, no markdown.
 Format: {"companies":["Company Name"],"themes":["theme-slug"],"platforms":["platform"],"categories":["category"]}
 Valid themes: ${AI_THEMES.filter((t) => !(t in FRONTIER_THEMES)).join(", ")}
 Frontier themes (use one only when the article is mainly about it, not when a word merely appears):
 ${meanings(FRONTIER_THEMES)}
-Platforms (each the article's games, products or business are on):
+${customThemes}Platforms (each the article's games, products or business are on):
 ${meanings(AI_PLATFORM_MEANINGS)}
 Categories (the kind of story, when one fits):
-${meanings(AI_CATEGORY_MEANINGS)}
+${meanings({ ...AI_CATEGORY_MEANINGS, ...(custom?.categories ?? {}) })}
 Only include what's clearly mentioned or clearly what the article is about. Empty arrays if none found.
 
 Title: ${title}
@@ -399,7 +412,11 @@ const TIMED_OUT = Symbol("timeout");
  * Augments rule-based tags with companies/themes the rules miss.
  * Requires GOOGLE_AI_API_KEY in env.
  */
-export async function tagItemWithAIDetailed(title: string, content: string | null): Promise<AITagResult> {
+export async function tagItemWithAIDetailed(
+  title: string,
+  content: string | null,
+  custom?: CustomTaxonomy
+): Promise<AITagResult> {
   const apiKey = process.env.GOOGLE_AI_API_KEY;
   if (!apiKey) {
     return { company: [], theme: [], error: "GOOGLE_AI_API_KEY is not set" };
@@ -407,7 +424,7 @@ export async function tagItemWithAIDetailed(title: string, content: string | nul
 
   const excerpt = content ? content.slice(0, 500) : "";
 
-  const prompt = buildAITagPrompt(title, excerpt);
+  const prompt = buildAITagPrompt(title, excerpt, custom);
 
   const call = async (): Promise<AITagResult> => {
     const response = await fetch(
@@ -434,9 +451,11 @@ export async function tagItemWithAIDetailed(title: string, content: string | nul
 
     return {
       company: Array.isArray(parsed.companies) ? parsed.companies : [],
-      theme: keepKnownAIThemes(parsed.themes),
+      theme: custom
+        ? keepKnown(parsed.themes, [...AI_THEMES, ...Object.keys(custom.themes)])
+        : keepKnownAIThemes(parsed.themes),
       platform: keepKnown(parsed.platforms, Object.keys(AI_PLATFORM_MEANINGS)),
-      category: keepKnown(parsed.categories, Object.keys(AI_CATEGORY_MEANINGS)),
+      category: keepKnown(parsed.categories, [...Object.keys(AI_CATEGORY_MEANINGS), ...Object.keys(custom?.categories ?? {})]),
       error: null,
     };
   };

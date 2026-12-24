@@ -219,6 +219,36 @@ export type Database = {
         }
         Relationships: []
       }
+      custom_tags: {
+        Row: {
+          id: string
+          dimension: string
+          slug: string
+          meaning: string
+          status: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          dimension: string
+          slug: string
+          meaning: string
+          status?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          dimension?: string
+          slug?: string
+          meaning?: string
+          status?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       earnings_comparisons: {
         Row: {
           id: string
@@ -740,7 +770,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      admin_rename_custom_tag: {
+        Args: { p_id: string; p_slug: string }
+        Returns: Json
+      }
+      admin_remove_custom_tag: {
+        Args: { p_id: string }
+        Returns: Json
+      }
     }
     Enums: {
       [_ in never]: never

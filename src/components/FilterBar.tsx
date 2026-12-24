@@ -197,20 +197,23 @@ export function FilterBar({
     Object.entries(tagCounts[dim] || {})
       .map(([value, count]) => ({ value, count }));
 
-  const categoryOptions: TagOption[] = ALL_CATEGORIES.map((cat) => ({
-    value: cat,
-    count: tagCounts.category?.[cat] || 0,
-  }));
+  // The fixed lists always show; any other value items carry (frontier
+  // themes from the AI tagger, tags added in Admin > Tags) shows once an item
+  // has it.
+  const withSeen = (fixed: readonly string[], dim: string): TagOption[] =>
+    [...new Set([...fixed, ...Object.keys(tagCounts[dim] || {})])].map((value) => ({
+      value,
+      count: tagCounts[dim]?.[value] || 0,
+    }));
+
+  const categoryOptions: TagOption[] = withSeen(ALL_CATEGORIES, "category");
 
   const platformOptions: TagOption[] = ALL_PLATFORMS.map((plat) => ({
     value: plat,
     count: tagCounts.platform?.[plat] || 0,
   }));
 
-  const themeOptions: TagOption[] = ALL_THEMES.map((theme) => ({
-    value: theme,
-    count: tagCounts.theme?.[theme] || 0,
-  }));
+  const themeOptions: TagOption[] = withSeen(ALL_THEMES, "theme");
 
   // Collapse duplicate publisher rows (same normalized name) into one entry
   // with the summed count, so the SOURCE facet never lists the same source

@@ -67,3 +67,36 @@ describe("mergeAITags", () => {
     expect(merged).toEqual({ category: ["release", "opinion"], platform: ["pc", "console"], theme: [], company: [] });
   });
 });
+
+describe("custom tags (Admin > Tags)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+  const custom = { themes: { "dev-tools": "Tools for developers" }, categories: { postmortem: "A look back at a launch" } };
+
+  it("go to the model with their meanings", () => {
+    const prompt = buildAITagPrompt("t", "e", custom);
+    expect(prompt).toContain("- dev-tools: Tools for developers");
+    expect(prompt).toContain("- postmortem: A look back at a launch");
+    expect(buildAITagPrompt("t", "e")).not.toContain("Editor-added");
+  });
+
+  it("are kept from the answer only when passed in", async () => {
+    vi.stubEnv("GOOGLE_AI_API_KEY", "test-key");
+    const answer = { companies: [], themes: ["dev-tools", "ai"], platforms: [], categories: ["postmortem"] };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(answer) }] } }] }),
+      }))
+    );
+    const withCustom = await tagItemWithAIDetailed("t", null, custom);
+    expect(withCustom.theme).toEqual(["dev-tools", "ai"]);
+    expect(withCustom.category).toEqual(["postmortem"]);
+    const without = await tagItemWithAIDetailed("t", null);
+    expect(without.theme).toEqual(["ai"]);
+    expect(without.category).toEqual([]);
+  });
+});

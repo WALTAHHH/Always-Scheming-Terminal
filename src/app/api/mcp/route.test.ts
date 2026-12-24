@@ -46,6 +46,7 @@ vi.mock("@supabase/supabase-js", () => ({
 }));
 
 import { POST } from "./route";
+import { clearTaxonomyCache } from "@/lib/custom-tags";
 
 async function rpc(method: string, params: Record<string, unknown> = {}) {
   const res = await POST(
@@ -66,6 +67,7 @@ const PERSONAL = "user:11111111-1111-1111-1111-111111111111";
 const roblox = { id: "rb", canonical_name: "Roblox", ticker: "RBLX", entity_aliases: [] };
 
 beforeEach(() => {
+  clearTaxonomyCache();
   mocks.embed.mockClear();
   mocks.tables = {};
   mocks.calls = [];
@@ -214,6 +216,16 @@ describe("MCP ast_get_items", () => {
     expect(select).toContain("origin_cluster_id");
     const items = JSON.parse(result.content[0].text);
     expect(items.map((i: { origin_cluster_id: string }) => i.origin_cluster_id)).toEqual(["c1", "c1"]);
+  });
+
+  it("accepts a theme an admin added in Admin > Tags", async () => {
+    mocks.tables = {
+      custom_tags: [{ id: "1", dimension: "theme", slug: "dev-tools", meaning: "Tools", status: "active" }],
+      content: [{ id: "c1", title: "Blender add-on", body: null, theme_tag: [{ value: "dev-tools" }] }],
+    };
+    const result = await callTool("ast_get_items", { theme: "dev-tools" });
+    expect(result.isError).toBeFalsy();
+    expect(mocks.calls).toContainEqual(["content", "eq", "theme_tag.value", "dev-tools"]);
   });
 
   it("rejects a theme it does not know", async () => {
