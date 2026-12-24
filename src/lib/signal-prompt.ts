@@ -9,6 +9,8 @@
  * first; the extractors switch to it after Matt has compared old and new.
  */
 
+import { isStoreDeal } from "./store-deal";
+
 export const SIGNAL_TYPES = [
   "acquisition",
   "fundraising",
@@ -102,12 +104,18 @@ export function titleFormat(title: string): ArticleFormat {
  * even if the model missed it. A commentary-looking title ("Interview: ...")
  * is not overridden when the model rated the news as confirmed, because such
  * titles sometimes carry real news ("Interview: Krafton CEO confirms buyback").
+ * A store deal always counts as commentary, so it scores too low to be stored.
  */
 export function withFormatBackstop(scored: ScoredSignal, title: string): ScoredSignal {
+  if (isStoreDeal(title)) return withFormat(scored, "commentary");
   const fromTitle = titleFormat(title);
   if (scored.factors.format !== "news" || fromTitle === "news") return scored;
   if (fromTitle === "commentary" && scored.factors.certainty >= 2) return scored;
-  const factors = { ...scored.factors, format: fromTitle };
+  return withFormat(scored, fromTitle);
+}
+
+function withFormat(scored: ScoredSignal, format: ArticleFormat): ScoredSignal {
+  const factors = { ...scored.factors, format };
   return { ...scored, factors, investment_relevance_score: computeRelevance(factors) };
 }
 
@@ -122,7 +130,7 @@ export const RELEVANCE_RUBRIC = `Rate how much this news matters to an investor 
 - listed_impact (0-3): how much could it move the share price of the most affected LISTED company? 0 = no listed company is materially affected (only private companies, or commentary). 1 = slight: relevant to a listed company but small next to its market cap. 2 = noticeable for that company, but probably not a share-price move on its own. 3 = likely to move the share price: guidance raised or cut, results far from expectations, an acquisition that is large next to the buyer's market cap or takes over a listed company, layoffs of 10% or more at a listed company, regulation or a platform change that hits the sector.
 - scale (0-3): who is involved? 0 = one small company. 1 = one mid-size company or a notable private studio. 2 = a major company (a top publisher, platform holder or one of the largest private studios). 3 = a whole segment or the sector.
 - certainty (0-2): 0 = rumour, speculation or opinion. 1 = reported by press, not confirmed. 2 = confirmed by the company, a filing or a regulator.
-- format: "news" if the article reports a new fact. "roundup" if it bundles several stories (a newsletter, weekly recap, "five things" list). "commentary" if it talks about news rather than reporting it: a podcast episode, interview, opinion, analysis, review, preview or feature. Rate the other factors for the underlying story anyway.
+- format: "news" if the article reports a new fact. "roundup" if it bundles several stories (a newsletter, weekly recap, "five things" list). "commentary" if it talks about news rather than reporting it: a podcast episode, interview, opinion, analysis, review, preview or feature. A store discount, deal or buying guide for shoppers is always "commentary", and its listed_impact is 0. Rate the other factors for the underlying story anyway.
 Use the market cap given below to judge size against the company.`;
 
 function describeCompany(c: CompanyContext): string {

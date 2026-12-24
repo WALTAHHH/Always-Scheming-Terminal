@@ -7,6 +7,7 @@
  */
 import { clusterItems } from "./cluster";
 import { sortSignalsByEventDate } from "./signals";
+import { isStoreDeal } from "./store-deal";
 import type { FeedItem } from "./database.types";
 import type { RelevanceFactors } from "./signal-prompt";
 
@@ -111,12 +112,12 @@ export async function loadStorySizes(
 }
 
 /**
- * Map raw rows to API signals, filter, merge same-story signals (linked to the
+ * Map raw rows to API signals, drop store deals, filter, merge same-story signals (linked to the
  * same first report by origin_cluster_id, or alike titles within 72h; the
  * highest-scoring one is kept) and order newest first by event date.
  */
 export function shapeSignals(rows: RawSignalRow[], { since, until, storySizes }: ShapeOptions = {}): ApiSignal[] {
-  let mapped = rows.map((s) => ({
+  let mapped = rows.filter((s) => !isStoreDeal(s.content?.title ?? "")).map((s) => ({
     id: s.id,
     content_id: s.content?.id ?? s.id,
     story_id: storyId(s),

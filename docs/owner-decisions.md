@@ -35,3 +35,4 @@ Append-only. One dated line per decision, newest last.
 2026-12-24  Fix signals first, before widening earnings changes: lawsuits, regulators and sales figures get a category. See decisions/032.  (answered)
 2026-12-24  Build the company watch page for admins only, as a two-week trial with no emails and no database change. See decisions/034.  (answered)
 2026-12-24  Leave watchlist alerts as they are: signals made during ingest send none. See decisions/036.  (answered)
+2026-12-24  Store deals ("$20 off") are not signals: "no one cares about sales". Sales figures still count. See decisions/041.  (answered)

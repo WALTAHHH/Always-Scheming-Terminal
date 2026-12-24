@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest";
+import { isStoreDeal } from "./store-deal";
+import { withFormatBackstop, type ScoredSignal } from "./signal-prompt";
+import { SIGNAL_MIN_SCORE } from "./signal-scoring";
+import { shapeSignals, type RawSignalRow } from "./signals-api";
+
+const PIKMIN = "Pikmin 4 is one of Nintendo’s best Switch games, and it’s $20 off";
+
+describe("isStoreDeal", () => {
+  it.each([
+    PIKMIN,
+    "This Relaxing, Meditative VR Game Where You Explore Serene Scenes Is on Sale",
+    "Steam’s Winter Sale is a great chance to grab some of our favorite games of 2026",
+    "Fanatical’s Winter Sale continues this week, with discounts of up to 63% off PlayStation games on PC",
+    "PS5 Pro hits a record-low price at $100 off",
+    "Physical copies of Zelda: Tears of the Kingdom are $20 off",
+    "Steam Winter Sales up to 90% off",
+    "Save $50 on the Meta Quest 3S",
+    "The best Black Friday Switch 2 deals",
+    "Metroid Prime 4 drops to its lowest price ever",
+  ])("is a deal: %s", (title) => expect(isStoreDeal(title)).toBe(true));
+
+  it.each([
+    "GTA 6 tops Newzoo's November console revenue and MAU charts after 12 days on sale",
+    "Console sales fall 12% in November",
+    "Valve reports Steam sales up 20% after discounts",
+    "PS5 discount drives record Black Friday console sales",
+    "Pokémon TCG Pocket revenue drops 60% off peak",
+    "Unity shares hit an all-time low of $11",
+    "Epic takes 12% off its store fees for developers",
+    "Sony raises PS5 price by $50",
+    "Microsoft cuts Xbox Series X price by $100",
+    "UK filings reveal VC payday from $2.4bn Dream Games stake sale",
+    "Esports Foundation pens Roblox deal to bring Rivals to the Esports Nations Cup",
+    "Ubisoft puts its Toronto studio up for sale",
+    "GameMaker lays off staff as it changes its business model",
+  ])("is news: %s", (title) => expect(isStoreDeal(title)).toBe(false));
+});
+
+describe("a store deal is never a signal", () => {
+  // What the model answered for the Pikmin deal on 2026-12-24.
+  const scored: ScoredSignal = {
+    signal_type: "macro",
+    summary: "Pikmin 4 digital version is on sale for $39.99, down from $59.99.",
+    companies: ["Nintendo"],
+    factors: { listed_impact: 1, scale: 2, certainty: 1, format: "news" },
+    investment_relevance_score: 0.48,
+    reasoning: "",
+  };
+
+  it("scores below the threshold, however sure the model is", () => {
+    const sure = { ...scored, factors: { ...scored.factors, listed_impact: 3, certainty: 2 } };
+    for (const s of [scored, sure]) {
+      expect(withFormatBackstop(s, PIKMIN).investment_relevance_score).toBeLessThan(SIGNAL_MIN_SCORE);
+    }
+    expect(withFormatBackstop(scored, "Pikmin 4 sells 5 million copies")).toEqual(scored);
+  });
+
+  it("is left out of signals that are already stored", () => {
+    const row = (id: string, title: string): RawSignalRow => ({
+      id,
+      signal_type: "macro",
+      summary: title,
+      investment_relevance_score: 0.48,
+      created_at: "2026-12-24T09:10:25Z",
+      content: { id: `c-${id}`, title, url: "https://x.test", published_at: "2026-12-23T15:15:42Z", content_tags: [] },
+    });
+    const shown = shapeSignals([row("deal", PIKMIN), row("news", "Console sales fall 12% in November")]);
+    expect(shown.map((s) => s.id)).toEqual(["news"]);
+  });
+});
