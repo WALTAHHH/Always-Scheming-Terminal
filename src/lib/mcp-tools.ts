@@ -6,10 +6,10 @@
  */
 
 /** Sent to clients on initialize; tells the model which tool answers which question. */
-export const SERVER_INSTRUCTIONS = `Always Scheming Terminal (AST) covers the gaming industry for investors: news, investment signals and about 75 tracked companies.
-- One company ("what's going on with Tencent?"): call ast_get_company with its name, alias or ticker. It returns the profile, who owns it, what it owns, and its recent signals.
-- Deals, earnings, layoffs and other events across the industry: ast_get_signals, filtered by signal_type, company or since.
-- Raw news items: ast_get_items, filtered by company, dates, importance or theme. Frontier tech (world models, smart glasses, voice AI and the like) has no signals by design; find it with ast_get_items and a theme such as world-models.
+export const SERVER_INSTRUCTIONS = `Always Scheming Terminal (AST) covers the gaming industry for investors: news, investment signals and more than 80 tracked companies.
+- One company ("what's going on with Tencent?"): call ast_get_company with its name, alias or ticker. It returns the profile, who owns it, what it owns, and its recent signals. News stories are not in it: call ast_get_items for those.
+- Deals, earnings, layoffs and other events across the industry: ast_get_signals, filtered by signal_type, company or since. Signals can miss a story, so check ast_get_items before saying that nothing happened.
+- Raw news items: ast_get_items, filtered by company, dates, importance or theme. Most frontier tech (world models, smart glasses, voice AI and the like) does not become a signal; find it with ast_get_items and a theme such as world-models.
 - A written answer with citations: ast_brief (costs more; not available to the public demo key).
 - The user's own saved feed filters ("my Tencent filter", "what's new in my saved searches?"): ast_get_saved_filters lists them; ast_run_saved_filter returns the newest items one matches, the same items the user sees in their feed.
 Scores run 0 to 1; 0.5 and above is notable. Dates are ISO 8601. Each signal and item carries a source URL to cite.`;
@@ -27,9 +27,9 @@ export const MCP_TOOLS = {
   ast_get_company: {
     title: "Company profile",
     summary:
-      "Everything AST knows about one gaming company in one call",
+      "One gaming company's profile, known owners and holdings, and recent signals in one call",
     detail:
-      ": profile (ticker, exchange, segment, market cap, description, aliases), who owns it and what it owns (with stakes), and its recent investment signals. Accepts a name, alias or ticker.",
+      ". The profile has ticker, exchange, segment, description, aliases and an approximate, undated market cap. Ownership can be incomplete. News stories are not included: call ast_get_items for those. Accepts a name, alias or ticker.",
   },
   ast_get_signals: {
     title: "Investment signals",

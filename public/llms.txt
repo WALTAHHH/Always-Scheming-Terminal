@@ -11,25 +11,25 @@ Access to the web app is by invitation, so its pages redirect signed-out visitor
 3. Call the API with `Authorization: Bearer <key>`, for example `curl -H "Authorization: Bearer $AST_API_KEY" "https://terminal.always-scheming.com/api/v1/items?limit=5"`
 4. Or connect over MCP (streamable HTTP, same key). In Claude Code: `claude mcp add --transport http ast https://terminal.always-scheming.com/api/mcp --header "Authorization: Bearer $AST_API_KEY"`. Clients that take a JSON config (Cursor and others): `{"mcpServers": {"ast": {"url": "https://terminal.always-scheming.com/api/mcp", "headers": {"Authorization": "Bearer <key>"}}}}`
 
-Errors are JSON with an `error` message: 401 for a missing or unknown key (the body says where keys come from), 400 for a bad parameter, 403 for something that needs your own key, 429 for too many requests (wait for the `Retry-After` seconds), 502 or 503 when the brief's language model fails.
+Errors are JSON with an `error` message: 401 for a missing or unknown key (the body says where keys come from), 400 for a bad value or an unknown parameter name (it says what is accepted), 403 for something that needs your own key, 404 for an unknown id or path, 429 for too many requests (wait for the `Retry-After` seconds), 502 or 503 when the brief's language model fails.
 
 Limits: 60 requests a minute per key and 50 briefs a day per account. Without a key, or with the public demo key: 20 requests a minute, and stories and signals from the last 7 days (the answer carries a `notice`).
 
 ## API
 
 - [OpenAPI specification](https://terminal.always-scheming.com/api/v1/openapi.json): the REST API under `/api/v1`, with request and response schemas
-- [Signals](https://terminal.always-scheming.com/api/v1/signals): `GET /api/v1/signals`, no key needed for the last 7 days. Investment signals with type, relevance score and tagged companies; filter by `signal_type`, `company`, `min_score`, `since`, `until`
+- [Signals](https://terminal.always-scheming.com/api/v1/signals): `GET /api/v1/signals`, no key needed for the last 7 days. Investment signals with type, relevance score and tagged companies; filter by `signal_type`, `company` (name, alias or ticker), `min_score` (0.3 unless you send one), `since`, `until`. Signals can miss a story, so check items too
 - Signal by id: `GET /api/v1/signals/{id}`, no key needed for the last 7 days
 - [Health](https://terminal.always-scheming.com/api/v1/health): `GET /api/v1/health`, no key needed
-- Items: `GET /api/v1/items`, key needed. News items with source, date, tags and scores. Filter with `min_importance` (0 to 1) and `theme` (e.g. `world-models`); page with `cursor` (pass `next_cursor` back); `total` is the full match count; items with the same `origin_cluster_id` report the same story
-- Entities: `GET /api/v1/entities`, key needed. Gaming companies with tickers, segments, aliases and ownership
+- Items: `GET /api/v1/items`, key needed. News items with source, date, tags and scores. Filter with `company` (name, alias or ticker), `date_from`, `date_to`, `min_importance` (0 to 1) and `theme` (e.g. `world-models`); page with `cursor` (pass `next_cursor` back); `total` is the full match count; items with the same `origin_cluster_id` report the same story
+- Entities: `GET /api/v1/entities`, key needed. Gaming companies with tickers, segments and aliases. One company by name or alias, with known owners: `GET /api/v1/entities?alias=TTWO`, no key needed
 - Sources: `GET /api/v1/sources`, key needed. The news sources AST ingests
 - Saved filters: `GET /api/v1/saved-filters`, key needed. The feed filter sets the key's owner saved in the web app (read-only). Run one with `GET /api/v1/saved-filters/{id or name}/items`: the newest items it matches, the same ones the owner sees in their feed
 - Brief: `POST /api/v1/brief` with JSON `{"query": "..."}`, key needed. Answers a question in plain language from recent gaming news (retrieval-augmented generation), with the source items it used
 
 ## MCP
 
-- [MCP discovery file](https://terminal.always-scheming.com/.well-known/mcp.json): endpoint `/api/mcp` (streamable HTTP, API key needed) with seven read-only tools: `ast_get_company` (one company: profile, owners, holdings, recent signals; by name, alias or ticker), `ast_get_signals` (filter by type, company, date), `ast_get_items`, `ast_get_entities`, `ast_brief`, and the key owner's saved feed filters: `ast_get_saved_filters` lists them, `ast_run_saved_filter` runs one by name
+- [MCP discovery file](https://terminal.always-scheming.com/.well-known/mcp.json): endpoint `/api/mcp` (streamable HTTP, API key needed) with seven read-only tools: `ast_get_company` (one company: profile, known owners and holdings, recent signals, no news stories; by name, alias or ticker), `ast_get_signals` (filter by type, company, date), `ast_get_items`, `ast_get_entities`, `ast_brief`, and the key owner's saved feed filters: `ast_get_saved_filters` lists them, `ast_run_saved_filter` runs one by name
 
 ## Feeds
 
@@ -37,7 +37,7 @@ Limits: 60 requests a minute per key and 50 briefs a day per account. Without a 
 
 ## Web app
 
-- [Developers](https://terminal.always-scheming.com/developers): no sign-in needed. How to get a key and connect over REST or MCP, with setup for Claude Code, Claude Desktop and Cursor
+- [Developers](https://terminal.always-scheming.com/developers): no sign-in needed. What the data covers, how to get a key and connect over REST or MCP, with setup for Claude Code, Claude Desktop and Cursor
 - [Sign in](https://terminal.always-scheming.com/auth/login): sign in or request access
 - Feed (`/`): stories ranked by relevance beside a signals briefing; a company drawer shows quotes, news and ownership
 - Markets (`/companies`): gaming companies by segment with quotes, a watchlist, and benchmarks (S&P 500, Nasdaq 100 and gaming ETFs)

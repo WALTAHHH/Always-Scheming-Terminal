@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { HeaderAccount } from "@/components/HeaderAccount";
+import { RECENT_DAYS } from "@/lib/api-keys-shared";
 import { DISCOVERY } from "@/lib/site-metadata";
 import CodeBlock from "./CodeBlock";
 import OpenLinkedSection from "./OpenLinkedSection";
 import SetupTabs from "./SetupTabs";
 import { DEVELOPERS_INDEXABLE } from "./visibility";
 import {
+  COVERAGE,
   ENDPOINTS,
   ERRORS,
   LIMITS,
@@ -16,6 +18,7 @@ import {
   NO_KEY_CURL,
   QUESTIONS,
   REST_SNIPPETS,
+  SAMPLE_SIGNAL,
   TOOLS,
   UNAUTHORIZED_EXAMPLE,
   type Snippet,
@@ -77,12 +80,12 @@ export default function DevelopersPage() {
           <h1 className="text-2xl font-semibold tracking-tight text-ast-text">AST for developers</h1>
           <p>
             Always Scheming Terminal (AST) is investment intelligence for the gaming industry, built for agents first.
-            It reads games-industry news every day, tags the companies in each story, and extracts signals such as
-            acquisitions, funding and earnings. If you are building an agent that follows gaming companies, connect it
-            over REST or MCP.
+            Every day it reads games-industry news and turns it into data your agent can query over REST or MCP. Use it
+            instead of a web search when you want to filter by company, date and type of event, count repeat reports of
+            a story once, and get a source link with every result.
           </p>
           <p>
-            Early access, invite-gated.{" "}
+            Early access, by invitation. You can try signals now without a key.{" "}
             <Link href="/auth/login" className={LINK}>
               Request access
             </Link>
@@ -91,18 +94,25 @@ export default function DevelopersPage() {
 
         <OpenLinkedSection />
         <div className="divide-y divide-ast-border border-y border-ast-border">
-          <Section id="quickstart" title="Two-minute quickstart" open>
+          <Section id="try" title="Try it now, no key" open>
+            <p>Signals from the last {RECENT_DAYS} days need no key and no account:</p>
+            <CodeBlock label={NO_KEY_CURL.label} code={NO_KEY_CURL.code} />
+            <p>The answer is a list of signals like this one:</p>
+            <CodeBlock label="One signal" code={JSON.stringify(SAMPLE_SIGNAL, null, 2)} copyable={false} />
+          </Section>
+
+          <Section id="quickstart" title="Connect with your key">
             <h3 className="font-semibold text-ast-text">1. Get a key</h3>
             <p>
-              Sign in, open{" "}
+              Accounts are by invitation:{" "}
+              <Link href="/auth/login" className={LINK}>
+                request access
+              </Link>{" "}
+              on the sign-in page. Once in, create a key under{" "}
               <Link href="/profile#plan" className={LINK}>
                 Profile, Plan &amp; API
               </Link>
-              , and create a key. It is shown once. No account yet?{" "}
-              <Link href="/auth/login" className={LINK}>
-                Request access
-              </Link>{" "}
-              on the sign-in page.
+              . It is shown once.
             </p>
             <h3 className="font-semibold text-ast-text">2. Call the REST API</h3>
             <Snippets items={REST_SNIPPETS} />
@@ -111,22 +121,27 @@ export default function DevelopersPage() {
               The server is <code className={CODE}>{MCP_URL}</code> (streamable HTTP, same key).
             </p>
             <SetupTabs label="Set up your client" items={MCP_SNIPPETS} />
-          </Section>
-
-          <Section id="try" title="Try without a key">
-            <p>Recent signals need no key and no account:</p>
-            <CodeBlock label={NO_KEY_CURL.label} code={NO_KEY_CURL.code} />
             <p>
-              Once signed in, the{" "}
+              Signed in, you can also run requests in the browser with the{" "}
               <Link href="/api-explorer" className={LINK}>
                 API explorer
-              </Link>{" "}
-              runs requests in the browser with a shared demo key. The demo key reads recent stories only, cannot run
-              briefs, and has no saved filters.
+              </Link>
+              .
             </p>
           </Section>
 
-          <Section id="ask" title="What you can ask">
+          <Section id="data" title="What is in the data">
+            <dl className="divide-y divide-ast-border border-y border-ast-border">
+              {COVERAGE.map((c) => (
+                <div key={c.term} className="space-y-1 py-3">
+                  <dt className="font-semibold text-ast-text">{c.term}</dt>
+                  <dd>{c.detail}</dd>
+                </div>
+              ))}
+            </dl>
+          </Section>
+
+          <Section id="ask" title="Example questions, and the tool for each">
             <p>Your agent picks the tool. These show which one answers what.</p>
             <ul className="divide-y divide-ast-border border-y border-ast-border">
               {QUESTIONS.map((q) => (
@@ -193,7 +208,7 @@ export default function DevelopersPage() {
             </dl>
             <CodeBlock label="A 401 body" code={UNAUTHORIZED_EXAMPLE} copyable={false} />
             <p>
-              Agents can read the same guide as plain text in{" "}
+              Agents can read a plain-text guide in{" "}
               <a href={DISCOVERY.llms} className={LINK}>
                 llms.txt
               </a>
@@ -201,7 +216,7 @@ export default function DevelopersPage() {
             </p>
           </Section>
 
-          <Section id="limits" title="Limits and etiquette">
+          <Section id="limits" title="Rate limits, page sizes and refresh times">
             <ul className="list-disc space-y-2 pl-5">
               {LIMITS.map((l) => (
                 <li key={l}>{l}</li>
@@ -209,12 +224,15 @@ export default function DevelopersPage() {
             </ul>
           </Section>
 
-          <Section id="status" title="Status">
+          <Section id="status" title="Status and help">
             <p>
+              {/* An API route, not a page, so not a Link. */}
+              {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
               <a href="/api/v1/health" className={LINK}>
                 /api/v1/health
               </a>{" "}
-              answers <code className={CODE}>ok: true</code> when the API is up.
+              answers <code className={CODE}>ok: true</code> when the API is up. For a question or a problem, use the
+              feedback button on this page.
             </p>
           </Section>
         </div>
