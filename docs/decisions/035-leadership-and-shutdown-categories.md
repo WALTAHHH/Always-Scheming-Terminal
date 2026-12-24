@@ -1,4 +1,4 @@
-# 034: Leadership and shutdown categories; deals and layoffs read the title
+# 035: Leadership and shutdown categories; deals and layoffs read the title
 
 Date: 2026-12-24. Follows 032, part of making signals trustworthy (Matt's "Fix signals first").
 
