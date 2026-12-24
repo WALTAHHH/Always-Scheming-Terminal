@@ -2,7 +2,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 
 const ph = vi.hoisted(() => ({
   init: vi.fn(),
@@ -25,6 +25,9 @@ vi.mock("@/lib/supabase", () => ({
     },
   }),
 }));
+
+/** PostHog arrives in its own file, a moment after the page. */
+const loaded = () => act(async () => { await vi.waitFor(() => expect(ph.init).toHaveBeenCalled()); });
 
 const stories = () => ph.capture.mock.calls.filter(([name]) => name === "story_opened");
 
@@ -52,6 +55,7 @@ describe("site analytics", () => {
     const { analytics, Provider } = await load();
     analytics.track("company_opened", { company: "Roblox" });
     render(<Provider>x</Provider>);
+    await new Promise((done) => setTimeout(done, 20));
     expect(ph.init).not.toHaveBeenCalled();
     expect(ph.capture).not.toHaveBeenCalled();
   });
@@ -62,6 +66,8 @@ describe("site analytics", () => {
     analytics.markAdmin(true);
     expect(ph.capture).not.toHaveBeenCalled();
     render(<Provider>x</Provider>);
+    expect(ph.capture).not.toHaveBeenCalled();
+    await loaded();
     expect(ph.capture.mock.calls).toEqual([["company_opened", { company: "Roblox" }]]);
     expect(ph.setPersonProperties).toHaveBeenCalledWith({ is_admin: true });
     analytics.track("filter_applied", {});
@@ -71,6 +77,7 @@ describe("site analytics", () => {
   it("counts page moves and cleans addresses", async () => {
     const { Provider } = await load();
     render(<Provider>x</Provider>);
+    await loaded();
     const options = ph.init.mock.calls[0][1];
     expect(options.capture_pageview).toBe("history_change");
     expect(options.before_send({ properties: { $current_url: "https://x.test/?code=abc" } })).toEqual({
@@ -81,6 +88,7 @@ describe("site analytics", () => {
   it("ties events to an account when it signs in and lets go when it signs out", async () => {
     const { Provider } = await load();
     render(<Provider>x</Provider>);
+    await loaded();
     auth.change!("INITIAL_SESSION", null);
     expect(ph.identify).not.toHaveBeenCalled();
     expect(ph.reset).not.toHaveBeenCalled();
@@ -103,7 +111,9 @@ describe("site analytics", () => {
         </div>
       </Provider>
     );
+    // A click before PostHog has arrived is kept.
     fireEvent.click(getByText("title"));
+    await loaded();
     expect(stories()).toEqual([["story_opened", { from: "feed" }]]);
     fireEvent(getByText("title"), new MouseEvent("auxclick", { bubbles: true, button: 1 }));
     expect(stories()).toHaveLength(2);

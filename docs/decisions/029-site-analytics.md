@@ -24,6 +24,7 @@ PostHog has been on the site for some time, recording first page loads and click
 
 - `src/lib/analytics-server.ts` counts agents from the server, after the answer has gone out. It leaves out questions, parameters, answers and error text. Calls without a working key are not counted, so stray traffic cannot use up the allowance. The MCP events use the names PostHog's MCP reports read, sent by our own code: their kit is in beta, records arguments and answers unless told not to, and adds an argument to every tool.
 - terminal.always-scheming.fyi sends pages to .com, so one person is not counted at two addresses. API calls there are not redirected, because programs drop their key on the way.
+- PostHog's code (about 120 kB compressed) loads after the page, in its own file, so nobody waits for it. Events before then are kept and sent once it arrives. Someone who leaves within a moment may not be counted.
 - Page views include moves between pages. Coming back each week needs no event: PostHog works it out.
 - Events never carry what someone typed, a key or an email. The account's email is on the person's profile in PostHog, as before. Page addresses are cleaned first (`src/lib/analytics-scrub.ts`), and the box showing a new key is left out of recordings.
 - Signing in ties events to the account and signing out lets go of it. Admins carry `is_admin`, so reports can leave them out. Other accounts of our own are filtered in PostHog's settings, not named in this public repo.
