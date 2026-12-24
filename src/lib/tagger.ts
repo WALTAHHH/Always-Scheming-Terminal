@@ -164,11 +164,11 @@ const CATEGORY_RULES_TITLE_ONLY: Record<string, string[]> = {
   // mention an old one in passing. The AI tagger covers what a title omits.
   "m-and-a": [
     "acquisition", "acquisitions", "acquired", "acquires", "to acquire", "merger",
-    "buyout", "takeover", "purchase agreement", "stake sale", "stake in",
+    "buyout", "takeover", "purchase agreement", "stake sale", "goes private", "take-private",
     "minority stake", "majority stake",
   ],
   layoffs: [
-    "layoffs", "laid off", "laying off", "lays off", "job cuts", "job losses",
+    "layoffs", "laid off", "laying off", "lays off", "lay off", "job cuts", "job losses",
     "workforce reduction", "downsizing", "restructuring",
     "lets go", "let go of", "cutting jobs", "cutting staff",
     "studio closure", "studio closures",
@@ -178,7 +178,7 @@ const CATEGORY_RULES_TITLE_ONLY: Record<string, string[]> = {
     "to step down", "departs", "departing", "resigns", "ousted",
   ],
   shutdown: [
-    "shutting down", "to shut down", "shuts down", "end of service",
+    "shutting down", "to shut down", "end of service",
     "ceases operations", "to cease operations", "servers to close",
   ],
   // matchesAny escapes these, so the $ must not be escaped here.
@@ -191,8 +191,16 @@ const CATEGORY_RULES_TITLE_ONLY: Record<string, string[]> = {
   ],
 };
 
+/** Title wordings a fixed keyword cannot catch, such as "cut 1,900 jobs". */
+const CATEGORY_TITLE_PATTERNS: Record<string, RegExp> = {
+  "m-and-a":
+    /\b(buys|to buy|buying)\b.*(\b(studio|studios|publisher|developer|maker|stake|company)\b|[$£€]\d)|(?<!\b(have|has|having) a )\bstake in\b/i,
+  layoffs: /\b(cuts?|cutting|axes|slash(es)?|eliminates?)\b.{0,25}\b(jobs|roles|staff|positions|workforce|employees)\b/i,
+  shutdown: /\bshuts down\b(?! (rumou?rs?|talk|speculation|claims|reports|suggestions)\b)/i,
+};
+
 /** Marketing sense of "acquisition": getting players, not buying companies. */
-const USER_ACQUISITION = /\b(user|player|customer) acquisition\b|\bacquisition(,| and| &) (retention|moneti[sz]ation)\b/i;
+const USER_ACQUISITION = /\b(user|player|customer) acquisition\b|\bacquisition(,| and| &) (retention|moneti[sz]ation)\b/gi;
 
 // ── Negative patterns for earnings headlines (exclude analysis/opinion pieces) ──
 const EARNINGS_NEGATIVE_PATTERNS: string[] = [
@@ -306,8 +314,8 @@ export function tagItem(
 
   // Title-only matching for categories prone to false positives in body text
   for (const [cat, keywords] of Object.entries(CATEGORY_RULES_TITLE_ONLY)) {
-    if (cat === "m-and-a" && USER_ACQUISITION.test(title)) continue;
-    if (matchesAny(title, keywords)) {
+    const words = cat === "m-and-a" ? title.replace(USER_ACQUISITION, " ") : title;
+    if (matchesAny(words, keywords) || CATEGORY_TITLE_PATTERNS[cat]?.test(words)) {
       categories.add(cat);
     }
   }

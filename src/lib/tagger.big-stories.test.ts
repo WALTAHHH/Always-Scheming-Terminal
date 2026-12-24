@@ -27,6 +27,13 @@ const MISSED: [string, string | null, string][] = [
     "China-based internet and technology company Tencent (SEHK: 700) is investing $486.7m (EUR 448m) in France-based Ubisoft.",
     "fundraising",
   ],
+  ["Unity to lay off 1,800 staff", null, "layoffs"],
+  ["Xbox to cut 1,900 jobs", null, "layoffs"],
+  ["Microsoft buys Activision for $69bn", null, "m-and-a"],
+  ["EA goes private in $55bn deal", null, "m-and-a"],
+  ["Tencent takes 25% stake in new Ubisoft subsidiary", null, "m-and-a"],
+  ["Liftoff acquires user acquisition platform Vungle", null, "m-and-a"],
+  ["Bungie shuts down Marathon test servers", null, "shutdown"],
   ["Destiny: Rising to shut down in February 2027", null, "shutdown"],
   ["NetEase-Bungie collab Destiny: Rising is shutting down", null, "shutdown"],
   ["Myst creator Rand Miller retires, Cyan Worlds taps new CEO", null, "leadership"],
@@ -93,6 +100,21 @@ describe("everyday stories do not", () => {
     ["Mobile gaming’s next growth era: Why acquisition, retention and AI must work together", null],
   ])("is not misled by a passing mention: %s", (title, body) => {
     expect(category(title, body)).toEqual([]);
+  });
+
+  it.each([
+    "Sony shuts down rumours of a PS5 price rise",
+    "Why players have a stake in game preservation",
+    "The best games to buy this Christmas",
+  ])("reads lookalike wording correctly: %s", (title) => {
+    expect(category(title)).toEqual([]);
+  });
+
+  it.each(["leadership", "shutdown", "sales"])("%s opens the gate and lifts importance", (cat) => {
+    const item = { id: "1", title: "t", body: null, tags: { company: ["X"], category: [cat] }, sources: { source_type: "news" } };
+    const score = (tags: object) => scoreItem({ ...item, tags } as unknown as Parameters<typeof scoreItem>[0]);
+    expect(shouldExtractSignal(item, 0.1, false)).toBe(true);
+    expect(score(item.tags)).toBeGreaterThan(score({ company: ["X"], category: ["release"] }) + 0.1);
   });
 
   it("does not call a game closing a layoff", () => {
