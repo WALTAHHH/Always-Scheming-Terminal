@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Admin > Tags (decision 030). "Suggest tags" asks Gemini for new themes or
+ * Admin > Tags (decision 033). "Suggest tags" asks Gemini for new themes or
  * categories from recent items that have no tags or only loose ones. Each
  * proposal can be renamed, reworded, moved between theme and category, then
  * added or dismissed. Added tags can be renamed (every item follows),

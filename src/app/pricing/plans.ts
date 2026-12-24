@@ -3,8 +3,9 @@ import { RECENT_DAYS } from "@/lib/api-keys-shared";
 import { BRIEFS_PER_DAY, VISITOR_REQUESTS_PER_MINUTE } from "@/lib/api-limits";
 
 /**
- * What the /pricing page says (decision 026). Nothing here is enforced or on
- * sale: every account has the same limits today (decision 020). Pro's numbers
+ * What the /pricing page says (decision 026). Nothing is on sale, and every
+ * account has the same agent limits today (decision 020). The one thing that
+ * follows the plan is earnings changes (decision 031). Pro's numbers
  * are read from those limits; Free's and API's are planned.
  */
 const FREE_BRIEFS_PER_DAY = 3;
@@ -32,7 +33,7 @@ export const PLANS: Plan[] = [
     yearly: 0,
     features: [
       "The full feed and daily signals",
-      "Company pages, watchlist and markets",
+      "Company pages, watchlist and markets, with one earnings change per report",
       "Weekly email digest",
       `Your agent: the last ${RECENT_DAYS} days`,
       `${FREE_BRIEFS_PER_DAY} briefs and ${FREE_REQUESTS_PER_DAY} requests a day`,
@@ -47,6 +48,7 @@ export const PLANS: Plan[] = [
     cta: "I want Pro",
     features: [
       "Everything in Free",
+      "Every earnings change we publish (five companies so far)",
       "Your agent: the full archive",
       `${BRIEFS_PER_DAY} cited briefs a day`,
       "Your agent runs your saved filters",
@@ -73,6 +75,7 @@ export const PLANS: Plan[] = [
 export const ROWS: [string, string, string, string][] = [
   ["Feed, signals, companies", "Yes", "Yes", "Yes"],
   ["Watchlist and weekly digest", "Yes", "Yes", "Yes"],
+  ["Earnings changes, five companies so far", "One each", "All", "All"],
   ["Agent access (MCP and REST)", "Yes", "Yes", "Yes"],
   ["How far back your agent sees", `${RECENT_DAYS} days`, "All", "All"],
   ["Briefs a day", String(FREE_BRIEFS_PER_DAY), String(BRIEFS_PER_DAY), String(API_BRIEFS_PER_DAY)],

@@ -133,13 +133,17 @@ const CATEGORY_RULES_FULL: Record<string, string[]> = {
     "funding round", "fundraising", "series a", "series b",
     "series c", "series d", "seed round", "seed funding",
     "investment round", "venture capital",
-    "raised \\$", "raises \\$", "secures \\$",
-  ],
+      ],
   layoffs: [
     "layoffs", "laid off", "laying off", "job cuts", "job losses",
     "workforce reduction", "downsizing", "restructuring",
-    "lets go", "let go of", "cutting jobs", "cutting staff",
+    "lets go", "let go of", "cutting jobs", "cutting staff", "lays off",
     "studio closure", "studio closures", "shutting down",
+  ],
+  regulatory: [
+    "federal trade commission", "competition authority", "antitrust",
+    "competition and markets authority", "filed a lawsuit",
+    "files a lawsuit", "class action", "class-action",
   ],
   release: [
     "launches", "now available", "out now", "release date",
@@ -159,6 +163,19 @@ const CATEGORY_RULES_TITLE_ONLY: Record<string, string[]> = {
   ],
   opinion: [
     "opinion", "editorial", "| opinion",
+  ],
+  regulatory: [
+    "sues", "sued", "lawsuit", "lawsuits", "ftc", "regulator", "regulators",
+    "judge rules", "court rules",
+  ],
+  "m-and-a": ["to acquire"],
+  // matchesAny escapes these, so the $ must not be escaped here.
+  fundraising: ["raised $", "raises $", "secures $"],
+  // Never plain "sales" or "sale": store discounts would match.
+  sales: [
+    "copies sold", "million copies", "units sold", "million units",
+    "sales record", "sales records", "retail sales", "video game spending",
+    "circana", "newzoo", "sensor tower", "appmagic",
   ],
 };
 
@@ -181,6 +198,8 @@ export const ALL_CATEGORIES = [
   "m-and-a",
   "fundraising",
   "layoffs",
+  "regulatory",
+  "sales",
   "release",
   "interview",
   "podcast",
@@ -333,6 +352,8 @@ export const AI_CATEGORY_MEANINGS: Record<string, string> = {
   "m-and-a": "an acquisition, merger or sale of a company or studio",
   fundraising: "a funding round or investment in a company",
   layoffs: "job cuts or a studio closure",
+  regulatory: "a lawsuit, court ruling, fine, investigation or new rule from a government or regulator that affects a company or the industry",
+  sales: "sales, revenue, spending or player numbers for a game, platform or market (not a store discount)",
   release: "a game, product, update or tool launching or getting a date",
   interview: "mostly an interview with a named person",
   podcast: "a podcast episode",
@@ -341,7 +362,7 @@ export const AI_CATEGORY_MEANINGS: Record<string, string> = {
 
 /**
  * Themes and categories an admin added in Admin > Tags (custom_tags table,
- * decision 030), slug -> one-line meaning. Callers load them with
+ * decision 033), slug -> one-line meaning. Callers load them with
  * getActiveTaxonomy() in custom-tags.ts.
  */
 export interface CustomTaxonomy {
@@ -371,6 +392,20 @@ Only include what's clearly mentioned or clearly what the article is about. Empt
 
 Title: ${title}
 Content: ${excerpt}`;
+}
+
+/**
+ * Regulators the AI returns as companies. The daily extraction treats signals
+ * of one type that share a company as repeats, so with "FTC" as a company one
+ * FTC case would hide the next one against someone else.
+ */
+const REGULATORS = new Set([
+  "ftc", "federal trade commission", "us federal trade commission", "cma", "competition and markets authority",
+  "european commission", "eu", "doj", "department of justice", "us department of justice", "sec",
+]);
+
+function withoutRegulators(companies: string[]): string[] {
+  return companies.filter((c) => typeof c !== "string" || !REGULATORS.has(c.trim().toLowerCase()));
 }
 
 /** Keeps only theme slugs the tagger may return, lowercased and deduplicated. */
@@ -450,7 +485,7 @@ export async function tagItemWithAIDetailed(
     const parsed = JSON.parse(cleaned);
 
     return {
-      company: Array.isArray(parsed.companies) ? parsed.companies : [],
+      company: Array.isArray(parsed.companies) ? withoutRegulators(parsed.companies) : [],
       theme: custom
         ? keepKnown(parsed.themes, [...AI_THEMES, ...Object.keys(custom.themes)])
         : keepKnownAIThemes(parsed.themes),

@@ -2,7 +2,7 @@ import { normalizeSlug, isCustomTagDimension, type CustomTagDimension, MEANING_M
 import { AI_CATEGORY_MEANINGS, AI_THEMES, FRONTIER_THEMES, type CustomTaxonomy } from "./tagger";
 
 /**
- * "Suggest tags" in Admin > Tags (decision 030): one Gemini call reads recent
+ * "Suggest tags" in Admin > Tags (decision 033): one Gemini call reads recent
  * items that have no tags, plus a sample of tagged ones, and proposes new
  * themes or categories. Nothing is saved here; an admin accepts, renames or
  * dismisses each proposal.

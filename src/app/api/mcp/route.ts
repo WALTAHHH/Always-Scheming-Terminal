@@ -40,7 +40,7 @@ const NO_ACCOUNT_NOTE =
 
 const SIGNAL_TYPE_ENUM = z.enum(SIGNAL_TYPES);
 // A free string, checked in the handler, so themes an admin adds in
-// Admin > Tags (decision 030) work without a deploy.
+// Admin > Tags (decision 033) work without a deploy.
 const THEME_PARAM = z.string();
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;

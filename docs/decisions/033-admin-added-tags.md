@@ -1,9 +1,9 @@
-# 030: Admins add tags from AI suggestions, stored in a table
+# 033: Admins add tags from AI suggestions, stored in a table
 
 Date: 2026-12-24. Matt asked for a way to suggest new tags from untagged items and loose fits, and for the next step to be covered: accepting a suggestion, or accepting it under another name.
 
 ## Context
-About 6% of items have no tags (2026-12-23), because the tagger may only pick from fixed lists in `src/lib/tagger.ts`: about 75 tracked companies, the themes, 5 platforms and 8 categories. Matt accepted 6% for the Jan 1 Field Notes run. The lists themselves need work, so the first step is a way to see what the feed is missing.
+About 6% of items have no tags (2026-12-23), because the tagger may only pick from fixed lists in `src/lib/tagger.ts`: about 75 tracked companies, the themes, 5 platforms and 8 categories (10 since decision 032 added regulatory and sales). Matt accepted 6% for the Jan 1 Field Notes run. The lists themselves need work, so the first step is a way to see what the feed is missing.
 
 ## Decision
 - Admin > Tags has a "Suggest tags" button (`POST /api/admin/tag-suggestions`). One call to `gemini-2.5-flash` reads the last 30 days: up to 200 untagged items and a random 100 tagged ones with their themes and categories. It proposes up to 8 themes or categories, each with at least 3 items: "untagged" (nothing covers them) or "loose-fit" (narrower than a tag the items carry). It skips names that are built in, already added, or dismissed. It writes nothing.

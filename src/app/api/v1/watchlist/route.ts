@@ -66,11 +66,11 @@ const ENTITY_SELECT = "id, canonical_name, ticker, exchange, entity_type";
 async function getAuthedClient() {
   const supabase = await createAuthServerClient();
   const {
-    data: { session },
+    data: { user },
     error,
-  } = await supabase.auth.getSession();
-  if (error || !session) return null;
-  return { supabase, userId: session.user.id };
+  } = await supabase.auth.getUser();
+  if (error || !user) return null;
+  return { supabase, userId: user.id };
 }
 
 export async function GET() {

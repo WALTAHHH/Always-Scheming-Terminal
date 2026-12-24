@@ -105,7 +105,7 @@ export function parseMinImportance(raw: string | null): ParamResult<number | nul
 
 /**
  * Theme filter: missing means no filter; unknown values are an error that
- * lists the known ones. `extra` is the themes an admin added (decision 030).
+ * lists the known ones. `extra` is the themes an admin added (decision 033).
  */
 export function parseTheme(raw: string | null, extra: readonly string[] = []): ParamResult<string | null> {
   if (raw === null || raw === "") return { ok: true, value: null };
