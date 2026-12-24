@@ -3,12 +3,11 @@
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
 
 import { AccountMenu } from "./AccountMenu";
 import { TickerBar } from "./TickerBar";
 import { useTheme } from "./ThemeProvider";
-import { createAuthBrowserClient } from "@/lib/supabase";
+import { useAccount } from "./useAccount";
 
 /** Minimal shape of an alert row from GET /api/v1/alerts (spec §3.5, §5.3). */
 interface AlertSignal {
@@ -106,18 +105,11 @@ export function ThemeToggle() {
 }
 
 export function Header() {
-  const router = useRouter();
-  const supabase = createAuthBrowserClient();
-  const [userEmail, setUserEmail] = useState<string | null>(null);
-  const [displayName, setDisplayName] = useState<string | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const { email: userEmail, displayName, isAdmin, sessionChecked, initials, signOut } = useAccount();
   const [unread, setUnread] = useState(0);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [alerts, setAlerts] = useState<AlertRow[]>([]);
   const [alertsLoading, setAlertsLoading] = useState(false);
-  // False until the first session check, so a signed-in reader never sees a
-  // flash of the signed-out controls ("Sign in").
-  const [sessionChecked, setSessionChecked] = useState(false);
   const alertsRef = useRef<HTMLDivElement>(null);
 
   // Close the alerts list on Escape or a tap outside it. The header is a
@@ -138,27 +130,6 @@ export function Header() {
       document.removeEventListener("pointerdown", onPointer);
     };
   }, [alertsOpen]);
-
-  useEffect(() => {
-    const getUser = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      setUserEmail(session?.user?.email || null);
-
-      if (session) {
-        try {
-          const prefsRes = await fetch('/api/user/preferences');
-          if (prefsRes.ok) {
-            const data = await prefsRes.json();
-            setIsAdmin(data.profile?.role === 'admin');
-            setDisplayName(data.profile?.display_name || null);
-          }
-        } catch {}
-      }
-    };
-    getUser()
-      .catch(() => {})
-      .finally(() => setSessionChecked(true));
-  }, [supabase]);
 
   // Unread badge count — GET /api/v1/alerts?unread=1 returns { unread: n }.
   useEffect(() => {
@@ -230,26 +201,6 @@ export function Header() {
     void markAlertsRead([alert.id]);
     setAlertsOpen(false);
     if (url) window.open(url, "_blank", "noopener,noreferrer");
-  };
-
-  const handleSignOut = async () => {
-    await supabase.auth.signOut();
-    router.push("/auth/login");
-    router.refresh();
-  };
-
-  const getInitials = (text: string) => {
-    return text.substring(0, 2).toUpperCase();
-  };
-
-  const getAvatarInitials = () => {
-    if (displayName) {
-      return displayName.substring(0, 2).toUpperCase();
-    }
-    if (userEmail) {
-      return getInitials(userEmail);
-    }
-    return "??";
   };
 
   return (
@@ -388,11 +339,11 @@ export function Header() {
             )}
             {userEmail ? (
               <AccountMenu
-                initials={getAvatarInitials()}
+                initials={initials}
                 displayName={displayName}
                 email={userEmail}
                 isAdmin={isAdmin}
-                onSignOut={handleSignOut}
+                onSignOut={signOut}
                 onOpen={() => setAlertsOpen(false)}
                 forceClosed={alertsOpen}
               />
