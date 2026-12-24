@@ -17,9 +17,14 @@ vi.mock("@supabase/supabase-js", () => ({
       const all = (m.tables[table] ??= []);
       let rows = [...all];
       let patch: Row | null = null;
+      let asked: string[] | null = null;
       let result: { data: unknown; error: unknown } | null = null;
       const q = {
-        select: () => q,
+        // Only the asked-for columns come back, as in the real client.
+        select: (columns = "*") => {
+          if (columns !== "*") asked = columns.split(",").map((c) => c.trim());
+          return q;
+        },
         order: () => q,
         not: () => q,
         limit: (n: number) => ((rows = rows.slice(0, n)), q),
@@ -39,7 +44,8 @@ vi.mock("@supabase/supabase-js", () => ({
         },
         then: (resolve: (v: unknown) => void) => {
           if (patch) rows.forEach((r) => Object.assign(r, patch));
-          resolve(result ?? { data: rows, error: null, count: rows.length });
+          const data = rows.map((r) => (asked ? Object.fromEntries(asked.map((c) => [c, r[c]])) : r));
+          resolve(result ?? { data, error: null, count: rows.length });
         },
       };
       return q;
@@ -123,6 +129,20 @@ describe("a story whose scoring fails", () => {
     expect(marked("b")).toBe(true);
     expect(chained).toHaveBeenCalledTimes(1);
   });
+});
+
+it("stops scoring in time to send alerts, and leaves the rest for later", async () => {
+  m.tables.content = ["a", "b", "c"].map((id) => story(id, `Company ${id}`));
+  let now = Date.now();
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+  m.score.mockImplementation(async () => {
+    now += 130_000;
+    return scored(`Signal at ${now}`);
+  });
+  expect(await run()).toMatchObject({ processed: 2, leftForRetry: 1 });
+  expect(m.fanOut).toHaveBeenCalledTimes(1);
+  expect(marked("c")).toBe(false);
+  clock.mockRestore();
 });
 
 it("keeps a story whose signal could not be stored", async () => {

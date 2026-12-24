@@ -15,6 +15,8 @@ import {
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
+/** Stop taking items here, so a slow model leaves time for alerts before the limit. */
+const SCORING_BUDGET_MS = 240_000;
 
 function jaccardSimilarity(a: string, b: string): number {
   const setA = new Set(a.toLowerCase().split(/\s+/).filter(w => w.length > 3));
@@ -111,10 +113,16 @@ async function runExtraction(depth: number) {
   if (companyContext.failed) console.warn("[extract-signals] company context lookup failed; scoring without it");
   // Ids of signals actually inserted this run — the alert fan-out input.
   const insertedSignalIds: string[] = [];
-  // Items left unmarked because scoring or storing failed; a later run retries them.
+  // Items left unmarked because scoring or storing failed, or time ran out; a
+  // later run retries them.
   let leftForRetry = 0;
+  const deadline = Date.now() + SCORING_BUDGET_MS;
 
-  for (const item of eligible) {
+  for (const [index, item] of eligible.entries()) {
+    if (Date.now() > deadline) {
+      leftForRetry += eligible.length - index;
+      break;
+    }
     const tags = (item.tags as Record<string, string[]>) || {};
     const companies = tags.company || [];
     const categories = tags.category || [];
@@ -228,9 +236,9 @@ async function runExtraction(depth: number) {
     .select("id", { count: "exact", head: true })
     .is("signals_extracted_at", null);
 
-  // Every eligible item is stamped above, except failed ones left for a retry,
+  // Every eligible item is stamped above, except those left for a retry,
   // so the difference is the number of items this batch moved out of the
-  // queue. While others move, the next batch retries the failed ones. Items without company and
+  // queue. While others move, the next batch retries them. Items without company and
   // category tags are not stamped; a batch made only of those makes no
   // progress and must not chain (it would re-select the same rows forever).
   if (shouldChain(depth, eligible.length - leftForRetry, remaining)) {

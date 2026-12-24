@@ -8,6 +8,8 @@ The daily extraction marked every item it handled as processed, including those 
 ## Decision
 - A failed item is left unmarked and stays in the queue while it is less than 3 days past ingest (`src/lib/signal-retry.ts`). After that it is marked, as before.
 - Only marked items count as progress when a batch decides whether to start the next one. So failed items are retried at once while other items move, and a batch where everything fails stops.
+- A batch stops taking items after 240 s and leaves the rest queued, so a slow model cannot use up the 300 s limit before alerts are sent.
+- Ingest marks an item only once its signal is stored or its score is too low. Before, a failed insert there lost the story too.
 - The run's response says how many items were left (`leftForRetry`).
 
 ## Alternatives
