@@ -41,7 +41,7 @@ describe("synthesizeBrief", () => {
 
   it("reads the model's not-answered line as a status and cuts it from the text", async () => {
     process.env.GOOGLE_AI_API_KEY = "k";
-    for (const text of ["NOT_ANSWERED\nNothing on fees; [1] covers guidance.", "**NOT_ANSWERED**\n\nNothing on fees; [1] covers guidance."]) {
+    for (const text of ["NOT_ANSWERED\nNothing on fees; [1] covers guidance.", "**NOT_ANSWERED**\n\nNothing on fees; [1] covers guidance.", "`NOT_ANSWERED`\nNothing on fees; [1] covers guidance."]) {
       expect(await synthesizeBrief("q", articles, ok(text))).toEqual({
         ok: true,
         status: "not_answered",
