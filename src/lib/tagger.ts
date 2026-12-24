@@ -427,7 +427,7 @@ function withoutRegulators(companies: string[]): string[] {
 /** Titles that offer a store discount. The model calls some of these `sales`, though the prompt says not to. */
 const STORE_DISCOUNT = /(?:[$£€]\d[\d.,]*|\d+%)\s+off\b|\bdiscount(?:s|ed)?\b/i;
 /** Unless the title also reports how something sold. */
-const SALES_FIGURES = /\b(?:revenues?|record|copies|units|(?:sales|spending) (?:up|down|rise|rose|fall|fell|grow|grew|jump|drop)\w*)\b/i;
+const SALES_FIGURES = /\b(?:revenues?|record(?![-\s]+low)|(?:million|sold)\b.*\b(?:copies|units)|(?:copies|units) sold|(?:sales|spending) (?:up|down|ris|rose|fall|fell|grow|grew|jump|drop|surg)\w*)\b/i;
 
 function withoutDiscountSales(title: string, categories: string[]): string[] {
   return STORE_DISCOUNT.test(title) && !SALES_FIGURES.test(title) ? categories.filter((c) => c !== "sales") : categories;

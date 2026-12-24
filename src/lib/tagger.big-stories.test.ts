@@ -95,6 +95,8 @@ describe("store discounts the AI calls sales", () => {
   it.each([
     "Pikmin 4 is one of Nintendo’s best Switch games, and it’s $20 off",
     "Fanatical’s Winter Sale continues this week, with discounts of up to 63% off PlayStation games on PC",
+    "PS5 Pro hits a record-low price at $100 off",
+    "Physical copies of Zelda: Tears of the Kingdom are $20 off",
   ])("lose the label: %s", async (title) => {
     expect(await aiCategories(title)).toEqual(["release"]);
   });
@@ -103,6 +105,7 @@ describe("store discounts the AI calls sales", () => {
     "GTA 6 tops Newzoo's November console revenue and MAU charts after 12 days on sale",
     "Console sales fall 12% in November",
     "Valve reports Steam sales up 20% after discounts",
+    "PS5 sales surge after discount",
     "PS5 discount drives record Black Friday console sales",
     "Pokémon TCG Pocket revenue drops 60% off peak",
   ])("real sales stories keep it: %s", async (title) => {
