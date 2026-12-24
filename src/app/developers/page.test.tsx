@@ -111,12 +111,43 @@ describe("/developers snippets", () => {
     render(<DevelopersPage />);
     const snippets = [...content.REST_SNIPPETS, ...content.MCP_SNIPPETS, content.NO_KEY_CURL];
     for (const s of snippets) {
+      const tab = screen.queryByRole("tab", { name: s.label });
+      if (tab) fireEvent.click(tab);
       expect(screen.getByRole("region", { name: `Code: ${s.label}` }).tabIndex).toBe(0);
       const button = screen.getByRole("button", { name: `Copy: ${s.label}` });
       fireEvent.click(button);
       await waitFor(() => expect(within(button).getByText("Copied")).toBeTruthy());
       expect(writeText).toHaveBeenLastCalledWith(s.code);
     }
+  });
+});
+
+describe("/developers length", () => {
+  it("shows one client's setup at a time and keeps the others in the page", () => {
+    const { container } = render(<DevelopersPage />);
+    const panels = [...container.querySelectorAll<HTMLElement>('[role="tabpanel"]')];
+    const open = () => panels.filter((p) => !p.hidden).map((p) => p.id);
+    expect(panels).toHaveLength(content.MCP_SNIPPETS.length);
+    expect(open()).toEqual(["mcp-claude-code-panel"]);
+    for (const s of content.MCP_SNIPPETS) expect(container.textContent).toContain(s.code);
+
+    const claudeCode = screen.getByRole("tab", { name: "Claude Code" });
+    fireEvent.keyDown(claudeCode, { key: "ArrowLeft" });
+    const cursor = screen.getByRole("tab", { name: "Cursor" });
+    expect(open()).toEqual(["mcp-cursor-panel"]);
+    expect(document.activeElement).toBe(cursor);
+    expect(cursor.getAttribute("aria-selected")).toBe("true");
+    expect([cursor.tabIndex, claudeCode.tabIndex]).toEqual([0, -1]);
+  });
+
+  it("starts with both reference lists closed, saying how long they are", () => {
+    const { container } = render(<DevelopersPage />);
+    const lists = [...container.querySelectorAll("details")];
+    expect(lists.map((d) => d.open)).toEqual([false, false]);
+    expect(lists.map((d) => d.querySelector("summary")!.textContent)).toEqual([
+      expect.stringContaining(`MCP tools (${content.TOOLS.length})`),
+      expect.stringContaining(`REST endpoints (${content.ENDPOINTS.length})`),
+    ]);
   });
 });
 

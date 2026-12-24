@@ -34,7 +34,7 @@ As of 2026-12-23. Last merge to `main`: 2026-12-23 (daily earnings check).
 ## Constraints
 - Public repo. `main` is protected by ruleset `protect-main`: PR required, Code Owner review on the paths in `.github/CODEOWNERS`, Vercel check, squash only, linear history, no bypass.
 - Cloud PRs are authored as `WALTAHHH` and cannot get Code Owner approval; code-owned changes go through `waltahhh-claude` on Matt's PC.
-- Matt runs SQL on the live database. Migration files `003` to `041`, with `011` used twice; `030` to `035` are applied live (Matt; `035` dropped `entities.parent_id` on 2026-12-16). `036` (saved filters) and `037` (`content.origin_cluster_id`) applied by Matt on 2026-12-20. `041` (earnings drafts) is not applied yet. The next free number is `042`.
+- Matt runs SQL on the live database. Migration files `003` to `041`, with `011` used twice; `030` to `035` are applied live (Matt; `035` dropped `entities.parent_id` on 2026-12-16). `036` (saved filters) and `037` (`content.origin_cluster_id`) applied by Matt on 2026-12-20, `038` (API use counts) on 2026-12-23. `041` (earnings drafts) is not applied yet. The next free number is `042`.
 - Ingestion, signal extraction and the earnings check run once a day (Vercel crons at 08:00, 08:15 and 08:30 UTC).
 - Supabase project ref `ekynojgesnxhjtblwbyq`.
 
