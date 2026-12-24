@@ -36,7 +36,9 @@ vi.mock("@supabase/supabase-js", () => ({
       };
       chain.ilike = (col: string, v: string) => {
         mocks.calls.push([table, "ilike", col, v]);
-        rows = rows.filter((r) => String(r[col] ?? "").toLowerCase() === v.toLowerCase());
+        const wanted = v.toLowerCase();
+        const matches = (cell: string) => (wanted.startsWith("%") ? cell.includes(wanted.slice(1, -1)) : cell === wanted);
+        rows = rows.filter((r) => matches(String(r[col] ?? "").toLowerCase()));
         return chain;
       };
       chain.then = (resolve: (v: unknown) => void) => resolve({ data: rows, error: null });
@@ -225,6 +227,80 @@ describe("MCP ast_get_items", () => {
     const result = await callTool("ast_get_items", { entity: "Nintendo" });
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toMatch(/No tracked company matches "Nintendo".*ast_get_entities/);
+  });
+});
+
+describe("MCP inputs", () => {
+  const refused = async (tool: string, args: Record<string, unknown>, message: RegExp) => {
+    mocks.calls = [];
+    const result = await callTool(tool, args);
+    expect(result.isError, tool).toBe(true);
+    expect(result.content[0].text, tool).toMatch(message);
+    expect(mocks.calls, tool).toEqual([]);
+  };
+
+  it("refuses a name it does not know, and lists the real ones, on every tool that takes any", async () => {
+    const valid: Record<string, Record<string, unknown>> = {
+      ast_get_signals: {},
+      ast_get_items: {},
+      ast_get_entities: {},
+      ast_get_company: { company: "Roblox" },
+      ast_brief: { query: "q" },
+      ast_run_saved_filter: { filter: "x" },
+    };
+    const { tools } = await rpc("tools/list");
+    const withInputs = tools.filter((t: { inputSchema: { properties?: object } }) => Object.keys(t.inputSchema.properties ?? {}).length > 0);
+    expect(withInputs.map((t: { name: string }) => t.name).sort()).toEqual(Object.keys(valid).sort());
+    for (const tool of withInputs) {
+      expect(tool.inputSchema.additionalProperties, tool.name).toBe(false);
+      const names = Object.keys(tool.inputSchema.properties).join(", ");
+      await refused(tool.name, { ...valid[tool.name], compny: "Roblox" }, new RegExp(`Unknown parameter "compny"\\. Accepted: ${names}`));
+    }
+    expect(mocks.embed).not.toHaveBeenCalled();
+  });
+
+  it("still takes a filler argument on the tool with no inputs", async () => {
+    expect((await callTool("ast_get_saved_filters", { random_string: "x" })).isError).toBeFalsy();
+  });
+
+  it("refuses dates that are not real ISO dates", async () => {
+    await refused("ast_get_signals", { since: "week 5" }, /since must be an ISO date/);
+    await refused("ast_get_items", { date_from: "lastweek" }, /date_from must be an ISO date/);
+    await refused("ast_get_items", { date_to: "2026-02-30" }, /date_to must be an ISO date/);
+    await refused("ast_brief", { query: "q", date_from: "lastweek" }, /date_from must be an ISO date/);
+    await refused("ast_run_saved_filter", { filter: "x", date_to: "soon" }, /date_to must be an ISO date/);
+  });
+
+  it("takes company on ast_get_items, like the other tools, but not beside entity", async () => {
+    mocks.tables = { entities: [roblox], content: [] };
+    expect((await callTool("ast_get_items", { company: "rblx" })).isError).toBeFalsy();
+    expect(mocks.calls).toContainEqual(["content", "eq", "company_tag.entity_id", "rb"]);
+    await refused("ast_get_items", { company: "Roblox", entity: "Nintendo" }, /not both/);
+  });
+});
+
+describe("MCP ast_get_entities", () => {
+  beforeEach(() => {
+    mocks.tables = {
+      entities: [
+        { ...roblox, entity_type: "company", segment: "Platform Holders & Big Tech" },
+        { id: "sc", canonical_name: "Supercell", entity_type: "company", segment: "Mobile-First / F2P" },
+        { id: "x", canonical_name: "X", entity_type: "company", segment: null },
+      ],
+    };
+  });
+
+  it("finds a segment by any part of its name", async () => {
+    const rows = JSON.parse((await callTool("ast_get_entities", { segment: "mobile" })).content[0].text);
+    expect(rows.map((r: { id: string }) => r.id)).toEqual(["sc"]);
+  });
+
+  it("lists the real values when a filter matches nothing", async () => {
+    const result = await callTool("ast_get_entities", { segment: "esports" });
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toBe(
+      'No tracked company matches segment "esports". Entity types: company. Segments: Mobile-First / F2P; Platform Holders & Big Tech.'
+    );
   });
 });
 
