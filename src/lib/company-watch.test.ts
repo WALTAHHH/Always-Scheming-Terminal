@@ -72,7 +72,7 @@ describe("loadWatchReport", () => {
   it("counts an owned studio's news for its owner and says so, at any depth", async () => {
     const d = db(base({
       watchlists: ok([{ entity_id: "msft" }]),
-      entity_ownership: [ok([{ owner_id: "msft", owned_id: "abk" }]), ok([{ owner_id: "abk", owned_id: "king" }]), ok([])],
+      entity_ownership: ok([{ owner_id: "abk", owned_id: "king" }, { owner_id: "msft", owned_id: "abk" }, { owner_id: "king", owned_id: "msft" }]),
       entities: ok([entity("msft"), entity("abk"), entity("king")]),
       content: ok([item("k", "king")]),
       signals: ok([signal(item("k", "king"), "layoffs")]),

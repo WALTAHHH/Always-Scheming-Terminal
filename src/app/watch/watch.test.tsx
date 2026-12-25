@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { NextResponse } from "next/server";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WatchReport } from "@/lib/company-watch";
 
@@ -30,7 +30,11 @@ async function open(answer: WatchReport | Error, days?: string) {
   requireAdmin.mockResolvedValue({ userId: "me" });
   if (answer instanceof Error) loadWatchReport.mockRejectedValue(answer);
   else loadWatchReport.mockResolvedValue(answer);
-  render(await WatchPage({ searchParams: Promise.resolve({ days }) }));
+  await show(days);
+}
+async function show(days?: string) {
+  const page = await WatchPage({ searchParams: Promise.resolve({ days }) });
+  await act(async () => { render(page); });
 }
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
@@ -42,14 +46,38 @@ describe("/watch", () => {
     expect(loadWatchReport).not.toHaveBeenCalled();
   });
 
-  it("asks for the signed-in admin's own list, over 7 or 30 days", async () => {
+  it("reads both periods of the signed-in admin's own list, and opens on the one in the address", async () => {
     await open(report());
-    expect(loadWatchReport).toHaveBeenLastCalledWith("db", "me", 7);
+    expect(loadWatchReport.mock.calls).toEqual([["db", "me", 7], ["db", "me", 30]]);
     expect(screen.getByText("You don’t follow any companies yet")).toBeTruthy();
+    expect(screen.getByText("7 days").getAttribute("aria-pressed")).toBe("true");
     cleanup();
     await open(report(), "30");
-    expect(loadWatchReport).toHaveBeenLastCalledWith("db", "me", 30);
-    expect(screen.getByText("30 days").getAttribute("aria-current")).toBe("page");
+    expect(screen.getByText("30 days").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("switches period without another read", async () => {
+    requireAdmin.mockResolvedValue({ userId: "me" });
+    loadWatchReport.mockImplementation(async (_db, _user, days) => (days === 30 ? report({ changed: [changed] }) : report({ quiet: [quiet] })));
+    await show();
+    expect(screen.queryByText("A game closes")).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByText("30 days")); });
+    expect(screen.getByText("A game closes")).toBeTruthy();
+    expect(window.location.search).toBe("?days=30");
+    await act(async () => { fireEvent.click(screen.getByText("7 days")); });
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Nothing material for your 1 company");
+    expect(window.location.search).toBe("");
+    expect(loadWatchReport).toHaveBeenCalledTimes(2);
+  });
+
+  it("says it is still checking while a period loads, never that nothing happened", async () => {
+    requireAdmin.mockResolvedValue({ userId: "me" });
+    loadWatchReport.mockImplementation((_db, _user, days) => (days === 30 ? new Promise(() => {}) : Promise.resolve(report({ quiet: [quiet] }))));
+    await show();
+    await act(async () => { fireEvent.click(screen.getByText("30 days")); });
+    expect(screen.getByRole("status").textContent).toContain("Reading the last 30 days");
+    expect(screen.getByText("30 days").getAttribute("aria-pressed")).toBe("true");
+    expect(document.body.textContent).not.toMatch(/nothing material/i);
   });
 
   it("shows what changed first, then the quiet companies with their stories", async () => {
