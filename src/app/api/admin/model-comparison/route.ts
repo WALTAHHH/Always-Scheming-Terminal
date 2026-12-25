@@ -17,7 +17,7 @@ export const maxDuration = 300;
 
 /**
  * POST { task, model, before, thinking? }: run the live scoring, tagging or
- * brief prompt on one listed Gemini model over stories stored before `before`,
+ * brief prompt on one listed Gemini model, over stories from before `before`,
  * and return its answers with time and tokens. Admin only. At most 60 short
  * Gemini calls; it writes nothing.
  */
@@ -30,8 +30,8 @@ export async function POST(req: NextRequest) {
   if (!COMPARE_TASKS.includes(task as CompareTask)) return NextResponse.json({ error: "Unknown task" }, { status: 400 });
   if (!COMPARE_MODELS.includes(model as CompareModel)) return NextResponse.json({ error: "Unknown model" }, { status: 400 });
   if (!THINKING_LEVELS.includes(thinking as ThinkingLevel)) return NextResponse.json({ error: "Unknown thinking level" }, { status: 400 });
-  if (typeof before !== "string" || Number.isNaN(Date.parse(before))) {
-    return NextResponse.json({ error: "before must be a date" }, { status: 400 });
+  if (typeof before !== "string" || !(Date.parse(before) <= Date.now())) {
+    return NextResponse.json({ error: "before must be a date that has passed" }, { status: 400 });
   }
 
   const apiKey = process.env.GOOGLE_AI_API_KEY;

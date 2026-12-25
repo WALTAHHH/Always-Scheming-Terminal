@@ -28,6 +28,8 @@ const STORIES = 60;
 const CONCURRENCY = 5;
 /** Room for thinking, which newer models count against the answer's limit. */
 const NEWER_MODEL_OUTPUT_TOKENS = 2_000;
+/** Briefs have no limit of their own, and one stuck call would lose the whole run. */
+const CALL_TIMEOUT_MS = 60_000;
 
 /** Questions of the kinds a brief must handle: current, broad, one company, and two AST cannot answer. */
 export const BRIEF_QUESTIONS = [
@@ -41,61 +43,108 @@ export const BRIEF_QUESTIONS = [
   "What is the best pasta recipe?",
 ];
 
+/** What happened to one model call. Shown on its row. */
+export interface CallInfo {
+  /** Time to the full answer, or time waited so far when the caller gave up. */
+  ms: number;
+  finished: boolean;
+  /** Google's finish reason: STOP is a whole answer, MAX_TOKENS a cut-off one. */
+  finish_reason: string | null;
+  /** Answered with no text. The live tagger reads that as "no tags", not as a failure. */
+  empty: boolean;
+}
+
 export interface Usage {
   calls: number;
-  /** Tokens billed; output includes the model's thinking. */
+  /** Calls the caller gave up on. Their time so far counts in median_ms and max_ms. */
+  unfinished: number;
+  cut_off: number;
+  empty: number;
+  /** Answers without token counts; the totals leave them out. */
+  without_usage: number;
   input_tokens: number;
+  /** Includes the model's thinking. */
   output_tokens: number;
-  /** Slowest and middle call, in ms. */
   median_ms: number;
   max_ms: number;
   /** Google's first error message, when a call was refused. */
   first_error: string | null;
 }
 
-/** A fetch that sends the live request to `model`. The live model's request goes out unchanged. */
-export function fetchForModel(model: CompareModel, thinking: ThinkingLevel, fetchImpl: typeof fetch = fetch) {
-  const times: number[] = [];
-  let input = 0;
-  let output = 0;
+/**
+ * Sends the live requests to `model` and records each call. The live model's
+ * request goes out unchanged. A newer model's `generationConfig` is replaced:
+ * a thinking level and a higher output limit, and no `temperature: 0`, which
+ * Google advises against for them, so their answers can vary between runs.
+ */
+export function callsToModel(model: CompareModel, thinking: ThinkingLevel, apiKey: string, fetchImpl: typeof fetch = fetch) {
+  const calls: { started: number; ended: number | null; finish: string | null; empty: boolean }[] = [];
+  const total = { input: 0, output: 0, withoutUsage: 0 };
   let firstError: string | null = null;
+  const msOf = (c: (typeof calls)[number]) => (c.ended ?? Date.now()) - c.started;
 
-  const swapped: typeof fetch = async (url, init) => {
-    let body = init?.body;
-    if (model !== LIVE_MODEL) {
-      const request = JSON.parse(String(body));
-      const hadLimit = request.generationConfig?.maxOutputTokens !== undefined;
-      request.generationConfig = {
-        thinkingConfig: { thinkingLevel: thinking },
-        ...(hadLimit ? { maxOutputTokens: NEWER_MODEL_OUTPUT_TOKENS } : {}),
-      };
-      body = JSON.stringify(request);
-    }
-    const started = Date.now();
-    const res = await fetchImpl(String(url).replace(/models\/[^:/]+:/, `models/${model}:`), { ...init, body });
-    const data = await res.json().catch(() => null);
-    times.push(Date.now() - started);
-    if (!res.ok) {
-      firstError ??= `${res.status}: ${String(data?.error?.message ?? "no message").slice(0, 300)}`;
-      return Response.json(data, { status: res.status });
-    }
-    input += data?.usageMetadata?.promptTokenCount ?? 0;
-    output += (data?.usageMetadata?.candidatesTokenCount ?? 0) + (data?.usageMetadata?.thoughtsTokenCount ?? 0);
-    return Response.json(data);
-  };
+  /** A fetch for one row, and what happened to its call. */
+  function forRow() {
+    let call: (typeof calls)[number] | null = null;
+    const send: typeof fetch = async (url, init) => {
+      let body = init?.body;
+      if (model !== LIVE_MODEL) {
+        const request = JSON.parse(String(body));
+        const hadLimit = request.generationConfig?.maxOutputTokens !== undefined;
+        request.generationConfig = {
+          thinkingConfig: { thinkingLevel: thinking },
+          ...(hadLimit ? { maxOutputTokens: NEWER_MODEL_OUTPUT_TOKENS } : {}),
+        };
+        body = JSON.stringify(request);
+      }
+      const limit = AbortSignal.timeout(CALL_TIMEOUT_MS);
+      const signal = init?.signal ? AbortSignal.any([init.signal, limit]) : limit;
+      const mine = { started: Date.now(), ended: null as number | null, finish: null as string | null, empty: false };
+      call = mine;
+      calls.push(mine);
+      const res = await fetchImpl(String(url).replace(/models\/[^:/]+:/, `models/${model}:`), { ...init, body, signal });
+      const text = await res.text();
+      mine.ended = Date.now();
+      let data = null;
+      try {
+        data = JSON.parse(text);
+      } catch {
+        // Not JSON: passed on as null, which callers report as unreadable.
+      }
+      if (!res.ok) {
+        firstError ??= `${res.status}: ${String(data?.error?.message ?? "no message").replaceAll(apiKey, "[key]").slice(0, 300)}`;
+        return Response.json(data, { status: res.status });
+      }
+      const answer = data?.candidates?.[0];
+      mine.finish = answer?.finishReason ?? null;
+      mine.empty = !answer?.content?.parts?.[0]?.text;
+      const used = data?.usageMetadata;
+      if (!used) total.withoutUsage++;
+      total.input += used?.promptTokenCount ?? 0;
+      total.output += (used?.candidatesTokenCount ?? 0) + (used?.thoughtsTokenCount ?? 0);
+      return Response.json(data);
+    };
+    const info = (): CallInfo | null =>
+      call && { ms: msOf(call), finished: call.ended !== null, finish_reason: call.finish, empty: call.empty };
+    return { fetch: send, info };
+  }
 
   const usage = (): Usage => {
-    const sorted = [...times].sort((a, b) => a - b);
+    const sorted = calls.map(msOf).sort((a, b) => a - b);
     return {
-      calls: times.length,
-      input_tokens: input,
-      output_tokens: output,
+      calls: calls.length,
+      unfinished: calls.filter((c) => c.ended === null).length,
+      cut_off: calls.filter((c) => c.finish === "MAX_TOKENS").length,
+      empty: calls.filter((c) => c.empty).length,
+      without_usage: total.withoutUsage,
+      input_tokens: total.input,
+      output_tokens: total.output,
       median_ms: sorted[Math.floor(sorted.length / 2)] ?? 0,
       max_ms: sorted.at(-1) ?? 0,
       first_error: firstError,
     };
   };
-  return { fetch: swapped, usage };
+  return { forRow, usage };
 }
 
 interface StoryRow {
@@ -122,7 +171,11 @@ export interface CompareOptions {
   task: CompareTask;
   model: CompareModel;
   thinking: ThinkingLevel;
-  /** Only stories stored before this time, so every run sees the same ones. */
+  /**
+   * Scores and tags use the newest stories stored before this time, so runs
+   * with the same value see the same ones. Briefs search again each run and
+   * drop later stories; compare their source ids.
+   */
   before: string;
   apiKey: string;
   custom?: CustomTaxonomy;
@@ -131,20 +184,40 @@ export interface CompareOptions {
 
 export async function runModelComparison(db: ScoringDb, options: CompareOptions) {
   const { task, model, thinking, before, apiKey, custom, fetchImpl } = options;
-  const swap = fetchForModel(model, thinking, fetchImpl);
+  const calls = callsToModel(model, thinking, apiKey, fetchImpl);
+  const result = <T>(rows: T[], warning: string | null = null) => ({
+    task,
+    model,
+    thinking: model === LIVE_MODEL ? null : thinking,
+    before,
+    live_model: task === "briefs" ? BRIEF_MODEL : LIVE_MODEL,
+    warning,
+    usage: calls.usage(),
+    rows,
+  });
 
   if (task === "briefs") {
-    const now = new Date(before);
     const rows = await mapLimited(BRIEF_QUESTIONS, async (query) => {
-      const { articles, miss } = await findBriefArticles(db as Parameters<typeof findBriefArticles>[0], { query, k: 8 });
-      const sources = articles.map((a) => a.title);
-      if (miss) return { query, sources, status: miss, text: null, error: null };
-      const r = await synthesizeBrief(query, articles, swap.fetch, now);
-      return r.ok
-        ? { query, sources, status: r.status, text: r.text, error: null }
-        : { query, sources, status: null, text: null, error: r.error };
+      const found = await findBriefArticles(db as Parameters<typeof findBriefArticles>[0], { query, k: 8 });
+      const articles = found.articles.filter((a) => !a.published_at || Date.parse(a.published_at) < Date.parse(before));
+      const row = {
+        query,
+        sources: articles.map((a) => ({ id: a.id, title: a.title })),
+        // False when the question could not be embedded and the newest stories were used instead.
+        matched_by_meaning: articles.every((a) => typeof a.similarity === "number"),
+      };
+      if (articles.length === 0) return { ...row, status: found.miss ?? "no_match", text: null, error: null, call: null };
+      const sender = calls.forRow();
+      const r = await synthesizeBrief(query, articles, sender.fetch, new Date(before));
+      return {
+        ...row,
+        status: r.ok ? r.status : null,
+        text: r.ok ? r.text : null,
+        error: r.ok ? null : r.error,
+        call: sender.info(),
+      };
     });
-    return { rows, usage: swap.usage(), live_model: BRIEF_MODEL };
+    return result(rows);
   }
 
   const { data, error } = await db
@@ -153,30 +226,38 @@ export async function runModelComparison(db: ScoringDb, options: CompareOptions)
     .lt("ingested_at", before)
     .order("ingested_at", { ascending: false })
     .order("id")
-    // Scoring needs a company and a category, which about a third of stories have.
+    // Scoring needs a company and a category, which only some stories have.
     .limit(task === "scores" ? STORIES * 6 : STORIES);
   if (error) throw new Error("Could not read stories");
   const stories = (data ?? []) as StoryRow[];
 
   if (task === "tags") {
     const rows = await mapLimited(stories, async (s) => {
-      const { error: failed, ...tags } = await tagItemWithAIDetailed(s.title, s.body, custom, swap.fetch);
-      return { id: s.id, title: s.title, tags, error: failed };
+      const sender = calls.forRow();
+      const { error: failed, ...tags } = await tagItemWithAIDetailed(s.title, s.body, custom, sender.fetch);
+      return { id: s.id, title: s.title, tags, error: failed, call: sender.info() };
     });
-    return { rows, usage: swap.usage(), live_model: LIVE_MODEL };
+    return result(rows);
   }
 
   const scorable = stories.filter((s) => s.tags?.company?.length && s.tags?.category?.length).slice(0, STORIES);
   const lookup = await loadCompanyContext(db, scorable.map((s) => s.id));
   const rows = await mapLimited(scorable, async (s) => {
     const companyTags = s.tags?.company ?? [];
+    const sender = calls.forRow();
     const r = await scoreArticle(
       { title: s.title, body: s.body, companyTags, categories: s.tags?.category ?? [] },
       lookup.forArticle(s.id, companyTags),
       apiKey,
-      { fetchImpl: swap.fetch }
+      { fetchImpl: sender.fetch }
     );
-    return { id: s.id, title: s.title, scored: "scored" in r ? r.scored : null, error: "error" in r ? r.error : null };
+    return {
+      id: s.id,
+      title: s.title,
+      scored: "scored" in r ? r.scored : null,
+      error: "error" in r ? r.error : null,
+      call: sender.info(),
+    };
   });
-  return { rows, usage: swap.usage(), live_model: LIVE_MODEL };
+  return result(rows, lookup.failed ? "Company details could not be loaded, so stories were scored without them." : null);
 }

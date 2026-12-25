@@ -14,7 +14,7 @@ vi.mock("@/lib/model-comparison", async (original) => ({
 
 import { POST } from "./route";
 
-const good = { task: "scores", model: "gemini-3.5-flash-lite", before: "2026-12-25T00:00:00Z" };
+const good = { task: "scores", model: "gemini-3.5-flash-lite", before: "2026-12-24T00:00:00Z" };
 const post = (body: unknown) =>
   POST(new NextRequest("http://x/api/admin/model-comparison", { method: "POST", body: JSON.stringify(body) }));
 
@@ -37,6 +37,7 @@ describe("POST /api/admin/model-comparison", () => {
     [{ ...good, model: "../other" }],
     [{ ...good, thinking: "high" }],
     [{ ...good, before: "soon" }],
+    [{ ...good, before: "2999-01-01" }],
     [{ ...good, before: undefined }],
     [null],
   ])("refuses bad input %#", async (body) => {
@@ -47,7 +48,7 @@ describe("POST /api/admin/model-comparison", () => {
   it("runs the chosen model with minimal thinking by default", async () => {
     expect((await post(good)).status).toBe(200);
     expect(m.run.mock.calls[0][1]).toMatchObject({
-      task: "scores", model: "gemini-3.5-flash-lite", thinking: "minimal", before: "2026-12-25T00:00:00.000Z", apiKey: "key",
+      task: "scores", model: "gemini-3.5-flash-lite", thinking: "minimal", before: "2026-12-24T00:00:00.000Z", apiKey: "key",
     });
   });
 });
