@@ -32,10 +32,6 @@ export default function PricingPage() {
             The news is free to read. Pay when you want Claude, Cursor or your own code to search every deal, earnings report and
             layoff we have tracked, and answer with sources.
           </p>
-          <p className="max-w-2xl text-ast-text">
-            Not on sale yet. Until then, every account has Pro&apos;s agent limits for free. Earnings changes are the exception:
-            the full list needs Pro.
-          </p>
         </div>
 
         <PlanCards plans={PLANS} />

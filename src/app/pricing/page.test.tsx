@@ -31,8 +31,8 @@ afterEach(() => {
 });
 
 describe("/pricing", () => {
-  it("says nothing is on sale, and stays out of search engines", () => {
-    expect(document.body.textContent).toMatch(/Not on sale yet/);
+  it("reads as final, and stays out of search engines", () => {
+    expect(document.body.textContent).not.toMatch(/not on sale|not yet|until then|coming soon|so far/i);
     expect(metadata.robots).toEqual({ index: false, follow: false });
   });
 
@@ -54,11 +54,9 @@ describe("/pricing", () => {
     expect(plan("Pro").getByText(`${SELF_SERVE_RATE_LIMIT_RPM} requests a minute`)).toBeTruthy();
   });
 
-  it("says earnings changes are the one thing that already needs Pro", () => {
-    expect(document.body.textContent).toMatch(/Earnings changes are the exception/);
+  it("gives Free one earnings change per report", () => {
     const row = screen.getByRole("row", { name: /Earnings changes/ });
     expect(within(row).getAllByRole("cell").map((c) => c.textContent)).toEqual(["One per report", "All", "All"]);
-    expect(document.body.textContent).not.toMatch(/so far/);
   });
 
   it("caps Free at 100 requests a day, and no paid plan", () => {
@@ -69,8 +67,8 @@ describe("/pricing", () => {
 
   it("sends the plan, billing period and account email", async () => {
     fireEvent.click(screen.getByRole("button", { name: /Yearly/ }));
-    fireEvent.click(plan("Pro").getByRole("button", { name: "I want Pro" }));
-    await plan("Pro").findByText("We will write to reader@example.com.");
+    fireEvent.click(plan("Pro").getByRole("button", { name: "Get Pro" }));
+    await plan("Pro").findByText("We will email reader@example.com to set up Pro.");
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe(FORMSPREE_ENDPOINT);
@@ -80,14 +78,14 @@ describe("/pricing", () => {
 
   it("says so when the message is refused, and lets the person retry", async () => {
     fetchMock.mockResolvedValue({ ok: false, status: 500 });
-    fireEvent.click(plan("API").getByRole("button", { name: "I want API" }));
+    fireEvent.click(plan("API").getByRole("button", { name: "Get API" }));
     await plan("API").findByText(/did not send/);
     expect((plan("API").getByRole("button") as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("does not claim success without an email to answer", async () => {
     getSession.mockResolvedValue({ data: { session: null } });
-    fireEvent.click(plan("Pro").getByRole("button", { name: "I want Pro" }));
+    fireEvent.click(plan("Pro").getByRole("button", { name: "Get Pro" }));
     await waitFor(() => expect(plan("Pro").getByText(/did not send/)).toBeTruthy());
     expect(fetchMock).not.toHaveBeenCalled();
   });
