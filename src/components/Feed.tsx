@@ -78,6 +78,8 @@ interface FeedProps {
    * filter drawer's edge tab shows only on the left.
    */
   hideEdge?: "left" | "right";
+  /** Built-in tag names the filter should not list (renamed or turned off in Admin > Tags). */
+  hiddenTags?: { theme: string[]; category: string[] };
 }
 
 /** "Mon 9:58 PM" for the watchlist's "new since" line, in the viewer's time zone. */
@@ -213,7 +215,7 @@ function DateGroupHeader({
   );
 }
 
-export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLoadMore, onRetry, filters: externalFilters, onFiltersChange, segmentsDefaultApplied, onClearSegmentsDefault, interestsDefaultApplied, onClearInterestsDefault, onHide, hideEdge = "left" }: FeedProps) {
+export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLoadMore, onRetry, filters: externalFilters, onFiltersChange, segmentsDefaultApplied, onClearSegmentsDefault, interestsDefaultApplied, onClearInterestsDefault, onHide, hideEdge = "left", hiddenTags }: FeedProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -510,6 +512,7 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
       <FilterBar
         sources={sources}
         tagCounts={tagCounts}
+        hiddenTags={hiddenTags}
         filters={filters}
         onFilterChange={setFilters}
         open={filterDrawerOpen}

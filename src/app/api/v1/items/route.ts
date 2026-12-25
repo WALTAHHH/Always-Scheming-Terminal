@@ -14,7 +14,7 @@ import {
   parseTheme,
   unknownItemsParam,
 } from "@/lib/items-api";
-import { getActiveTaxonomy } from "@/lib/custom-tags";
+import { getActiveTaxonomy, themeNames } from "@/lib/custom-tags";
 
 export const runtime = "nodejs";
 
@@ -44,11 +44,11 @@ async function handleGet(request: Request) {
   const importanceParam = parseScore("min_importance", searchParams.get("min_importance"));
   if (!importanceParam.ok) return badRequest(importanceParam.error);
   const rawTheme = searchParams.get("theme");
-  // Admin-added themes are read only when a theme was asked for.
-  const addedThemes = rawTheme
-    ? Object.keys((await getActiveTaxonomy(createClient<Database>(supabaseUrl, supabaseKey, { auth: { persistSession: false } }))).themes)
-    : [];
-  const themeParam = parseTheme(rawTheme, addedThemes);
+  // Admin > Tags changes (decisions 040, 043) are read only when a theme was asked for.
+  const names = rawTheme
+    ? themeNames(await getActiveTaxonomy(createClient<Database>(supabaseUrl, supabaseKey, { auth: { persistSession: false } })))
+    : { extra: [], hidden: [] };
+  const themeParam = parseTheme(rawTheme, names.extra, names.hidden);
   if (!themeParam.ok) return badRequest(themeParam.error);
   const cursorParam = parseItemsCursor(searchParams.get("cursor"));
   if (!cursorParam.ok) return badRequest(cursorParam.error);

@@ -19,7 +19,7 @@ import { MCP_TOOLS, SERVER_INSTRUCTIONS, toolInfo } from "@/lib/mcp-tools";
 import { SIGNAL_TYPES } from "@/lib/signal-prompt";
 import { KNOWN_THEMES } from "@/lib/tagger";
 import { parseTheme } from "@/lib/items-api";
-import { getActiveTaxonomy } from "@/lib/custom-tags";
+import { getActiveTaxonomy, themeNames } from "@/lib/custom-tags";
 import { DEFAULT_STORIES, MAX_STORIES, findNewStories, parseStart } from "@/lib/new-stories";
 import { z } from "zod";
 import { loadStorySizes, shapeSignals, SIGNAL_SELECT, type RawSignalRow } from "@/lib/signals-api";
@@ -175,7 +175,8 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
       const sb = makeSupabase();
       let theme: string | null = null;
       if (askedTheme) {
-        const parsed = parseTheme(askedTheme, Object.keys((await getActiveTaxonomy(sb)).themes));
+        const names = themeNames(await getActiveTaxonomy(sb));
+        const parsed = parseTheme(askedTheme, names.extra, names.hidden);
         if (!parsed.ok) return errorResult(parsed.error);
         theme = parsed.value;
       }
@@ -248,7 +249,8 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
       const sb = makeSupabase();
       let theme: string | undefined;
       if (askedTheme) {
-        const parsed = parseTheme(askedTheme, Object.keys((await getActiveTaxonomy(sb)).themes));
+        const names = themeNames(await getActiveTaxonomy(sb));
+        const parsed = parseTheme(askedTheme, names.extra, names.hidden);
         if (!parsed.ok) return errorResult(parsed.error);
         theme = parsed.value ?? undefined;
       }

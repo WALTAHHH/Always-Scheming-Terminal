@@ -7,7 +7,7 @@ import { RECENT_ONLY_NOTICE } from "@/lib/api-limits";
 import { parseLimit, unknownParam } from "@/lib/api-params";
 import { resolveCompany, unknownCompanyParam } from "@/lib/company-lookup";
 import { parseTheme } from "@/lib/items-api";
-import { getActiveTaxonomy } from "@/lib/custom-tags";
+import { getActiveTaxonomy, themeNames } from "@/lib/custom-tags";
 import { DEFAULT_STORIES, MAX_STORIES, findNewStories, parseStart } from "@/lib/new-stories";
 
 export const runtime = "nodejs";
@@ -26,13 +26,13 @@ export async function GET(request: Request) {
   const limit = parseLimit(searchParams.get("limit"), DEFAULT_STORIES, MAX_STORIES);
   if (!limit.ok) return badRequest(limit.error);
   const rawTheme = searchParams.get("theme");
-  // Admin-added themes (decision 040) are read only when a theme was asked for.
-  const addedThemes = rawTheme
-    ? Object.keys(
-        (await getActiveTaxonomy(createClient<Database>(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } }))).themes
+  // Admin > Tags changes (decisions 040, 043) are read only when a theme was asked for.
+  const names = rawTheme
+    ? themeNames(
+        await getActiveTaxonomy(createClient<Database>(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } }))
       )
-    : [];
-  const theme = parseTheme(rawTheme, addedThemes);
+    : { extra: [], hidden: [] };
+  const theme = parseTheme(rawTheme, names.extra, names.hidden);
   if (!theme.ok) return badRequest(theme.error);
   const start = parseStart({ cursor: searchParams.get("cursor"), since: searchParams.get("since") });
   if (!start.ok) return badRequest(start.error);

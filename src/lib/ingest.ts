@@ -187,9 +187,11 @@ async function ingestSource(source: SourceRow, aiDeadline: number): Promise<Inge
       // Tag newly inserted items (rule-based only, AI tags applied async)
       if (data?.length) {
         // Step 1: Apply rule-based tags immediately (no AI blocking)
+        // Admin > Tags changes: built-in tags renamed or turned off (decision 043).
+        const ruleTaxonomy = await getActiveTaxonomy(supabase);
         const itemsWithRuleTags = data.map((item: { id: string; title: string; body: string | null; external_id: string }) => {
           const tagTitle = rawTitleByExternalId.get(item.external_id) || item.title;
-          const ruleTags = tagItem(tagTitle, item.body, source.source_type);
+          const ruleTags = tagItem(tagTitle, item.body, source.source_type, ruleTaxonomy);
           return {
             id: item.id,
             title: item.title,
@@ -600,6 +602,7 @@ async function retryUntagged(
     const sweep = await sweepUntaggedItems(supabase, {
       deadline: startedAt + SWEEP_STOP_BY_MS,
       tagger: (title, body) => tagItemWithAIDetailed(title, body, custom),
+      custom,
     });
     row.fetched = sweep.untagged;
     row.inserted = sweep.nowTagged;

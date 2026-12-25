@@ -19,14 +19,20 @@ vi.mock("@/lib/supabase", () => ({
     },
     from: (table: string) => {
       const chain: Record<string, unknown> = {};
-      for (const name of ["select", "order", "eq", "in", "update", "upsert", "single"]) {
+      let key = table;
+      for (const name of ["select", "order", "eq", "in", "update", "upsert", "insert", "single", "limit"]) {
         chain[name] = (...args: unknown[]) => {
           m.calls.push([table, name, ...args]);
+          // The "is 045 applied" probe and a new built-in row can be answered separately.
+          if (name === "select" && args[0] === "builtin") key = `${table}:probe`;
+          if (name === "insert") key = `${table}:insert`;
           return chain;
         };
       }
-      const a = m.tables[table] ?? { data: [] };
-      chain.then = (ok: (v: unknown) => void) => ok({ data: a.data ?? null, error: a.error ?? null, count: a.count ?? null });
+      chain.then = (ok: (v: unknown) => void) => {
+        const a = m.tables[key] ?? (key.startsWith(table + ":") ? { data: null } : m.tables[table]) ?? { data: [] };
+        return ok({ data: a.data ?? null, error: a.error ?? null, count: a.count ?? null });
+      };
       return chain;
     },
   }),
@@ -66,14 +72,89 @@ describe("/api/admin/custom-tags", () => {
     expect(m.calls).toEqual([]);
   });
 
-  it("lists tags with item counts", async () => {
+  it("lists added tags and every built-in tag with item counts", async () => {
+    const aiRow = { id: "b1", dimension: "theme", slug: "machine-learning", meaning: "AI and ML", status: "active", builtin: "ai" };
+    m.tables.custom_tags = { data: [devTools, aiRow] };
     const body = await (await GET()).json();
-    expect(body).toEqual({ tags: [{ ...devTools, items: 4 }], missing: false });
+    expect(body.tags).toEqual([{ ...devTools, items: 4 }]);
+    expect(body.builtinsEditable).toBe(true);
+    expect(body.builtins.find((b: { builtin: string }) => b.builtin === "ai")).toEqual({
+      dimension: "theme", builtin: "ai", slug: "machine-learning", meaning: "AI and ML", status: "active", locked: false, id: "b1", items: 4,
+    });
+    expect(body.builtins.find((b: { builtin: string }) => b.builtin === "earnings")).toMatchObject({ slug: "earnings", locked: true, id: null });
+    expect(body.builtins.length).toBeGreaterThan(20);
+  });
+
+  it("says built-in tags cannot be edited before migration 045", async () => {
+    m.tables["custom_tags:probe"] = { error: { code: "42703", message: "column custom_tags.builtin does not exist" } };
+    expect((await (await GET()).json()).builtinsEditable).toBe(false);
+    m.tables["custom_tags:insert"] = { error: { code: "42703", message: "column builtin does not exist" } };
+    const res = await PATCH(req("PATCH", { dimension: "theme", builtin: "ai", slug: "machine-learning" }));
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toMatch(/migration 045/);
+  });
+
+  it("renames a built-in tag: makes its row with the code name, then renames on every item", async () => {
+    const row = { id: "b1", dimension: "theme", slug: "ai", meaning: "x", status: "active", builtin: "ai" };
+    m.tables["custom_tags:insert"] = { data: row };
+    const res = await PATCH(req("PATCH", { dimension: "theme", builtin: "ai", slug: "machine-learning" }));
+    expect(await res.json()).toMatchObject({ ok: true, renamed: 3 });
+    expect(call("custom_tags", "insert")![2]).toMatchObject({ dimension: "theme", slug: "ai", builtin: "ai", status: "active" });
+    expect(m.calls).toContainEqual(["rpc", "admin_rename_custom_tag", { p_id: "b1", p_slug: "machine-learning" }]);
+  });
+
+  it("turns a built-in tag off and back on, and can rename one back to its code name", async () => {
+    const row = { id: "b1", dimension: "theme", slug: "machine-learning", meaning: "x", status: "active", builtin: "ai" };
+    m.tables.custom_tags = { data: [row] };
+    expect(await (await PATCH(req("PATCH", { id: "b1", status: "off" }))).json()).toMatchObject({ removed: 3 });
+    expect(m.calls).toContainEqual(["rpc", "admin_remove_custom_tag", { p_id: "b1" }]);
+    m.tables.custom_tags = { data: [{ ...row, status: "off" }] };
+    m.calls = [];
+    expect((await PATCH(req("PATCH", { id: "b1", status: "active", slug: "ai" }))).status).toBe(200);
+    expect(call("custom_tags", "update")![2]).toMatchObject({ status: "active" });
+    expect(m.calls).toContainEqual(["rpc", "admin_rename_custom_tag", { p_id: "b1", p_slug: "ai" }]);
+  });
+
+  it("lets a signal category be reworded but not renamed or turned off", async () => {
+    const row = { id: "11111111-2222-3333-4444-000000000001", dimension: "category", slug: "earnings", meaning: "x", status: "active", builtin: "earnings" };
+    m.tables.custom_tags = { data: [row] };
+    const results = [
+      await PATCH(req("PATCH", { id: row.id, slug: "results" })),
+      await PATCH(req("PATCH", { id: row.id, status: "off" })),
+      await DELETE(req("DELETE", undefined, `?id=${row.id}`)),
+    ];
+    expect(results.map((r) => r.status)).toEqual([400, 400, 400]);
+    expect((await results[0].json()).error).toMatch(/Signals or importance scores/);
+    expect(m.calls.find((c) => c[0] === "rpc")).toBeUndefined();
+    expect((await PATCH(req("PATCH", { id: row.id, meaning: "Quarterly or yearly results" }))).status).toBe(200);
+    expect(call("custom_tags", "update")![2]).toMatchObject({ meaning: "Quarterly or yearly results" });
+  });
+
+  it("does not remove anything when the tags cannot be read, so the lock still holds", async () => {
+    m.tables.custom_tags = { error: { code: "XX000", message: "boom" } };
+    expect((await DELETE(req("DELETE", undefined, "?id=11111111-2222-3333-4444-000000000001"))).status).toBe(500);
+    expect(m.calls.find((c) => c[0] === "rpc")).toBeUndefined();
+  });
+
+  it("locks opinion and podcast too, because importance scores read them by name", async () => {
+    const row = { id: "b9", dimension: "category", slug: "podcast", meaning: "x", status: "active", builtin: "podcast" };
+    m.tables.custom_tags = { data: [row] };
+    expect((await PATCH(req("PATCH", { id: "b9", slug: "audio" }))).status).toBe(400);
+    expect((await PATCH(req("PATCH", { id: "b9", status: "off" }))).status).toBe(400);
+  });
+
+  it("refuses a built-in rename onto another tag's name or another code name", async () => {
+    const row = { id: "b1", dimension: "theme", slug: "ai", meaning: "x", status: "active", builtin: "ai" };
+    m.tables.custom_tags = { data: [devTools, row] };
+    expect((await PATCH(req("PATCH", { id: "b1", slug: "dev-tools" }))).status).toBe(400);
+    expect((await PATCH(req("PATCH", { id: "b1", slug: "esports" }))).status).toBe(400);
+    expect((await PATCH(req("PATCH", { dimension: "theme", builtin: "nope" }))).status).toBe(404);
+    expect(m.calls.find((c) => c[0] === "rpc")).toBeUndefined();
   });
 
   it("says when migration 044 has not run", async () => {
     m.tables.custom_tags = { error: { code: "PGRST205", message: "Could not find the table 'public.custom_tags' in the schema cache" } };
-    expect(await (await GET()).json()).toEqual({ tags: [], missing: true });
+    expect(await (await GET()).json()).toEqual({ tags: [], builtins: [], missing: true, builtinsEditable: false });
     const res = await POST(req("POST", { dimension: "theme", slug: "creator-tools", meaning: "Tools for creators" }));
     expect(res.status).toBe(503);
     expect((await res.json()).error).toMatch(/migration 044/);
@@ -114,7 +195,7 @@ describe("/api/admin/custom-tags", () => {
 
   it("renames through the database function, so every item follows", async () => {
     const res = await PATCH(req("PATCH", { id: "t1", slug: "creator-tools", meaning: "Tools for creators" }));
-    expect(await res.json()).toEqual({ ok: true, renamed: 3 });
+    expect(await res.json()).toEqual({ ok: true, id: "t1", renamed: 3, removed: 0 });
     expect(m.calls).toContainEqual(["rpc", "admin_rename_custom_tag", { p_id: "t1", p_slug: "creator-tools" }]);
     expect(call("custom_tags", "update")![2]).toMatchObject({ meaning: "Tools for creators" });
   });

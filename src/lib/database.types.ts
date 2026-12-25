@@ -226,6 +226,7 @@ export type Database = {
           slug: string
           meaning: string
           status: string
+          builtin: string | null
           created_at: string
           updated_at: string
         }
@@ -235,6 +236,7 @@ export type Database = {
           slug: string
           meaning: string
           status?: string
+          builtin?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -244,6 +246,7 @@ export type Database = {
           slug?: string
           meaning?: string
           status?: string
+          builtin?: string | null
           created_at?: string
           updated_at?: string
         }

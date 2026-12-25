@@ -49,6 +49,15 @@ describe("items cursor", () => {
 });
 
 describe("parseTheme", () => {
+  it("follows built-in themes an admin renamed or turned off", () => {
+    expect(parseTheme("machine-learning", ["machine-learning"], ["ai"])).toEqual({ ok: true, value: "machine-learning" });
+    const r = parseTheme("ai", ["machine-learning"], ["ai", "blockchain"]);
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.error).toContain("machine-learning");
+      expect(r.error).not.toMatch(/\bblockchain\b/);
+    }
+  });
   it("accepts themes an admin added, and lists them when a theme is unknown", () => {
     expect(parseTheme("dev-tools", ["dev-tools"])).toEqual({ ok: true, value: "dev-tools" });
     expect(parseTheme("dev-tools").ok).toBe(false);
