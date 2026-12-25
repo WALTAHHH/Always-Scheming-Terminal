@@ -118,11 +118,13 @@ export async function extractSignal(options: ExtractSignalOptions): Promise<stri
 
     companies = signal.companies || [];
 
-    // Scored: the daily extraction route doesn't need to score this item again.
-    await supabase.from("content").update({ signals_extracted_at: new Date().toISOString() }).eq("id", item.id);
+    // Marked items are not scored again by the daily extraction route.
+    const markProcessed = () =>
+      supabase.from("content").update({ signals_extracted_at: new Date().toISOString() }).eq("id", item.id);
 
     // Below the threshold: not a signal (roundups and commentary always land here).
     if (signal.investment_relevance_score < SIGNAL_MIN_SCORE) {
+      await markProcessed();
       return companies;
     }
 
@@ -140,7 +142,9 @@ export async function extractSignal(options: ExtractSignalOptions): Promise<stri
 
     if (error) {
       console.warn(`[signal-extractor] Failed to write signal for item ${item.id}:`, error.message);
+      return companies; // Left unmarked, so the daily extraction tries again.
     }
+    await markProcessed();
   } catch (err) {
     // Catch-all — signal extraction must never break ingestion
     console.error(`[signal-extractor] Unexpected error for item ${item.id}:`, err);

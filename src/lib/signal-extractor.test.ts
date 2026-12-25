@@ -81,7 +81,7 @@ describe('signal-extractor.ts', () => {
 });
 
 describe('extractSignal() with the rubric-v2 scorer', () => {
-  function stubSupabase() {
+  function stubSupabase(insertError: { message: string } | null = null) {
     const inserts: Record<string, unknown>[] = [];
     const stamped: string[] = [];
     return {
@@ -97,7 +97,7 @@ describe('extractSignal() with the rubric-v2 scorer', () => {
               : null,
             error: null,
           });
-        chain.insert = (row: Record<string, unknown>) => { inserts.push(row); return Promise.resolve({ error: null }); };
+        chain.insert = (row: Record<string, unknown>) => { inserts.push(row); return Promise.resolve({ error: insertError }); };
         chain.update = () => ({ eq: (_c: string, id: string) => { stamped.push(id); return Promise.resolve({ error: null }); } });
         return chain;
       },
@@ -123,9 +123,20 @@ describe('extractSignal() with the rubric-v2 scorer', () => {
     expect(supabase.inserts).toHaveLength(1);
     const row = supabase.inserts[0] as { investment_relevance_score: number; raw_llm_output: Record<string, unknown> };
     expect(row.investment_relevance_score).toBe(0.73);
+    expect(supabase.stamped).toEqual(['c1']);
     expect(row.raw_llm_output.scoring_version).toBe('rubric-v2');
     expect(row.raw_llm_output.factors).toEqual({ listed_impact: 2, scale: 2, certainty: 2, format: 'news' });
     expect(prompts[0]).toContain('Krafton (listed, market cap about $11B, Asia)');
+  });
+
+  it('leaves an item for the daily extraction when its signal cannot be stored', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => reply({ listed_impact: 2, scale: 2, certainty: 2, format: 'news' })));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const supabase = stubSupabase({ message: 'connection reset' });
+    await extractSignal({ supabase, item: item('Krafton buys studio for $210M'), hasResolvedEntity: true });
+    expect(supabase.inserts).toHaveLength(1);
+    expect(supabase.stamped).toEqual([]);
+    warn.mockRestore();
   });
 
   it('stores nothing below the threshold, including capped commentary', async () => {
