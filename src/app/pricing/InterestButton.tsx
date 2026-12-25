@@ -62,14 +62,14 @@ export default function InterestButton({
             : "border border-ast-border text-ast-text hover:border-ast-accent"
         }`}
       >
-        {status === "sending" ? "Sending..." : status === "sent" ? "Thanks, noted" : label}
+        {status === "sending" ? "Sending..." : status === "sent" ? "Request sent" : label}
       </button>
       <p role="status" className="mt-2 text-xs text-ast-muted [overflow-wrap:anywhere]">
         {status === "sent"
-          ? `We will write to ${sentEmail}.`
+          ? `We will email ${sentEmail} to set up ${plan}.`
           : status === "failed"
             ? "That did not send. Please try again."
-            : "Sends us your email. No payment."}
+            : "We email you to set it up."}
       </p>
     </div>
   );

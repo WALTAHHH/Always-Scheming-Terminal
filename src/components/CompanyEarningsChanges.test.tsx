@@ -33,7 +33,7 @@ it("shows anyone else one change, how many are locked, and how to ask for Pro", 
   screen.getByText(/1 measured differently, 1 new, 1 direction changed, 1 slower\./);
   screen.getByText(/\$29 a month/);
   expect(screen.getByRole("link", { name: "See plans" }).getAttribute("href")).toBe("/pricing");
-  screen.getByRole("button", { name: "I want Pro" });
+  screen.getByRole("button", { name: "Get Pro" });
   expect(screen.queryByRole("button", { name: /Show/ })).toBeNull();
 });
 

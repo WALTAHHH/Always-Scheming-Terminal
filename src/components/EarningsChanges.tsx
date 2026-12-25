@@ -103,13 +103,13 @@ export default function EarningsChanges({
           </p>
           <p className="mt-1 text-xs text-ast-muted">{describeKinds(locked.kinds)}.</p>
           <p className="mt-1 text-xs text-ast-muted">
-            Pro will be $29 a month. It is not on sale yet.{" "}
+            See every change with Pro, $29 a month.{" "}
             <Link href="/pricing" className="text-ast-accent hover:underline">
               See plans
             </Link>
           </p>
           <div className="-mt-2 max-w-60">
-            <InterestButton plan="Pro" label="I want Pro" billing="monthly" primary from="AST company page" />
+            <InterestButton plan="Pro" label="Get Pro" billing="monthly" primary from="AST company page" />
           </div>
         </div>
       )}
