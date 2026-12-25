@@ -9,7 +9,7 @@ import type { RawSignalRow } from "./signals-api";
 type AnyClient = { from: (table: string) => any };
 
 export const COMPANY_FIELDS =
-  "id, canonical_name, entity_type, ticker, exchange, is_public, description, ir_url, segment, market_cap_b, entity_aliases(alias)";
+  "id, canonical_name, entity_type, ticker, exchange, is_public, description, ir_url, segment, market_cap_b, market_cap_as_of, entity_aliases(alias)";
 
 export interface CompanyRow {
   id: string;
@@ -22,6 +22,8 @@ export interface CompanyRow {
   ir_url: string | null;
   segment: string | null;
   market_cap_b: number | null;
+  /** When market_cap_b was read; null when there is no value. */
+  market_cap_as_of: string | null;
   entity_aliases?: Array<{ alias: string }> | null;
 }
 

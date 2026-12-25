@@ -5,6 +5,10 @@
       "schedule": "0 8 * * *"
     },
     {
+      "path": "/api/admin/refresh-market-caps",
+      "schedule": "10 8 * * *"
+    },
+    {
       "path": "/api/admin/extract-signals",
       "schedule": "15 8 * * *"
     },

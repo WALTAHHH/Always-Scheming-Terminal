@@ -135,7 +135,7 @@ export const COVERAGE: { term: string; detail: string }[] = [
   { term: "Companies", detail: "More than 80 tracked gaming companies, public and private, with ticker, segment and known owners. /entities lists them all." },
   { term: "News items", detail: "Each story with its source link, a short excerpt, tags and an importance score. Reports of the same story share an origin_cluster_id." },
   { term: "Signals", detail: "The stories read as investment events, such as acquisitions, funding, earnings and layoffs, each with a score and the reason for it. A model picks them and can miss one, so check the news items too." },
-  { term: "Good to know", detail: "Company tags cover the names AST recognises. Ownership can be incomplete, and market caps are approximate and undated." },
+  { term: "Good to know", detail: "Company tags cover the names AST recognises. Ownership can be incomplete. Market caps are in USD, refreshed daily, with the time each was read." },
 ];
 
 /** The MCP server's tools, from the list the server itself registers. */

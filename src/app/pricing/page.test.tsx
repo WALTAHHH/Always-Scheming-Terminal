@@ -65,18 +65,31 @@ describe("/pricing", () => {
     expect(within(row).getAllByRole("cell").map((c) => c.textContent)).toEqual(["100", "No cap", "No cap"]);
   });
 
-  it("sends the plan, billing period and account email", async () => {
+  it("sends the plan and billing period, once", async () => {
     fireEvent.click(screen.getByRole("button", { name: /Yearly/ }));
     fireEvent.click(plan("Pro").getByRole("button", { name: "Get Pro" }));
     await plan("Pro").findByText("We will email reader@example.com to set up Pro.");
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe(FORMSPREE_ENDPOINT);
-    expect(init.body.get("email")).toBe("reader@example.com");
-    expect(init.body.get("message")).toBe("Wants the Pro plan, yearly.");
+    expect(url).toBe("/api/plan-request");
+    expect(JSON.parse(init.body)).toEqual({ plan: "Pro", billing: "yearly", from: "AST pricing page" });
   });
 
-  it("says so when the message is refused, and lets the person retry", async () => {
+  it("falls back to the feedback form when the request can't be emailed", async () => {
+    for (const broken of [() => Promise.resolve({ ok: false, status: 502 }), () => Promise.reject(new TypeError("offline"))]) {
+      cleanup();
+      render(<PricingPage />);
+      fetchMock.mockReset().mockImplementationOnce(broken).mockResolvedValue({ ok: true });
+      fireEvent.click(plan("Pro").getByRole("button", { name: "Get Pro" }));
+      await plan("Pro").findByText("We will email reader@example.com to set up Pro.");
+      const [url, init] = fetchMock.mock.calls[1];
+      expect(url).toBe(FORMSPREE_ENDPOINT);
+      expect(init.body.get("email")).toBe("reader@example.com");
+      expect(init.body.get("message")).toBe("Wants the Pro plan, monthly.");
+    }
+  });
+
+  it("says so when both ways fail, and lets the person retry", async () => {
     fetchMock.mockResolvedValue({ ok: false, status: 500 });
     fireEvent.click(plan("API").getByRole("button", { name: "Get API" }));
     await plan("API").findByText(/did not send/);
