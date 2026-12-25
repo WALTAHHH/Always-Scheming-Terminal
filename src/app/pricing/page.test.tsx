@@ -36,6 +36,11 @@ describe("/pricing", () => {
     expect(metadata.robots).toEqual({ index: false, follow: false });
   });
 
+  it("sends readers from the example questions to the API explorer", () => {
+    const ask = within(screen.getByRole("region", { name: "What you can ask it" }));
+    expect(ask.getByRole("link", { name: "API explorer" }).getAttribute("href")).toBe("/api-explorer");
+  });
+
   it("shows monthly prices, then yearly ones", () => {
     expect(plan("Pro").getByText("$29")).toBeTruthy();
     expect(plan("API").getByText("$149")).toBeTruthy();
@@ -75,7 +80,7 @@ describe("/pricing", () => {
 
   it("says so when the message is refused, and lets the person retry", async () => {
     fetchMock.mockResolvedValue({ ok: false, status: 500 });
-    fireEvent.click(plan("API").getByRole("button", { name: "Talk to us" }));
+    fireEvent.click(plan("API").getByRole("button", { name: "I want API" }));
     await plan("API").findByText(/did not send/);
     expect((plan("API").getByRole("button") as HTMLButtonElement).disabled).toBe(false);
   });

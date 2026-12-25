@@ -61,7 +61,7 @@ export const PLANS: Plan[] = [
     pitch: "Build it into your product.",
     monthly: 149,
     yearly: 1490,
-    cta: "Talk to us",
+    cta: "I want API",
     features: [
       "Everything in Pro",
       "Use signals and scores in your own product",

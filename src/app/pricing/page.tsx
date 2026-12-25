@@ -47,6 +47,13 @@ export default function PricingPage() {
               <li key={q.tool} className="border-b border-ast-border py-3 text-ast-text">“{q.question}”</li>
             ))}
           </ul>
+          <p>
+            See the data behind the answers. Run live requests in the{" "}
+            <Link href="/api-explorer" className="text-ast-accent underline underline-offset-4 transition-colors hover:text-ast-text">
+              API explorer
+            </Link>
+            , no setup needed.
+          </p>
         </section>
 
         <section aria-labelledby="compare" className="space-y-4">
