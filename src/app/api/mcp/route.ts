@@ -8,6 +8,8 @@ import { requireMcpAccess } from "@/lib/api-auth";
 import { isDemoKeyOwner } from "@/lib/api-keys-shared";
 import { BRIEF_LIMIT_ERROR, RECENT_ONLY_NOTICE, countBrief, hiddenRange, recentOnlyNotice, recentStart } from "@/lib/api-limits";
 import { answerBrief } from "@/lib/brief";
+import { isIsoDate } from "@/lib/api-params";
+import { listEntities } from "@/lib/entity-list";
 import { companyNotFound, resolveCompany, rowsTaggedWith } from "@/lib/company-lookup";
 import { loadOwnership } from "@/lib/ownership-server";
 import { findSavedFilter, listSavedFilters, runSavedFilter } from "@/lib/saved-filters-server";
@@ -44,6 +46,31 @@ const SIGNAL_TYPE_ENUM = z.enum(SIGNAL_TYPES);
 // A free string, checked in the handler, so themes an admin adds in
 // Admin > Tags (decision 040) work without a deploy.
 const THEME_PARAM = z.string();
+
+/**
+ * A tool's input. Without this the SDK drops a name it does not know and runs
+ * the tool unfiltered, and the agent cannot tell. The error lists the real names.
+ */
+function strictInput<T extends z.ZodRawShape>(shape: T) {
+  return z.strictObject(shape, {
+    error: (issue) =>
+      issue.code === "unrecognized_keys"
+        ? `Unknown parameter ${issue.keys.map((k) => `"${k}"`).join(", ")}. Accepted: ${Object.keys(shape).join(", ")}`
+        : undefined,
+  });
+}
+
+const isoDate = (name: string, meaning: string) =>
+  z
+    .string()
+    .refine(isIsoDate, { message: `${name} must be an ISO date, e.g. 2026-12-01` })
+    .optional()
+    .describe(meaning);
+
+const COMPANY_INPUT = z.string().min(1).optional().describe("Company name, alias or ticker, e.g. 'Roblox' or 'RBLX'");
+/** `company` was `entity` before Dec 2026; agents set up then still send it. */
+const ENTITY_INPUT = z.string().min(1).optional().describe("Older name for company; use company");
+const BOTH_NAMES_ERROR = "Send company or entity, not both. They mean the same.";
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 
@@ -89,17 +116,13 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
     "ast_get_signals",
     {
       ...describeTool("ast_get_signals"),
-      inputSchema: {
+      inputSchema: strictInput({
         limit: z.number().int().min(1).max(50).optional().describe("Max stories to return, after same-story merging (default 10)"),
         min_score: z.number().min(0).max(1).optional().describe("Min investment relevance 0-1 (default 0.3)"),
         signal_type: SIGNAL_TYPE_ENUM.optional().describe("Filter to one signal type"),
         company: z.string().optional().describe("Company name, alias or ticker, e.g. 'Take-Two' or 'TTWO'"),
-        since: z
-          .string()
-          .refine((v) => !Number.isNaN(Date.parse(v)), { message: "since must be an ISO date, e.g. 2026-12-01" })
-          .optional()
-          .describe("Only stories published on or after this ISO date, e.g. 2026-12-01"),
-      },
+        since: isoDate("since", "Only stories published on or after this ISO date, e.g. 2026-12-01"),
+      }),
       annotations: { title: "Investment signals", ...READ_ONLY },
     },
     async ({ limit = 10, min_score = 0.3, signal_type, company, since: askedSince }) => {
@@ -136,17 +159,18 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
     "ast_get_items",
     {
       ...describeTool("ast_get_items"),
-      inputSchema: {
+      inputSchema: strictInput({
         limit: z.number().int().min(1).max(100).optional().describe("Max items (default 20)"),
-        date_from: z.string().optional().describe("ISO date, e.g. 2026-08-01"),
-        date_to: z.string().optional().describe("ISO date"),
-        entity: z.string().optional().describe("Company name, alias or ticker, e.g. 'Roblox' or 'RBLX'"),
-        min_importance: z.number().min(0).max(1).optional().describe("Min importance score (0.4+ for high-signal only)"),
+        date_from: isoDate("date_from", "Only items published on or after this ISO date, e.g. 2026-12-01"),
+        date_to: isoDate("date_to", "Only items published up to this ISO date or timestamp. A bare date means the start of that day"),
+        company: COMPANY_INPUT,
+        entity: ENTITY_INPUT,
+        min_importance: z.number().min(0).max(1).optional().describe("Min importance score, 0 to 1 (default: no minimum)"),
         theme: THEME_PARAM.optional().describe(`Only items tagged with this theme, e.g. 'world-models'. Built-in themes: ${KNOWN_THEMES.join(", ")}; an unknown theme returns the full list, including themes added since.`),
-      },
+      }),
       annotations: { title: "News items", ...READ_ONLY },
     },
-    async ({ limit = 20, date_from: askedFrom, date_to, min_importance, entity, theme: askedTheme }) => {
+    async ({ limit = 20, date_from: askedFrom, date_to, min_importance, company, entity, theme: askedTheme }) => {
       const date_from = startFrom(askedFrom);
       const sb = makeSupabase();
       let theme: string | null = null;
@@ -155,10 +179,12 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
         if (!parsed.ok) return errorResult(parsed.error);
         theme = parsed.value;
       }
+      if (company && entity) return errorResult(BOTH_NAMES_ERROR);
+      const name = company ?? entity;
       let entityId: string | null = null;
-      if (entity) {
-        const found = await resolveCompany(sb, entity);
-        if (!found) return errorResult(companyNotFound(entity));
+      if (name) {
+        const found = await resolveCompany(sb, name);
+        if (!found) return errorResult(companyNotFound(name));
         entityId = found.id;
       }
       // With a company, a second, inner-joined embed of the tags keeps only
@@ -207,13 +233,13 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
     "ast_get_new_stories",
     {
       ...describeTool("ast_get_new_stories"),
-      inputSchema: {
+      inputSchema: strictInput({
         cursor: z.string().optional().describe("The cursor from your last answer, unchanged. Leave out on the first run"),
         since: z.string().optional().describe("First run only: ISO date to start from (default: 24 hours ago). Ignored with a cursor"),
         company: z.string().optional().describe("Company name, alias or ticker, e.g. 'Roblox' or 'RBLX'"),
         theme: THEME_PARAM.optional().describe(`Only stories tagged with this theme, e.g. 'world-models'. Built-in themes: ${KNOWN_THEMES.join(", ")}; an unknown theme returns the full list, including themes added since.`),
         limit: z.number().int().min(1).max(MAX_STORIES).optional().describe(`Max stories (default ${DEFAULT_STORIES})`),
-      },
+      }),
       annotations: { title: "New stories since last time", ...READ_ONLY },
     },
     async ({ cursor, since, company, theme: askedTheme, limit = DEFAULT_STORIES }) => {
@@ -237,25 +263,17 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
     "ast_get_entities",
     {
       ...describeTool("ast_get_entities"),
-      inputSchema: {
+      inputSchema: strictInput({
         limit: z.number().int().min(1).max(200).optional().describe("Max entities (default 100)"),
         entity_type: z.string().optional().describe("Filter by type, e.g. 'company'"),
-        segment: z.string().optional().describe("Filter by segment, e.g. 'mobile' or 'platform'"),
-      },
+        segment: z.string().optional().describe("Any part of a segment's name, any case, e.g. 'mobile' or 'platform'"),
+      }),
       annotations: { title: "Tracked companies", ...READ_ONLY },
     },
     async ({ limit = 100, entity_type, segment }) => {
       const sb = makeSupabase();
-      let q = sb
-        .from("entities")
-        .select("id, canonical_name, entity_type, ticker, exchange, segment, market_cap_b, is_public")
-        .order("canonical_name", { ascending: true })
-        .limit(limit);
-      if (entity_type) q = q.eq("entity_type", entity_type);
-      if (segment) q = q.eq("segment", segment);
-      const { data, error } = await q;
-      if (error) throw new Error(error.message);
-      return textResult(data ?? []);
+      const found = await listEntities(sb, { limit, entityType: entity_type, segment });
+      return found.ok ? textResult(found.rows) : errorResult(found.error);
     }
   );
 
@@ -263,10 +281,10 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
     "ast_get_company",
     {
       ...describeTool("ast_get_company"),
-      inputSchema: {
+      inputSchema: strictInput({
         company: z.string().min(1).describe("Company name, alias or ticker, e.g. 'Tencent', 'EA' or 'TTWO'"),
         signals_limit: z.number().int().min(0).max(20).optional().describe("Recent signals to include (default 5)"),
-      },
+      }),
       annotations: { title: "Company profile", ...READ_ONLY },
     },
     async ({ company, signals_limit = 5 }) => {
@@ -306,16 +324,12 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
     "ast_brief",
     {
       ...describeTool("ast_brief"),
-      inputSchema: {
+      inputSchema: strictInput({
         query: z.string().min(1).describe("Natural language question about gaming industry news"),
         limit: z.number().int().min(1).max(20).optional().describe("Source items to retrieve (default 5)"),
-        date_from: z
-          .string()
-          .refine((v) => !Number.isNaN(Date.parse(v)), { message: "date_from must be an ISO date, e.g. 2026-12-01" })
-          .optional()
-          .describe("ISO date to restrict source items"),
+        date_from: isoDate("date_from", "Only use source items published on or after this ISO date"),
         entity: z.string().optional().describe("Company name as AST tags it, e.g. 'Roblox'"),
-      },
+      }),
       annotations: { title: "Research brief", ...READ_ONLY, idempotentHint: false },
     },
     async ({ query, limit = 5, date_from, entity }) => {
@@ -333,6 +347,7 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
     "ast_get_saved_filters",
     {
       ...describeTool("ast_get_saved_filters"),
+      // Not strict: some clients send a filler argument to a tool that takes none.
       inputSchema: {},
       annotations: { title: "Saved filters", ...READ_ONLY },
     },
@@ -352,20 +367,12 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
     "ast_run_saved_filter",
     {
       ...describeTool("ast_run_saved_filter"),
-      inputSchema: {
+      inputSchema: strictInput({
         filter: z.string().min(1).describe("The saved filter's name (any case) or id, from ast_get_saved_filters"),
         limit: z.number().int().min(1).max(100).optional().describe("Max items (default 20)"),
-        date_from: z
-          .string()
-          .refine((v) => !Number.isNaN(Date.parse(v)), { message: "date_from must be an ISO date, e.g. 2026-12-01" })
-          .optional()
-          .describe("Only items published on or after this ISO date"),
-        date_to: z
-          .string()
-          .refine((v) => !Number.isNaN(Date.parse(v)), { message: "date_to must be an ISO date, e.g. 2026-12-01" })
-          .optional()
-          .describe("Only items published on or before this ISO date"),
-      },
+        date_from: isoDate("date_from", "Only items published on or after this ISO date"),
+        date_to: isoDate("date_to", "Only items published on or before this ISO date"),
+      }),
       annotations: { title: "Run a saved filter", ...READ_ONLY },
     },
     async ({ filter, limit = 20, date_from, date_to }) => {
