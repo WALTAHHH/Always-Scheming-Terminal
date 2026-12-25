@@ -124,10 +124,23 @@ describe("/api/admin/custom-tags", () => {
       await DELETE(req("DELETE", undefined, `?id=${row.id}`)),
     ];
     expect(results.map((r) => r.status)).toEqual([400, 400, 400]);
-    expect((await results[0].json()).error).toMatch(/Signals/);
+    expect((await results[0].json()).error).toMatch(/Signals or importance scores/);
     expect(m.calls.find((c) => c[0] === "rpc")).toBeUndefined();
     expect((await PATCH(req("PATCH", { id: row.id, meaning: "Quarterly or yearly results" }))).status).toBe(200);
     expect(call("custom_tags", "update")![2]).toMatchObject({ meaning: "Quarterly or yearly results" });
+  });
+
+  it("does not remove anything when the tags cannot be read, so the lock still holds", async () => {
+    m.tables.custom_tags = { error: { code: "XX000", message: "boom" } };
+    expect((await DELETE(req("DELETE", undefined, "?id=11111111-2222-3333-4444-000000000001"))).status).toBe(500);
+    expect(m.calls.find((c) => c[0] === "rpc")).toBeUndefined();
+  });
+
+  it("locks opinion and podcast too, because importance scores read them by name", async () => {
+    const row = { id: "b9", dimension: "category", slug: "podcast", meaning: "x", status: "active", builtin: "podcast" };
+    m.tables.custom_tags = { data: [row] };
+    expect((await PATCH(req("PATCH", { id: "b9", slug: "audio" }))).status).toBe(400);
+    expect((await PATCH(req("PATCH", { id: "b9", status: "off" }))).status).toBe(400);
   });
 
   it("refuses a built-in rename onto another tag's name or another code name", async () => {

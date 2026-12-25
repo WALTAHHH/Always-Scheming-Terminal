@@ -33,10 +33,14 @@ export const BUILTIN_TAGS: Record<CustomTagDimension, readonly string[]> = {
   category: [...new Set([...ALL_CATEGORIES, ...Object.keys(AI_CATEGORY_MEANINGS)])],
 };
 
-/** Built-in tags that can be reworded but not renamed or turned off: code reads their names. */
+/**
+ * Built-in tags that can be reworded but not renamed or turned off: code reads
+ * their names. Signal extraction reads the signal categories; importance
+ * scoring (importance.ts CATEGORY_WEIGHTS) also weighs opinion and podcast.
+ */
 export const LOCKED_BUILTINS: Record<CustomTagDimension, readonly string[]> = {
   theme: [],
-  category: SIGNAL_CATEGORIES,
+  category: [...SIGNAL_CATEGORIES, "opinion", "podcast"],
 };
 
 /** The built-in wording of a built-in tag, "" when it has none. */

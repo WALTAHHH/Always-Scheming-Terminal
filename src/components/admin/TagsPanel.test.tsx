@@ -108,7 +108,7 @@ describe("TagsPanel", () => {
     expect(rows.find((r) => r.startsWith("esports"))).toMatch(/built-in · 30 items/);
     expect(rows.indexOf(rows.find((r) => r.startsWith("blockchain"))!)).toBe(3);
     expect(rows.find((r) => r.startsWith("blockchain"))).toMatch(/· off/);
-    expect(rows.find((r) => r.startsWith("earnings"))).toMatch(/used for signals/);
+    expect(rows.find((r) => r.startsWith("earnings"))).toMatch(/name used by signals or scores/);
   });
 
   it("renames a built-in tag by its code name, turns one off after a second click, and turns one back on", async () => {

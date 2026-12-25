@@ -216,7 +216,7 @@ function TagRow({ tag, canEdit, onChanged }: { tag: TagLine; canEdit: boolean; o
               disabled={tag.locked}
             />
             {tag.locked ? (
-              <p className="mt-1 text-[11px] font-mono text-ast-muted">Signals are built from this category, so its name stays.</p>
+              <p className="mt-1 text-[11px] font-mono text-ast-muted">Signals or importance scores read this category by name, so its name stays.</p>
             ) : normalizeSlug(slug) !== tag.slug ? (
               <p className="mt-1 text-[11px] font-mono text-ast-muted">
                 Renames it to {normalizeSlug(slug) || "…"} on all {tag.items} items.
@@ -245,7 +245,7 @@ function TagRow({ tag, canEdit, onChanged }: { tag: TagLine; canEdit: boolean; o
                 · {tag.kind}
                 {tag.codeName ? ` (was ${tag.codeName})` : ""}
                 {off ? " · off" : ` · ${tag.items} items`}
-                {tag.locked ? " · used for signals" : ""}
+                {tag.locked ? " · name used by signals or scores" : ""}
               </span>
             </p>
             <p className="text-xs text-ast-muted">{tag.meaning}</p>

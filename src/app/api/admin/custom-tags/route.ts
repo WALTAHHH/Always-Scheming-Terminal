@@ -44,7 +44,7 @@ const bad = (error: string, status = 400) => NextResponse.json({ error }, { stat
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MISSING = "The tags table is missing. Run migration 044.";
 const MISSING_045 = "Editing built-in tags needs migration 045.";
-const LOCKED = "Signals are built from this category, so it can be reworded but not renamed or turned off.";
+const LOCKED = "Signals or importance scores read this category by name, so it can be reworded but not renamed or turned off.";
 
 /** Postgres "undefined column": the builtin column, before 045 runs. */
 const isMissingColumn = (error: { code?: string } | null | undefined) => error?.code === "42703";
@@ -227,7 +227,10 @@ export async function DELETE(req: NextRequest) {
   if (!id) return bad("id is required");
   if (!UUID.test(id)) return bad("No such tag", 404);
   const db = createServerClient();
-  const { tags } = await loadCustomTags(db);
+  const { tags, missing, error: loadError } = await loadCustomTags(db);
+  if (missing) return bad(MISSING, 503);
+  // Without the rows the lock below cannot be checked, so stop here.
+  if (loadError) return bad("Could not read the added tags", 500);
   const tag = tags.find((t) => t.id === id);
   if (tag?.builtin && LOCKED_BUILTINS[tag.dimension].includes(tag.builtin)) {
     return bad(LOCKED);
