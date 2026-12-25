@@ -5,7 +5,7 @@ Date: 2026-12-23. Matt approved the plans, the prices and building the page with
 ## Decision
 - `/pricing` shows Free, Pro ($29 a month, $290 a year) and API ($149 a month, $1,490 a year). It needs sign-in, like every page not named in `src/middleware.ts`, and is linked from the Plan card on `/profile`.
 - The page reads as final (Matt, 2026-12-24); it first said that paid plans were not on sale. The buttons promise an email to set the plan up, which is what happens. Pro's numbers are read from the enforced limits (decision 020). Free's and API's are planned, kept in `src/app/pricing/plans.ts`.
-- "Get Pro" and "Get API" send the account email, the plan and the billing period by email (decision 046; at first through the feedback form's Formspree address). No table, no migration.
+- "Get Pro" and "Get API" send the account email, the plan and the billing period by email (decision 047; at first through the feedback form's Formspree address). No table, no migration.
 - Only features that exist are listed. Stock quotes and article text are not sold as features.
 
 ## Alternatives

@@ -6,15 +6,12 @@ import { renderPlanReceiptEmail, renderPlanRequestEmail, type Billing } from "@/
 
 export const runtime = "nodejs";
 
-/** Where requests go when PLAN_REQUEST_TO is not set: the contact address on the sign-in page. */
-const OWNER = "matt@always-scheming.com";
-
 /** The names the buttons send, and what the email calls those pages. */
 const PLACES: Record<string, string> = { "AST pricing page": "Plans page", "AST company page": "Company page" };
 
 /**
- * POST { plan, billing, from }: a signed-in person asks for a plan (decision 046).
- * Emails the owner, then a receipt to the account's own address, never to one
+ * POST { plan, billing, from }: a signed-in person asks for a plan (decision 047).
+ * Emails the owner at PLAN_REQUEST_TO, then a receipt to the account's own address, never to one
  * from the request. Each email goes out once a day for the same request.
  */
 export async function POST(req: NextRequest) {
@@ -27,7 +24,9 @@ export async function POST(req: NextRequest) {
   const from = Object.keys(PLACES).find((p) => p === body?.from);
   if (!plan || !billing || !from) return NextResponse.json({ error: "Unknown plan" }, { status: 400 });
 
-  const owner = process.env.PLAN_REQUEST_TO?.trim() || OWNER;
+  // A request nobody reads is lost, so there is no default address: without one the button uses the feedback form.
+  const owner = process.env.PLAN_REQUEST_TO?.trim();
+  if (!owner) return NextResponse.json({ error: "Not set up" }, { status: 503 });
   const request = { plan, billing, email: user.email, place: PLACES[from] };
   const key = `${user.id}-${plan.id}-${billing}`;
   const told = await sendEmail({

@@ -1,5 +1,5 @@
 /**
- * The two emails a plan request sends (decision 046): one to the owner, who
+ * The two emails a plan request sends (decision 047): one to the owner, who
  * sets the plan up by hand, and a receipt to the person who asked. They share
  * the digest's look.
  */
