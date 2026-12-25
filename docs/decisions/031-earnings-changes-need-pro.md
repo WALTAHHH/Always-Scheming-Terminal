@@ -7,7 +7,7 @@ Date: 2026-12-24. Matt's call ("it should be behind the paywall"; "Build both").
 - The free change is the first one marked "Dropped", otherwise the first in the list.
 - The check is `readerHasPro()` in `src/lib/entitlements.ts`. It reads the profile on every call. If that read fails the route answers 503 rather than guessing. A failed sign-in check counts as signed out, as on the other account routes. Answers are `private, no-store`.
 - The five hand-written comparisons moved to `src/lib/earnings-written.ts`, which only the route imports. Before, every browser received all of them. A test fails if anything else imports it.
-- Locked readers see "I want Pro", the same button as `/pricing`. Nothing is on sale (decision 026), so Matt sets the tier by hand.
+- Locked readers see "Get Pro", the same button as `/pricing`. There is no checkout (decision 026), so Matt sets the tier by hand.
 
 ## Alternatives
 - Hiding the text in the page: anyone could read it in the page's code.
