@@ -10,6 +10,7 @@ Date: 2026-12-24. Matt chose "Build the page, just for me" from the design: a tw
 - "Nothing material" has to be earned. Quiet companies list the stories behind the verdict. If no source has been read for 28 hours they say "Not checked". If any read fails, the page says it could not load.
 - "Did we miss something?" sends the story through the feedback form.
 - The report is worked out from stored stories and signals on each visit (`src/lib/company-watch.ts`). Nothing new is stored.
+- Both periods are worked out with the page and sent as each is ready, so switching is instant (2026-12-25). Each visit reads twice as much for it, which is fine while only admins visit; look again before opening the page to everyone.
 
 ## Alternatives
 - Reading `alert_events`: it skips signals made during ingest and applies each person's score setting, so it would miss material events.

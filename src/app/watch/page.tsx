@@ -6,7 +6,7 @@ import { Header } from "@/components/Header";
 import { requireAdmin } from "@/lib/admin-auth";
 import { loadWatchReport, type WatchReport } from "@/lib/company-watch";
 import { createServerClient } from "@/lib/supabase";
-import { WatchView } from "./WatchView";
+import { WatchView, type WatchDays } from "./WatchView";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Company watch · Always Scheming Terminal", robots: { index: false, follow: false } };
@@ -17,16 +17,16 @@ export default async function WatchPage({ searchParams }: { searchParams: Promis
   if (admin instanceof NextResponse) notFound();
   const days = (await searchParams).days === "30" ? 30 : 7;
 
-  let report: WatchReport | null = null;
-  try {
-    report = await loadWatchReport(createServerClient(), admin.userId, days);
-  } catch (e) {
-    console.error("[watch]", e);
-  }
+  // Not awaited: the page shows at once, and the other period is ready before anyone asks for it.
+  const load = (period: WatchDays): Promise<WatchReport | null> =>
+    loadWatchReport(createServerClient(), admin.userId, period).catch((e) => {
+      console.error("[watch]", e);
+      return null;
+    });
   return (
     <main className="min-h-[100dvh] bg-ast-bg">
       <Header />
-      <WatchView report={report} days={days} />
+      <WatchView reports={{ 7: load(7), 30: load(30) }} initialDays={days} />
       <CompanyDrawerPortal />
     </main>
   );

@@ -22,7 +22,6 @@ const SHUTDOWN = /\b(shut(s|ting)? down|shutdown|ceas(e|es|ing) operations)\b/i;
 
 const PAGE = 1000;
 const IDS_PER_READ = 100;
-const MAX_OWNERSHIP_LEVELS = 5;
 
 export interface WatchStory {
   id: string;
@@ -100,27 +99,44 @@ function chunks<T>(list: T[]): T[][] {
   return out;
 }
 
-/**
- * Maps each company to the followed company it counts for: itself, or the one
- * that controls it. A followed studio keeps its own news, so its owner does
- * not repeat it.
- */
-async function loadGroups(db: Db, watched: string[]): Promise<Map<string, string>> {
-  const groupOf = new Map(watched.map((id) => [id, id]));
-  let level = watched;
-  for (let depth = 0; depth < MAX_OWNERSHIP_LEVELS && level.length; depth++) {
+interface Control {
+  owner_id: string;
+  owned_id: string;
+}
+
+/** Every current controlling stake: a small table, read whole so that depth costs no extra trips. */
+async function loadControls(db: Db): Promise<Control[]> {
+  const all: Control[] = [];
+  for (let from = 0; ; from += PAGE) {
     const answer = await db
       .from("entity_ownership")
       .select("owner_id, owned_id")
       .eq("role", "controlling")
       .is("until", null)
-      .in("owner_id", level);
-    if (isMissingOwnershipTable(answer.error)) break;
-    const next: string[] = [];
-    for (const { owner_id, owned_id } of rows<{ owner_id: string; owned_id: string }>("ownership", answer)) {
-      if (groupOf.has(owned_id)) continue;
+      .order("owner_id")
+      .order("owned_id")
+      .range(from, from + PAGE - 1);
+    if (isMissingOwnershipTable(answer.error)) return [];
+    const page = rows<Control>("ownership", answer);
+    all.push(...page);
+    if (page.length < PAGE) return all;
+  }
+}
+
+/**
+ * Maps each company to the followed company it counts for: itself, or the one
+ * that controls it. A followed studio keeps its own news, so its owner does
+ * not repeat it.
+ */
+function groupCompanies(watched: string[], controls: Control[]): Map<string, string> {
+  const groupOf = new Map(watched.map((id) => [id, id]));
+  let level = new Set(watched);
+  while (level.size) {
+    const next = new Set<string>();
+    for (const { owner_id, owned_id } of controls) {
+      if (!level.has(owner_id) || groupOf.has(owned_id)) continue;
       groupOf.set(owned_id, groupOf.get(owner_id)!);
-      next.push(owned_id);
+      next.add(owned_id);
     }
     level = next;
   }
@@ -185,9 +201,10 @@ async function loadComparisons(db: Db, tickers: string[], since: string): Promis
 /** Throws when a read fails, so a failure can never look like a quiet week. */
 export async function loadWatchReport(db: Db, userId: string, days: number, now: number = Date.now()): Promise<WatchReport> {
   const since = new Date(now - days * DAY).toISOString();
-  const [watchlist, sourceRows] = await Promise.all([
+  const [watchlist, sourceRows, controls] = await Promise.all([
     db.from("watchlists").select("entity_id").eq("user_id", userId),
     db.from("sources").select("last_success_at, consecutive_errors").eq("active", true),
+    loadControls(db),
   ]);
   const watchedIds = rows<{ entity_id: string }>("watchlist", watchlist).map((w) => w.entity_id);
   const sources = rows<{ last_success_at: string | null; consecutive_errors: number | null }>("sources", sourceRows);
@@ -204,7 +221,7 @@ export async function loadWatchReport(db: Db, userId: string, days: number, now:
   };
   if (!watchedIds.length) return report;
 
-  const groupOf = await loadGroups(db, watchedIds);
+  const groupOf = groupCompanies(watchedIds, controls);
   const entityIds = [...groupOf.keys()];
   const [entityReads, items] = await Promise.all([
     Promise.all(chunks(entityIds).map((ids) => db.from("entities").select("id, canonical_name, ticker").in("id", ids))),

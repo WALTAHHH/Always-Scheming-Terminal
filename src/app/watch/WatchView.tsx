@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { Suspense, use, useEffect, useState } from "react";
 import { openCompanyDrawer } from "@/components/CompanyDrawer";
 import { SIGNAL_CHIP_BASE, getSignalChip } from "@/lib/chip-styles";
 import type { WatchChange, WatchedCompany, WatchReport, WatchStory } from "@/lib/company-watch";
@@ -122,15 +122,57 @@ function QuietRow({ company }: { company: WatchedCompany }) {
   );
 }
 
-export function WatchView({ report, days }: { report: WatchReport | null; days: number }) {
+export type WatchDays = 7 | 30;
+type Loading = Promise<WatchReport | null>;
+const PERIODS: readonly WatchDays[] = [7, 30];
+
+/** Both periods arrive with the page, so switching needs no trip to the server. */
+export function WatchView({ reports, initialDays }: { reports: Record<WatchDays, Loading>; initialDays: WatchDays }) {
+  const [days, setDays] = useState(initialDays);
+  const choose = (d: WatchDays) => {
+    setDays(d);
+    window.history.replaceState(null, "", d === 7 ? "/watch" : `/watch?days=${d}`);
+  };
   return (
     <div className="mx-auto max-w-3xl px-4 pb-24 pt-7">
-      {report ? <Report report={report} days={days} /> : (
-        <>
-          <h1 className="text-xl font-semibold text-ast-text">Company watch could not load</h1>
-          <p className="mt-2 text-sm text-ast-muted">This says nothing about your companies. Reload the page to try again.</p>
-        </>
-      )}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <Suspense key={days} fallback={<LoadingHeading days={days} />}>
+          <Heading loading={reports[days]} />
+        </Suspense>
+        <div role="group" aria-label="Period" className="flex flex-none self-start overflow-hidden rounded border border-ast-border text-xs">
+          {PERIODS.map((d) => (
+            <button
+              key={d}
+              type="button"
+              onClick={() => choose(d)}
+              aria-pressed={days === d}
+              className={`px-3 py-2 ${FOCUS} ${days === d ? "bg-ast-accent/15 text-ast-accent" : "text-ast-muted hover:text-ast-text"}`}
+            >
+              {d} days
+            </button>
+          ))}
+        </div>
+      </div>
+      <Suspense key={`body-${days}`} fallback={<LoadingBody />}>
+        <Body loading={reports[days]} />
+      </Suspense>
+    </div>
+  );
+}
+
+function LoadingHeading({ days }: { days: WatchDays }) {
+  return (
+    <div role="status">
+      <h1 className="text-xl font-semibold tracking-tight text-ast-text sm:text-2xl">Checking your companies</h1>
+      <p className="mt-1.5 text-[13px] text-ast-muted">Reading the last {days} days of news.</p>
+    </div>
+  );
+}
+
+function LoadingBody() {
+  return (
+    <div aria-hidden className="mt-7 space-y-3">
+      {[0, 1, 2].map((i) => <div key={i} className={`h-28 motion-safe:animate-pulse ${CARD}`} />)}
     </div>
   );
 }
@@ -142,36 +184,37 @@ function headline({ changed, quiet, stale }: WatchReport): string {
   return stale ? "Your companies have not been checked" : `Nothing material for your ${companies(total)}`;
 }
 
-function Report({ report, days }: { report: WatchReport; days: number }) {
-  const { changed, quiet, stale, sources, lastChecked } = report;
-  const checked = lastChecked ? <LocalTime iso={lastChecked} /> : "never";
+function Heading({ loading }: { loading: Loading }) {
+  const report = use(loading);
+  if (!report) {
+    return (
+      <div>
+        <h1 className="text-xl font-semibold text-ast-text">Company watch could not load</h1>
+        <p className="mt-2 text-sm text-ast-muted">This says nothing about your companies. Reload the page to try again.</p>
+      </div>
+    );
+  }
+  const { sources, lastChecked } = report;
+  return (
+    <div>
+      <h1 className="text-xl font-semibold tracking-tight text-ast-text sm:text-2xl">{headline(report)}</h1>
+      <p className="mt-1.5 text-[13px] text-ast-muted">
+        {day(report.since)} to {day(report.until)}. Last checked: {lastChecked ? <LocalTime iso={lastChecked} /> : "never"}.
+        {sources.failing > 0 && ` ${sources.failing} of ${sources.total} news sources could not be read last time.`}
+      </p>
+    </div>
+  );
+}
+
+function Body({ loading }: { loading: Loading }) {
+  const report = use(loading);
+  if (!report) return null;
+  const { changed, quiet, stale, lastChecked } = report;
   return (
     <>
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-ast-text sm:text-2xl">{headline(report)}</h1>
-          <p className="mt-1.5 text-[13px] text-ast-muted">
-            {day(report.since)} to {day(report.until)}. Last checked: {checked}.
-            {sources.failing > 0 && ` ${sources.failing} of ${sources.total} news sources could not be read last time.`}
-          </p>
-        </div>
-        <nav aria-label="Period" className="flex flex-none self-start overflow-hidden rounded border border-ast-border text-xs">
-          {([[7, "7 days"], [30, "30 days"]] as const).map(([d, label]) => (
-            <Link
-              key={d}
-              href={d === 7 ? "/watch" : "/watch?days=30"}
-              aria-current={days === d ? "page" : undefined}
-              className={`px-3 py-2 ${FOCUS} ${days === d ? "bg-ast-accent/15 text-ast-accent" : "text-ast-muted hover:text-ast-text"}`}
-            >
-              {label}
-            </Link>
-          ))}
-        </nav>
-      </div>
-
       {stale && (
         <p role="alert" className="mt-5 rounded border border-ast-gold/50 bg-ast-gold/10 px-4 py-3 text-[13px] text-ast-text">
-          AST has not collected news since {checked}, so a company without changes may still have some.
+          AST has not collected news since {lastChecked ? <LocalTime iso={lastChecked} /> : "it started"}, so a company without changes may still have some.
         </p>
       )}
 
