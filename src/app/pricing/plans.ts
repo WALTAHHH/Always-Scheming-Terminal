@@ -3,10 +3,11 @@ import { RECENT_DAYS } from "@/lib/api-keys-shared";
 import { BRIEFS_PER_DAY, VISITOR_REQUESTS_PER_MINUTE } from "@/lib/api-limits";
 
 /**
- * What the /pricing page says (decision 026). Nothing is on sale, and every
- * account has the same agent limits today (decision 020). The one thing that
- * follows the plan is earnings changes (decision 031). Pro's numbers
- * are read from those limits; Free's and API's are planned.
+ * What the /pricing page says (decision 026). The copy is final, but plans
+ * are set up by hand, and today every account has the same agent limits
+ * (decision 020). The one thing that follows the plan is earnings changes
+ * (decision 031). Pro's numbers are read from the enforced limits; Free's and
+ * API's are planned.
  */
 const FREE_BRIEFS_PER_DAY = 3;
 const FREE_REQUESTS_PER_DAY = 100;
@@ -45,10 +46,10 @@ export const PLANS: Plan[] = [
     pitch: "Put your agent on it.",
     monthly: 29,
     yearly: 290,
-    cta: "I want Pro",
+    cta: "Get Pro",
     features: [
       "Everything in Free",
-      "Every earnings change we publish (five companies so far)",
+      "Every earnings change we publish",
       "Your agent: the full archive",
       `${BRIEFS_PER_DAY} cited briefs a day`,
       "Your agent runs your saved filters",
@@ -61,7 +62,7 @@ export const PLANS: Plan[] = [
     pitch: "Build it into your product.",
     monthly: 149,
     yearly: 1490,
-    cta: "Talk to us",
+    cta: "Get API",
     features: [
       "Everything in Pro",
       "Use signals and scores in your own product",
@@ -75,7 +76,7 @@ export const PLANS: Plan[] = [
 export const ROWS: [string, string, string, string][] = [
   ["Feed, signals, companies", "Yes", "Yes", "Yes"],
   ["Watchlist and weekly digest", "Yes", "Yes", "Yes"],
-  ["Earnings changes, five companies so far", "One each", "All", "All"],
+  ["Earnings changes", "One per report", "All", "All"],
   ["Agent access (MCP and REST)", "Yes", "Yes", "Yes"],
   ["How far back your agent sees", `${RECENT_DAYS} days`, "All", "All"],
   ["Briefs a day", String(FREE_BRIEFS_PER_DAY), String(BRIEFS_PER_DAY), String(API_BRIEFS_PER_DAY)],
@@ -88,6 +89,6 @@ export const ROWS: [string, string, string, string][] = [
 export const FAQ: [string, string][] = [
   ["Which agents work?", "Claude Code, Claude Desktop, Cursor, and anything else that speaks MCP or REST."],
   ["How fresh is the data?", "News and signals refresh once a day, in the morning UTC."],
-  ["When can I subscribe?", "Not yet. Press the button on the plan you want and we will be in touch."],
+  ["How do I subscribe?", "Press the button on the plan you want. We email you to set it up."],
   ["Is this investment advice?", "No. It is news and data about the games industry, with sources you can check."],
 ];

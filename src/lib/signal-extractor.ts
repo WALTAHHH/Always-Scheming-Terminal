@@ -9,6 +9,7 @@
  * Signal extraction MUST NOT break ingestion — all errors are caught and logged.
  */
 
+import { SIGNAL_CATEGORIES } from "./tagger";
 import { scoreItem } from "./importance";
 import { loadCompanyContext, rawOutput, scoreArticle, SCORING_MODEL, SIGNAL_MIN_SCORE } from "./signal-scoring";
 import type { Database } from "./database.types";
@@ -30,7 +31,7 @@ export interface ItemForGate {
  * Determine if an item should have a signal extracted.
  *
  * Gate fires if:
- * - importance_score >= 0.4 AND category is one of [earnings, m-and-a, fundraising, layoffs, leadership, regulatory, sales]
+ * - importance_score >= 0.4 AND category is one of [earnings, m-and-a, fundraising, layoffs, leadership, shutdown, regulatory, sales]
  * - OR: at least one entity is resolved (company tag with entity_id) AND category is not null
  */
 export function shouldExtractSignal(
@@ -39,7 +40,7 @@ export function shouldExtractSignal(
   hasResolvedEntity: boolean
 ): boolean {
   const categories = item.tags.category || [];
-  const highValueCategories = ["earnings", "m-and-a", "fundraising", "layoffs", "leadership", "regulatory", "sales"];
+  const highValueCategories = SIGNAL_CATEGORIES;
 
   // Path 1: High importance + high value category
   if (importanceScore >= 0.4 && categories.some((cat) => highValueCategories.includes(cat))) {
@@ -117,11 +118,13 @@ export async function extractSignal(options: ExtractSignalOptions): Promise<stri
 
     companies = signal.companies || [];
 
-    // Scored: the daily extraction route doesn't need to score this item again.
-    await supabase.from("content").update({ signals_extracted_at: new Date().toISOString() }).eq("id", item.id);
+    // Marked items are not scored again by the daily extraction route.
+    const markProcessed = () =>
+      supabase.from("content").update({ signals_extracted_at: new Date().toISOString() }).eq("id", item.id);
 
     // Below the threshold: not a signal (roundups and commentary always land here).
     if (signal.investment_relevance_score < SIGNAL_MIN_SCORE) {
+      await markProcessed();
       return companies;
     }
 
@@ -139,7 +142,9 @@ export async function extractSignal(options: ExtractSignalOptions): Promise<stri
 
     if (error) {
       console.warn(`[signal-extractor] Failed to write signal for item ${item.id}:`, error.message);
+      return companies; // Left unmarked, so the daily extraction tries again.
     }
+    await markProcessed();
   } catch (err) {
     // Catch-all — signal extraction must never break ingestion
     console.error(`[signal-extractor] Unexpected error for item ${item.id}:`, err);

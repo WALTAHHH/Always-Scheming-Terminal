@@ -1,6 +1,6 @@
 'use client';
 
-import posthog from 'posthog-js';
+import type { PostHog } from 'posthog-js';
 import { useEffect } from 'react';
 import { analyticsStarted, trackStoryLinks } from '@/lib/analytics';
 import { scrubUrls } from '@/lib/analytics-scrub';
@@ -27,49 +27,65 @@ function isPWA(): boolean {
   return displayMode || iosStandalone || referrer;
 }
 
+function start(posthog: PostHog, key: string) {
+  posthog.init(key, {
+    api_host: process.env.NEXT_PUBLIC_POSTHOG_HOST || 'https://us.i.posthog.com',
+    person_profiles: 'identified_only',
+    // Also counts moves between pages, which load no new document.
+    capture_pageview: 'history_change',
+    capture_pageleave: true,
+    autocapture: true,
+    before_send: (event) => scrubUrls(event),
+  });
+
+  // Register PWA status as a super property (attached to all events)
+  const pwaStatus = isPWA();
+  posthog.register({
+    is_pwa: pwaStatus,
+    app_mode: pwaStatus ? 'pwa' : 'browser',
+  });
+
+  // Track PWA launch as distinct event (first time only per session)
+  if (pwaStatus && !sessionStorage.getItem('pwa_launch_tracked')) {
+    posthog.capture('pwa_launched');
+    sessionStorage.setItem('pwa_launch_tracked', 'true');
+  }
+
+  analyticsStarted(posthog);
+
+  // Tie events to the account from the moment it signs in, and stop when it
+  // signs out, so the next person on this browser is someone else.
+  const { data } = createAuthBrowserClient().auth.onAuthStateChange((event, session) => {
+    if (session?.user) posthog.identify(session.user.id, { email: session.user.email });
+    else if (event === 'SIGNED_OUT') posthog.reset();
+  });
+  return () => data.subscription.unsubscribe();
+}
+
 export function PostHogProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const key = process.env.NEXT_PUBLIC_POSTHOG_KEY;
-    if (key && typeof window !== 'undefined') {
-      posthog.init(key, {
-        api_host: process.env.NEXT_PUBLIC_POSTHOG_HOST || 'https://us.i.posthog.com',
-        person_profiles: 'identified_only',
-        // Also counts moves between pages, which load no new document.
-        capture_pageview: 'history_change',
-        capture_pageleave: true,
-        autocapture: true,
-        before_send: (event) => scrubUrls(event),
+    if (!key) return;
+
+    let left = false;
+    let stopAuth: (() => void) | undefined;
+    const stopStoryLinks = trackStoryLinks();
+
+    // Loaded once the page is up, in its own file: it is about 120 kB, and
+    // nobody should wait for it to read the news.
+    import('posthog-js')
+      .then(({ default: posthog }) => {
+        if (!left) stopAuth = start(posthog, key);
+      })
+      .catch(() => {
+        /* the site works without analytics */
       });
 
-      // Register PWA status as a super property (attached to all events)
-      const pwaStatus = isPWA();
-      posthog.register({
-        is_pwa: pwaStatus,
-        app_mode: pwaStatus ? 'pwa' : 'browser',
-      });
-
-      // Track PWA launch as distinct event (first time only per session)
-      if (pwaStatus && !sessionStorage.getItem('pwa_launch_tracked')) {
-        posthog.capture('pwa_launched');
-        sessionStorage.setItem('pwa_launch_tracked', 'true');
-      }
-
-      analyticsStarted();
-      const stopStoryLinks = trackStoryLinks();
-
-      // Tie events to the account from the moment it signs in, and stop when it
-      // signs out, so the next person on this browser is someone else.
-      const supabase = createAuthBrowserClient();
-      const { data } = supabase.auth.onAuthStateChange((event, session) => {
-        if (session?.user) posthog.identify(session.user.id, { email: session.user.email });
-        else if (event === 'SIGNED_OUT') posthog.reset();
-      });
-
-      return () => {
-        stopStoryLinks();
-        data.subscription.unsubscribe();
-      };
-    }
+    return () => {
+      left = true;
+      stopStoryLinks();
+      stopAuth?.();
+    };
   }, []);
 
   // Always render children directly - no conditional wrapper

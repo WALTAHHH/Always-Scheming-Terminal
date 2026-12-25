@@ -10,7 +10,7 @@ export const maxDuration = 60;
 const yahooFinance = new YahooFinance({ suppressNotices: ["yahooSurvey"] });
 
 /**
- * Daily Vercel cron (decision 034): a dated market value in USD for every
+ * Daily Vercel cron (decision 047): a dated market value in USD for every
  * listed company. Runs before signal extraction, which judges a story's size
  * against the company's.
  */

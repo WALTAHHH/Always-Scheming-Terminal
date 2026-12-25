@@ -6,12 +6,12 @@ An investment-intelligence layer for the gaming industry: a free news feed, a pa
 `docs/STATUS.md`, then `docs/owner-decisions.md`. Strategy is in `docs/context.md`. Decisions are in `docs/decisions/`. The original product spec is `README.md`; the phase 4 accounts plan is `docs/phase4-accounts-plan.md`.
 
 ## Stack
-- Next.js 15 App Router, React 19, TypeScript. Tailwind v3.
-- Supabase Postgres and Supabase Auth through `@supabase/ssr`. Server code uses the service-role key, which bypasses row-level security, so each API route names its own auth check. `src/middleware.ts` skips `/api/*`.
+- Next.js 16 App Router, React 19, TypeScript. Tailwind v3.
+- Supabase Postgres and Supabase Auth through `@supabase/ssr`. Server code uses the service-role key, which bypasses row-level security, so each API route names its own auth check. `src/middleware.ts` skips `/api/*`. Never add a `middleware` or `proxy` file in the repo root: Next 16 would run it instead (decision 044).
 - Scheduled and chained routes authenticate with `CRON_SECRET` through `src/lib/cron-auth.ts` (decision 006). Admin checks go through `requireAdmin()` in `src/lib/admin-auth.ts`.
 - Gemini tags and scores ingested items. Resend sends digest and alert email.
 - HTTP MCP route in `src/app/api/mcp/` (its tool names and descriptions are in `src/lib/mcp-tools.ts`). Public discovery files in `public/` (`llms.txt`, `.well-known/`) and `src/app/openapi.json`.
-- Hosted on Vercel. Crons in `vercel.json`: ingest daily 08:00 UTC, market value refresh daily 08:10 UTC, signal extraction daily 08:15 UTC, earnings check daily 08:30 UTC.
+- Hosted on Vercel. Crons in `vercel.json`: ingest daily 08:00 UTC, market value refresh daily 08:10 UTC, signal extraction daily 08:15 UTC, earnings check daily 08:30 UTC, next-morning company email daily 13:00 UTC (decision 045).
 
 ## The four commands
 | Name | Command | Covers |
@@ -19,7 +19,7 @@ An investment-intelligence layer for the gaming industry: a free news feed, a pa
 | test | `npm test` | Vitest, `src/**/*.test.{ts,tsx}`, no network or database needed |
 | lint | `npm run lint` | ESLint (`eslint.config.mjs`), Next's recommended rules; `any` and unescaped entities warn (decision 013) |
 | typecheck | `npm run typecheck` | `tsc --noEmit` over the repo |
-| build | `npm run build` | `next build`. Needs `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` set; placeholder values are enough (`https://example.supabase.co`, `x`, `x`) |
+| build | `npm run build` | Lint errors, then `next build`. Needs `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` set; placeholder values are enough (`https://example.supabase.co`, `x`, `x`) |
 
 The only CI workflow is `AI review` (`.github/workflows/ai-review.yml`, decision 012): Claude reviews each non-draft PR read-only and `github-actions[bot]` posts the verdict. It does not run tests. The Vercel preview build is the other check.
 

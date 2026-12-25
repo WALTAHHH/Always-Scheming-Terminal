@@ -28,7 +28,7 @@ vi.mock("@supabase/supabase-js", () => ({
         mocks.calls.push([table, name, ...args]);
         return chain;
       };
-      for (const name of ["select", "order", "limit", "gte", "lte", "in", "or", "range"]) chain[name] = record(name);
+      for (const name of ["select", "order", "limit", "gte", "lte", "in", "lt", "or", "range"]) chain[name] = record(name);
       chain.eq = (col: string, v: unknown) => {
         mocks.calls.push([table, "eq", col, v]);
         if (table === "entities" || table === "content_tags" || table === "saved_filters") rows = rows.filter((r) => r[col] === v);
@@ -36,7 +36,9 @@ vi.mock("@supabase/supabase-js", () => ({
       };
       chain.ilike = (col: string, v: string) => {
         mocks.calls.push([table, "ilike", col, v]);
-        rows = rows.filter((r) => String(r[col] ?? "").toLowerCase() === v.toLowerCase());
+        const wanted = v.toLowerCase();
+        const matches = (cell: string) => (wanted.startsWith("%") ? cell.includes(wanted.slice(1, -1)) : cell === wanted);
+        rows = rows.filter((r) => matches(String(r[col] ?? "").toLowerCase()));
         return chain;
       };
       chain.then = (resolve: (v: unknown) => void) => resolve({ data: rows, error: null });
@@ -46,6 +48,7 @@ vi.mock("@supabase/supabase-js", () => ({
 }));
 
 import { POST } from "./route";
+import { clearTaxonomyCache } from "@/lib/custom-tags";
 
 async function rpc(method: string, params: Record<string, unknown> = {}) {
   const res = await POST(
@@ -66,6 +69,7 @@ const PERSONAL = "user:11111111-1111-1111-1111-111111111111";
 const roblox = { id: "rb", canonical_name: "Roblox", ticker: "RBLX", entity_aliases: [] };
 
 beforeEach(() => {
+  clearTaxonomyCache();
   mocks.embed.mockClear();
   mocks.tables = {};
   mocks.calls = [];
@@ -84,13 +88,14 @@ describe("MCP server", () => {
     expect(result.instructions).toMatch(/ast_get_company/);
   });
 
-  it("lists seven tools, all marked read-only", async () => {
+  it("lists eight tools, all marked read-only", async () => {
     const { tools } = await rpc("tools/list");
     expect(tools.map((t: { name: string }) => t.name).sort()).toEqual([
       "ast_brief",
       "ast_get_company",
       "ast_get_entities",
       "ast_get_items",
+      "ast_get_new_stories",
       "ast_get_saved_filters",
       "ast_get_signals",
       "ast_run_saved_filter",
@@ -216,6 +221,16 @@ describe("MCP ast_get_items", () => {
     expect(items.map((i: { origin_cluster_id: string }) => i.origin_cluster_id)).toEqual(["c1", "c1"]);
   });
 
+  it("accepts a theme an admin added in Admin > Tags", async () => {
+    mocks.tables = {
+      custom_tags: [{ id: "1", dimension: "theme", slug: "dev-tools", meaning: "Tools", status: "active" }],
+      content: [{ id: "c1", title: "Blender add-on", body: null, theme_tag: [{ value: "dev-tools" }] }],
+    };
+    const result = await callTool("ast_get_items", { theme: "dev-tools" });
+    expect(result.isError).toBeFalsy();
+    expect(mocks.calls).toContainEqual(["content", "eq", "theme_tag.value", "dev-tools"]);
+  });
+
   it("rejects a theme it does not know", async () => {
     const result = await callTool("ast_get_items", { theme: "world-model" });
     expect(result.isError).toBe(true);
@@ -225,6 +240,81 @@ describe("MCP ast_get_items", () => {
     const result = await callTool("ast_get_items", { entity: "Nintendo" });
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toMatch(/No tracked company matches "Nintendo".*ast_get_entities/);
+  });
+});
+
+describe("MCP inputs", () => {
+  const refused = async (tool: string, args: Record<string, unknown>, message: RegExp) => {
+    mocks.calls = [];
+    const result = await callTool(tool, args);
+    expect(result.isError, tool).toBe(true);
+    expect(result.content[0].text, tool).toMatch(message);
+    expect(mocks.calls, tool).toEqual([]);
+  };
+
+  it("refuses a name it does not know, and lists the real ones, on every tool that takes any", async () => {
+    const valid: Record<string, Record<string, unknown>> = {
+      ast_get_signals: {},
+      ast_get_items: {},
+      ast_get_new_stories: {},
+      ast_get_entities: {},
+      ast_get_company: { company: "Roblox" },
+      ast_brief: { query: "q" },
+      ast_run_saved_filter: { filter: "x" },
+    };
+    const { tools } = await rpc("tools/list");
+    const withInputs = tools.filter((t: { inputSchema: { properties?: object } }) => Object.keys(t.inputSchema.properties ?? {}).length > 0);
+    expect(withInputs.map((t: { name: string }) => t.name).sort()).toEqual(Object.keys(valid).sort());
+    for (const tool of withInputs) {
+      expect(tool.inputSchema.additionalProperties, tool.name).toBe(false);
+      const names = Object.keys(tool.inputSchema.properties).join(", ");
+      await refused(tool.name, { ...valid[tool.name], compny: "Roblox" }, new RegExp(`Unknown parameter "compny"\\. Accepted: ${names}`));
+    }
+    expect(mocks.embed).not.toHaveBeenCalled();
+  });
+
+  it("still takes a filler argument on the tool with no inputs", async () => {
+    expect((await callTool("ast_get_saved_filters", { random_string: "x" })).isError).toBeFalsy();
+  });
+
+  it("refuses dates that are not real ISO dates", async () => {
+    await refused("ast_get_signals", { since: "week 5" }, /since must be an ISO date/);
+    await refused("ast_get_items", { date_from: "lastweek" }, /date_from must be an ISO date/);
+    await refused("ast_get_items", { date_to: "2026-02-30" }, /date_to must be an ISO date/);
+    await refused("ast_brief", { query: "q", date_from: "lastweek" }, /date_from must be an ISO date/);
+    await refused("ast_run_saved_filter", { filter: "x", date_to: "soon" }, /date_to must be an ISO date/);
+  });
+
+  it("takes company on ast_get_items, like the other tools, but not beside entity", async () => {
+    mocks.tables = { entities: [roblox], content: [] };
+    expect((await callTool("ast_get_items", { company: "rblx" })).isError).toBeFalsy();
+    expect(mocks.calls).toContainEqual(["content", "eq", "company_tag.entity_id", "rb"]);
+    await refused("ast_get_items", { company: "Roblox", entity: "Nintendo" }, /not both/);
+  });
+});
+
+describe("MCP ast_get_entities", () => {
+  beforeEach(() => {
+    mocks.tables = {
+      entities: [
+        { ...roblox, entity_type: "company", segment: "Platform Holders & Big Tech" },
+        { id: "sc", canonical_name: "Supercell", entity_type: "company", segment: "Mobile-First / F2P" },
+        { id: "x", canonical_name: "X", entity_type: "company", segment: null },
+      ],
+    };
+  });
+
+  it("finds a segment by any part of its name", async () => {
+    const rows = JSON.parse((await callTool("ast_get_entities", { segment: "mobile" })).content[0].text);
+    expect(rows.map((r: { id: string }) => r.id)).toEqual(["sc"]);
+  });
+
+  it("lists the real values when a filter matches nothing", async () => {
+    const result = await callTool("ast_get_entities", { segment: "esports" });
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toBe(
+      'No tracked company matches segment "esports". Entity types: company. Segments: Mobile-First / F2P; Platform Holders & Big Tech.'
+    );
   });
 });
 
@@ -316,7 +406,7 @@ describe("MCP ast_brief", () => {
   it("answers a personal key", async () => {
     const result = await callTool("ast_brief", { query: "Roblox this week" });
     expect(result.isError).toBeFalsy();
-    expect(JSON.parse(result.content[0].text)).toHaveProperty("brief");
+    expect(JSON.parse(result.content[0].text)).toMatchObject({ status: "no_match", sources: [], closest: [] });
     expect(mocks.embed).toHaveBeenCalledTimes(1);
   });
 
@@ -352,7 +442,7 @@ describe("limits", () => {
       const demo = await callTool(tool, args);
       expect(demo.content[0].text, tool).toContain("fresh");
       expect(demo.content[0].text, tool).not.toContain("stale");
-      expect(demo.content[1].text).toMatch(/last 7 days/);
+      expect(demo.content[1].text).toMatch(/last 7 days\. At least 1 older one matches too/);
       mocks.owner = PERSONAL;
       const own = await callTool(tool, args);
       expect(own.content[0].text, tool).toContain("stale");
@@ -363,6 +453,10 @@ describe("limits", () => {
     await callTool("ast_get_items", { date_from: "2020-01-01" });
     const from = mocks.calls.find((c) => c[0] === "content" && c[1] === "gte")!;
     expect(Date.now() - Date.parse(from[3] as string)).toBeLessThan(8 * 86_400_000);
+    // The older ones are only counted, from the date asked for up to the cutoff.
+    expect(mocks.calls).toContainEqual(["content", "gte", "published_at", "2020-01-01T00:00:00.000Z"]);
+    expect(mocks.calls.filter((c) => c[0] === "content" && c[1] === "lt")).toHaveLength(1);
+    expect(mocks.calls.filter((c) => c[0] === "content" && c[1] === "select").at(-1)?.[3]).toEqual({ count: "exact", head: true });
   });
 
   it("stops briefs once the day's are used, before spending anything", async () => {
@@ -383,5 +477,52 @@ describe("limits", () => {
     );
     expect(res.status).toBe(400);
     expect((await res.json()).error.message).toMatch(/Batches are not supported/);
+  });
+});
+
+describe("MCP ast_get_new_stories", () => {
+  const story = { id: "00000000-0000-4000-8000-000000000001", title: "New one", url: "https://e.com/1", published_at: "2026-12-24T08:00:00Z", ingested_at: "2026-12-24T08:00:00Z", importance_score: 0.5, origin_cluster_id: null };
+
+  it("reads from the cursor, by company, and gives a cursor back", async () => {
+    mocks.tables = { entities: [roblox] };
+    const first = JSON.parse((await callTool("ast_get_new_stories", { since: "2026-12-24", company: "RBLX" })).content[0].text);
+    expect(first).toMatchObject({ stories: [], has_more: false, since: "2026-12-24T00:00:00.000Z" });
+    expect(mocks.calls).toContainEqual(["content", "eq", "company_tag.entity_id", "rb"]);
+    const second = JSON.parse((await callTool("ast_get_new_stories", { cursor: first.cursor })).content[0].text);
+    expect(second).toMatchObject({ since: first.since, cursor: first.cursor });
+  });
+
+  it("refuses a bad cursor or company, and tells the demo key about its limit", async () => {
+    expect((await callTool("ast_get_new_stories", { cursor: "x" })).content[0].text).toMatch(/cursor is not valid/);
+    expect((await callTool("ast_get_new_stories", { company: "Nobody" })).isError).toBe(true);
+    mocks.owner = "public";
+    mocks.tables = { content: [story] };
+    expect((await callTool("ast_get_new_stories", { since: "2026-01-01" })).content[1].text).toMatch(/last 7 days/);
+    expect((await callTool("ast_get_new_stories", {})).content).toHaveLength(1);
+  });
+});
+
+describe("MCP analytics", () => {
+  it("counts a tool call and a failed one, and the answer still reaches the caller", async () => {
+    vi.stubEnv("NEXT_PUBLIC_POSTHOG_KEY", "phc_test");
+    const sent: Array<{ event: string; properties: Record<string, unknown> }> = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+      sent.push(JSON.parse(String(init.body)));
+      return new Response("{}");
+    }));
+    try {
+      mocks.tables = { entities: [roblox] };
+      const good = await callTool("ast_get_entities", {});
+      expect(good.content[0].text).toContain("Roblox");
+      expect((await callTool("ast_get_company", { company: "Nobody Games" })).isError).toBe(true);
+      expect(sent.map((e) => [e.event, e.properties.$mcp_tool_name, e.properties.$mcp_is_error])).toEqual([
+        ["$mcp_tool_call", "ast_get_entities", false],
+        ["$mcp_tool_call", "ast_get_company", true],
+      ]);
+      expect(JSON.stringify(sent)).not.toContain("Nobody");
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
   });
 });

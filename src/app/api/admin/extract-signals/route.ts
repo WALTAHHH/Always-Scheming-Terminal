@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { requireAdmin } from "@/lib/admin-auth";
 import { hasValidCronSecret, chainDepth, chainHeaders, shouldChain } from "@/lib/cron-auth";
+import { isRepeatSignal, likelySignalTypes } from "@/lib/signal-dedup";
+import { mayRetry } from "@/lib/signal-retry";
 import { fanOutAlerts, sendWeeklyDigests, type WeeklyDigestResult } from "@/lib/alerts";
 import {
   loadCompanyContext,
@@ -13,23 +15,8 @@ import {
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
-
-function inferLikelySignalTypes(categories: string[]): string[] {
-  const mapping: Record<string, string[]> = {
-    "fundraising": ["fundraising"],
-    "m-and-a": ["acquisition"],
-    "earnings": ["earnings"],
-    "layoffs": ["layoffs"],
-  };
-  const result: string[] = [];
-  for (const cat of categories) {
-    const mapped = mapping[cat];
-    if (mapped) {
-      result.push(...mapped);
-    }
-  }
-  return Array.from(new Set(result)); // dedupe
-}
+/** Stop taking items here, so a slow model leaves time for alerts before the limit. */
+const SCORING_BUDGET_MS = 220_000;
 
 function jaccardSimilarity(a: string, b: string): number {
   const setA = new Set(a.toLowerCase().split(/\s+/).filter(w => w.length > 3));
@@ -45,66 +32,6 @@ function getServiceClient() {
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
     { auth: { persistSession: false } }
   );
-}
-
-async function checkDuplicateSignal(
-  supabase: ReturnType<typeof getServiceClient>,
-  companies: string[],
-  entityIds: string[],
-  signalType: string
-): Promise<boolean> {
-  if (companies.length === 0) return false;
-
-  // Get the last 48 hours timestamp
-  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-
-  // Step 1: Find recent signals (last 7 days) with the same signal_type
-  const { data: recentSignals, error } = await supabase
-    .from("signals")
-    .select("content_id")
-    .eq("signal_type", signalType)
-    .gte("created_at", sevenDaysAgo)
-
-  if (error) {
-    console.error("Deduplication query (step 1) failed:", error);
-    return false;
-  }
-
-  if (!recentSignals || recentSignals.length === 0) {
-    return false;
-  }
-
-  // Step 2: Get company content_tags for those content_ids
-  const signalItemIds = recentSignals.map((s) => s.content_id);
-  const { data: companyTags, error: tagsError } = await supabase
-    .from("content_tags")
-    .select("value, content_id, entity_id")
-    .in("content_id", signalItemIds)
-    .eq("dimension", "company");
-
-  if (tagsError) {
-    console.error("Deduplication query (step 2) failed:", tagsError);
-    return false;
-  }
-
-  if (!companyTags || companyTags.length === 0) {
-    return false;
-  }
-
-  // Step 3: Check for company overlap
-  const newKeys = new Set([
-    ...entityIds.map((id) => `eid:${id}`),
-    ...companies.map((c) => `name:${c.toLowerCase()}`),
-  ]);
-  const existingKeys = new Set(
-    companyTags.map((t: any) =>
-      t.entity_id ? `eid:${t.entity_id}` : `name:${t.value.toLowerCase()}`
-    )
-  );
-  for (const key of Array.from(newKeys)) {
-    if (existingKeys.has(key)) return true;
-  }
-  return false;
 }
 
 async function checkDuplicateSummary(
@@ -165,7 +92,7 @@ async function runExtraction(depth: number) {
   // Change 2: Use signals_extracted_at flag instead of re-scanning all content
   const { data: items, error: fetchError } = await supabase
     .from("content")
-    .select("id, title, body, tags")
+    .select("id, title, body, tags, ingested_at")
     .is("signals_extracted_at", null) // Only items that haven't been processed
     .order("published_at", { ascending: false, nullsFirst: false })
     .limit(100); // Process up to 100 unprocessed items at a time
@@ -186,8 +113,16 @@ async function runExtraction(depth: number) {
   if (companyContext.failed) console.warn("[extract-signals] company context lookup failed; scoring without it");
   // Ids of signals actually inserted this run — the alert fan-out input.
   const insertedSignalIds: string[] = [];
+  // Items left unmarked because scoring or storing failed, or time ran out; a
+  // later run retries them.
+  let leftForRetry = 0;
+  const deadline = Date.now() + SCORING_BUDGET_MS;
 
-  for (const item of eligible) {
+  for (const [index, item] of eligible.entries()) {
+    if (Date.now() > deadline) {
+      leftForRetry += eligible.length - index;
+      break;
+    }
     const tags = (item.tags as Record<string, string[]>) || {};
     const companies = tags.company || [];
     const categories = tags.category || [];
@@ -200,13 +135,14 @@ async function runExtraction(depth: number) {
       .eq("dimension", "company")
       .not("entity_id", "is", null);
     const entityIds = (itemTags || []).map((t: any) => t.entity_id);
+    const dedupItem = { id: item.id, companies, entityIds };
 
-    // Pre-dedup: skip Gemini if company already has a recent signal of a likely type
-    const likelyTypes = inferLikelySignalTypes(categories);
+    // Pre-dedup: skip Gemini if a recent signal of a likely type already covers this story
+    const likelyTypes = likelySignalTypes(categories);
     if (likelyTypes.length > 0) {
       let preDeduped = false;
       for (const type of likelyTypes) {
-        const preDedup = await checkDuplicateSignal(supabase, companies, entityIds, type);
+        const preDedup = await isRepeatSignal(supabase, dedupItem, type);
         if (preDedup) {
           results.push({ id: item.id, title: item.title.slice(0, 60), status: "deduped", detail: `Pre-dedup: ${type}` });
           await supabase.from("content").update({ signals_extracted_at: new Date().toISOString() }).eq("id", item.id);
@@ -227,7 +163,10 @@ async function runExtraction(depth: number) {
 
     if ("error" in scoredResult) {
       results.push({ id: item.id, title: item.title.slice(0, 60), status: "llm_error", detail: scoredResult.error });
-      // Still mark as processed to avoid retrying failed items
+      if (mayRetry(item.ingested_at)) {
+        leftForRetry++;
+        continue;
+      }
       await supabase
         .from("content")
         .update({ signals_extracted_at: new Date().toISOString() })
@@ -238,7 +177,7 @@ async function runExtraction(depth: number) {
     const signal = scoredResult.scored;
 
     // Deduplication based on actual signal_type (post-Gemini)
-    const isDuplicate = await checkDuplicateSignal(supabase, companies, entityIds, signal.signal_type);
+    const isDuplicate = await isRepeatSignal(supabase, dedupItem, signal.signal_type);
     if (isDuplicate) {
       results.push({ id: item.id, title: item.title.slice(0, 60), status: "deduped", detail: `Duplicate for ${signal.signal_type}` });
       await supabase.from("content").update({ signals_extracted_at: new Date().toISOString() }).eq("id", item.id);
@@ -274,6 +213,10 @@ async function runExtraction(depth: number) {
 
     if (insertError) {
       results.push({ id: item.id, title: item.title.slice(0, 60), status: "insert_error", detail: insertError.message });
+      if (mayRetry(item.ingested_at)) {
+        leftForRetry++;
+        continue;
+      }
     } else {
       const newId = insertedSignal?.[0]?.id;
       if (newId) insertedSignalIds.push(newId);
@@ -293,11 +236,12 @@ async function runExtraction(depth: number) {
     .select("id", { count: "exact", head: true })
     .is("signals_extracted_at", null);
 
-  // Every eligible item is stamped above, so `eligible.length` is the number
-  // of items this batch moved out of the queue. Items without company and
+  // Every eligible item is stamped above, except those left for a retry,
+  // so the difference is the number of items this batch moved out of the
+  // queue. While others move, the next batch retries them. Items without company and
   // category tags are not stamped; a batch made only of those makes no
   // progress and must not chain (it would re-select the same rows forever).
-  if (shouldChain(depth, eligible.length, remaining)) {
+  if (shouldChain(depth, eligible.length - leftForRetry, remaining)) {
     const baseUrl = process.env.VERCEL_URL
       ? `https://${process.env.VERCEL_URL}`
       : "http://localhost:3000";
@@ -342,7 +286,8 @@ async function runExtraction(depth: number) {
     ok: true,
     summary: {
       eligible: eligible.length,
-      processed: eligible.length,
+      processed: eligible.length - leftForRetry,
+      leftForRetry,
       extracted,
       deduped,
       errors: errors.length,

@@ -7,6 +7,7 @@ import { HeaderAccount } from "@/components/HeaderAccount";
 import AdminCard, { Stat } from "@/components/admin/AdminCard";
 import EarningsDiffPreview from "@/components/admin/EarningsDiffPreview";
 import EntityResolutionPanel from "@/components/admin/EntityResolutionPanel";
+import TagsPanel from "@/components/admin/TagsPanel";
 import EntityEditForm from "@/components/admin/EntityEditForm";
 import EntityAliasList from "@/components/admin/EntityAliasList";
 import EntityMergeForm from "@/components/admin/EntityMergeForm";
@@ -40,7 +41,7 @@ interface IngestionLogRow {
   duration_ms: number;
 }
 
-type Tab = "sources" | "health" | "pipeline" | "entities" | "invites";
+type Tab = "sources" | "health" | "pipeline" | "entities" | "tags" | "invites";
 type SortField = "name" | "type" | "articles" | "last_fetch" | "latest_article" | "status" | "errors";
 type SortDir = "asc" | "desc";
 
@@ -682,7 +683,6 @@ interface PipelineStats {
     total: number;
     resolved: number;
     resolvedPct: number;
-    topEntities: { canonical_name: string; tagCount: number; aliasCount: number }[];
     topUnresolved: { value: string; count: number; candidates: string[] }[];
   };
   articleTimeSeries: { date: string; count: number }[];
@@ -690,10 +690,9 @@ interface PipelineStats {
 }
 
 interface HealthResponse {
-  status: string;
+  ok: boolean;
   timestamp: string;
-  version: string;
-  uptime: number;
+  build: string;
 }
 
 function ExtractSignalsButton({ onDone }: { onDone: () => void }) {
@@ -1027,15 +1026,20 @@ interface BarChartProps {
   label: string;
   /** Noun for one count in the tooltip, e.g. "articles". */
   unit?: string;
+  /** Shown in place of the bars when there is no data. */
+  emptyText?: string;
 }
 
-function BarChart({ data, color, label, unit = "items" }: BarChartProps) {
+function BarChart({ data, color, label, unit = "items", emptyText = "No data available" }: BarChartProps) {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
   if (!data || data.length === 0) {
     return (
-      <div className="h-20 flex items-center justify-center">
-        <span className="text-ast-muted text-xs">No data available</span>
+      <div>
+        <span className="text-[10px] font-mono font-semibold text-ast-accent uppercase tracking-wider">{label}</span>
+        <div className="h-28 flex items-center justify-center">
+          <span className="text-ast-muted text-xs">{emptyText}</span>
+        </div>
       </div>
     );
   }
@@ -1890,6 +1894,7 @@ function PipelineDashboard({ onOpenEntities }: { onOpenEntities: () => void }) {
   const [stats, setStats] = useState<PipelineStats | null>(null);
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthResponseTime, setHealthResponseTime] = useState<number | null>(null);
+  const [healthFailed, setHealthFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
@@ -1920,12 +1925,12 @@ function PipelineDashboard({ onOpenEntities }: { onOpenEntities: () => void }) {
       const start = performance.now();
       const res = await fetch("/api/v1/health");
       const end = performance.now();
-      if (res.ok) {
-        const data = await res.json();
-        setHealth(data);
-        setHealthResponseTime(Math.round(end - start));
-      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      setHealth(await res.json());
+      setHealthResponseTime(Math.round(end - start));
+      setHealthFailed(false);
     } catch (err) {
+      setHealthFailed(true);
       console.error("Health check failed:", err);
     }
   }, []);
@@ -1941,40 +1946,29 @@ function PipelineDashboard({ onOpenEntities }: { onOpenEntities: () => void }) {
     setTimeout(() => setCopied(null), 2000);
   };
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-12">
-        <div className="text-ast-muted text-sm">Loading pipeline stats...</div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="bg-ast-surface border border-ast-border rounded-lg p-6 text-center">
-        <div className="text-ast-pink text-sm mb-2">Failed to load pipeline stats</div>
-        <div className="text-ast-muted text-xs mb-4">{error}</div>
-        <button
-          onClick={fetchStats}
-          className={BTN_SECONDARY}
-        >
-          Retry
-        </button>
-      </div>
-    );
-  }
-
-  if (!stats) return null;
+  // The page shows at once and the numbers fill in: "…" while the first load
+  // runs, "—" if it failed. A refresh keeps the last numbers on screen.
+  const blank = loading ? "…" : "—";
+  const totalTags = stats?.tagsByDimension.reduce((sum, d) => sum + d.count, 0) ?? 0;
 
   return (
     <div className="space-y-6">
       {/* Header with refresh */}
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-mono font-semibold uppercase tracking-wider text-ast-text">Pipeline health</h2>
-        <button onClick={() => { fetchStats(); fetchHealth(); }} className={BTN_SECONDARY}>
-          Refresh
+        <button onClick={() => { fetchStats(); fetchHealth(); }} disabled={loading} className={BTN_SECONDARY}>
+          {loading ? "Loading…" : "Refresh"}
         </button>
       </div>
+
+      {error && (
+        <div role="alert" className="bg-ast-surface border border-ast-border rounded-lg px-4 py-3 text-xs">
+          <span className="text-ast-pink">Failed to load pipeline stats</span>{" "}
+          <span className="text-ast-muted">
+            ({error}). {stats ? "The numbers below are from the last load." : "Press Refresh to try again."}
+          </span>
+        </div>
+      )}
 
       {/* Manual digest trigger — sends one test email to the calling admin */}
       <DigestTestButton />
@@ -1982,24 +1976,24 @@ function PipelineDashboard({ onOpenEntities }: { onOpenEntities: () => void }) {
       {/* Coverage Section */}
       <AdminCard title="Coverage">
         <div className="grid grid-cols-2 gap-4 mb-4">
-          <Stat label="Total articles" value={stats.articles.total.toLocaleString()} />
+          <Stat label="Total articles" value={stats ? stats.articles.total.toLocaleString() : blank} />
           <Stat
             label="Tagged"
-            value={stats.articles.tagged.toLocaleString()}
+            value={stats ? stats.articles.tagged.toLocaleString() : blank}
             tone="text-ast-accent"
-            sub={`${stats.articles.taggedPct.toFixed(1)}% of total`}
+            sub={stats ? `${stats.articles.taggedPct.toFixed(1)}% of total` : undefined}
           />
         </div>
 
         {/* Dimension breakdown */}
-        {stats.tagsByDimension.length > 0 && (
+        {stats && stats.tagsByDimension.length > 0 && (
           <div className="border-t border-ast-border pt-3">
             <div className="text-[10px] font-mono text-ast-muted uppercase tracking-wider mb-2">
-              Tags by dimension
+              Tags by dimension, share of all tags
             </div>
             <div className="space-y-2">
               {stats.tagsByDimension.map((dim) => {
-                const pctNum = stats.articles.total > 0 ? (dim.count / stats.articles.total) * 100 : 0;
+                const pctNum = totalTags > 0 ? (dim.count / totalTags) * 100 : 0;
                 return (
                   <div key={dim.dimension}>
                     <div className="flex items-center justify-between text-xs">
@@ -2009,7 +2003,7 @@ function PipelineDashboard({ onOpenEntities }: { onOpenEntities: () => void }) {
                       </span>
                     </div>
                     <div className="mt-1 h-1 rounded bg-ast-border/60">
-                      <div className="h-full rounded bg-ast-accent/70" style={{ width: `${Math.min(pctNum, 100)}%` }} />
+                      <div className="h-full rounded bg-ast-accent/70" style={{ width: `${pctNum}%` }} />
                     </div>
                   </div>
                 );
@@ -2022,12 +2016,18 @@ function PipelineDashboard({ onOpenEntities }: { onOpenEntities: () => void }) {
         <div className="border-t border-ast-border pt-3 mt-4 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="text-ast-muted">
             Company tags resolved{" "}
-            <span className="text-ast-text tabular-nums">{stats.entityResolution.resolvedPct.toFixed(1)}%</span>
-            <span className="tabular-nums">
-              {" "}· {stats.entityResolution.resolved.toLocaleString()} / {stats.entityResolution.total.toLocaleString()}
-            </span>
-            {stats.entityResolution.topUnresolved.length > 0 && (
-              <span className="text-ast-gold"> · {stats.entityResolution.topUnresolved.length} to review</span>
+            {stats ? (
+              <>
+                <span className="text-ast-text tabular-nums">{stats.entityResolution.resolvedPct.toFixed(1)}%</span>
+                <span className="tabular-nums">
+                  {" "}· {stats.entityResolution.resolved.toLocaleString()} / {stats.entityResolution.total.toLocaleString()}
+                </span>
+                {stats.entityResolution.topUnresolved.length > 0 && (
+                  <span className="text-ast-gold"> · {stats.entityResolution.topUnresolved.length} to review</span>
+                )}
+              </>
+            ) : (
+              blank
             )}
           </span>
           <button
@@ -2044,18 +2044,20 @@ function PipelineDashboard({ onOpenEntities }: { onOpenEntities: () => void }) {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="bg-ast-surface border border-ast-border rounded-lg p-4">
           <BarChart
-            data={stats.articleTimeSeries}
+            data={stats?.articleTimeSeries ?? []}
             color="rgb(var(--ast-accent-rgb))"
             label="Articles / day, last 14 days"
             unit="articles"
+            emptyText={loading ? "Loading…" : undefined}
           />
         </div>
         <div className="bg-ast-surface border border-ast-border rounded-lg p-4">
           <BarChart
-            data={stats.signalTimeSeries}
+            data={stats?.signalTimeSeries ?? []}
             color="rgb(var(--ast-mint-rgb))"
             label="Signals / day, last 14 days"
             unit="signals"
+            emptyText={loading ? "Loading…" : undefined}
           />
         </div>
       </div>
@@ -2067,26 +2069,26 @@ function PipelineDashboard({ onOpenEntities }: { onOpenEntities: () => void }) {
             <div className="text-[10px] font-mono text-ast-muted uppercase tracking-wider mb-1">
               Total signals
             </div>
-            <div className={`text-2xl font-semibold tabular-nums mb-2 ${stats.signals.total === 0 ? "text-ast-pink" : "text-ast-mint"}`}>
-              {stats.signals.total}
+            <div className={`text-2xl font-semibold tabular-nums mb-2 ${stats?.signals.total === 0 ? "text-ast-pink" : "text-ast-mint"}`}>
+              {stats ? stats.signals.total.toLocaleString() : blank}
             </div>
             <ExtractSignalsButton onDone={fetchStats} />
             <BackfillEmbeddingsButton />
           </div>
           <Stat
             label="Cleared gate"
-            value={stats.importanceGate.cleared.toLocaleString()}
-            sub={`${stats.importanceGate.clearedNoSignal} no signal yet`}
+            value={stats ? stats.importanceGate.cleared.toLocaleString() : blank}
+            sub={stats ? `${stats.importanceGate.clearedNoSignal} no signal yet` : undefined}
           />
           <Stat
             label="Last signal"
-            value={stats.signals.lastCreatedAt ? timeAgo(stats.signals.lastCreatedAt) : "Never"}
-            tone={stats.signals.lastCreatedAt ? "text-ast-text" : "text-ast-pink"}
+            value={!stats ? blank : stats.signals.lastCreatedAt ? timeAgo(stats.signals.lastCreatedAt) : "Never"}
+            tone={!stats || stats.signals.lastCreatedAt ? "text-ast-text" : "text-ast-pink"}
           />
         </div>
 
         {/* Signals by type */}
-        {stats.signals.byType.length > 0 && (
+        {stats && stats.signals.byType.length > 0 && (
           <div className="border-t border-ast-border pt-3">
             <div className="text-[10px] font-mono text-ast-muted uppercase tracking-wider mb-2">
               By type
@@ -2124,13 +2126,15 @@ function PipelineDashboard({ onOpenEntities }: { onOpenEntities: () => void }) {
         <summary className="cursor-pointer list-none px-5 py-3 flex items-center justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ast-accent rounded-lg">
           <span className="text-xs font-mono font-semibold uppercase tracking-wider text-ast-accent">API readiness</span>
           <span className="flex items-center gap-3 text-[11px] text-ast-muted tabular-nums">
-            {health ? (
+            {healthFailed ? (
+              <span className="text-ast-pink">health check failed</span>
+            ) : health ? (
               <>
                 <span>{healthResponseTime !== null ? `${healthResponseTime}ms` : "—"}</span>
-                <span className="text-ast-mint">v{health.version}</span>
+                <span className="text-ast-mint">{health.build}</span>
               </>
             ) : (
-              <span className="text-ast-pink">health check failed</span>
+              <span>checking…</span>
             )}
             <span aria-hidden="true" className="transition-transform group-open:rotate-90">▸</span>
           </span>
@@ -2367,6 +2371,18 @@ export default function AdminPage() {
           </button>
           <button
             role="tab"
+            aria-selected={tab === "tags"}
+            onClick={() => setTab("tags")}
+            className={`shrink-0 whitespace-nowrap px-4 py-2.5 text-xs font-mono uppercase tracking-wider border-b-2 transition-colors ${
+              tab === "tags"
+                ? "border-ast-accent text-ast-accent"
+                : "border-transparent text-ast-muted hover:text-ast-text"
+            }`}
+          >
+            Tags
+          </button>
+          <button
+            role="tab"
             aria-selected={tab === "invites"}
             onClick={() => setTab("invites")}
             className={`shrink-0 whitespace-nowrap px-4 py-2.5 text-xs font-mono uppercase tracking-wider border-b-2 transition-colors ${
@@ -2510,6 +2526,8 @@ export default function AdminPage() {
           )
         ) : tab === "entities" ? (
           <EntitiesDashboard />
+        ) : tab === "tags" ? (
+          <TagsPanel />
         ) : tab === "invites" ? (
           <InvitesDashboard />
         ) : (

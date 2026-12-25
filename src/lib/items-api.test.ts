@@ -49,6 +49,21 @@ describe("items cursor", () => {
 });
 
 describe("parseTheme", () => {
+  it("follows built-in themes an admin renamed or turned off", () => {
+    expect(parseTheme("machine-learning", ["machine-learning"], ["ai"])).toEqual({ ok: true, value: "machine-learning" });
+    const r = parseTheme("ai", ["machine-learning"], ["ai", "blockchain"]);
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.error).toContain("machine-learning");
+      expect(r.error).not.toMatch(/\bblockchain\b/);
+    }
+  });
+  it("accepts themes an admin added, and lists them when a theme is unknown", () => {
+    expect(parseTheme("dev-tools", ["dev-tools"])).toEqual({ ok: true, value: "dev-tools" });
+    expect(parseTheme("dev-tools").ok).toBe(false);
+    const r = parseTheme("nope", ["dev-tools"]);
+    if (!r.ok) expect(r.error).toContain("dev-tools");
+  });
   it("accepts rule and frontier themes, case-insensitively", () => {
     expect(parseTheme("world-models")).toEqual({ ok: true, value: "world-models" });
     expect(parseTheme("ESPORTS")).toEqual({ ok: true, value: "esports" });
@@ -61,12 +76,16 @@ describe("parseTheme", () => {
   });
 });
 
-describe("OpenAPI theme enum", () => {
-  it("lists exactly the themes the API accepts", async () => {
+describe("OpenAPI theme parameter", () => {
+  it("names every built-in theme and has no closed enum, since admins can add themes", async () => {
     const { readFileSync } = await import("node:fs");
     const { KNOWN_THEMES } = await import("./tagger");
     const spec = JSON.parse(readFileSync("public/api/v1/openapi.json", "utf-8"));
-    const param = spec.paths["/items"].get.parameters.find((p: { name: string }) => p.name === "theme");
-    expect([...param.schema.enum].sort()).toEqual([...KNOWN_THEMES].sort());
+    for (const path of ["/items", "/new-stories"]) {
+      const param = spec.paths[path].get.parameters.find((p: { name: string }) => p.name === "theme");
+      expect(param.schema.enum, path).toBeUndefined();
+      const listed = /Built-in themes: ([^.]+)\./.exec(param.description)![1].split(", ");
+      expect(listed.sort(), path).toEqual([...KNOWN_THEMES].sort());
+    }
   });
 });

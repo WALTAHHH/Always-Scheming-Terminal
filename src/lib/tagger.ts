@@ -1,3 +1,4 @@
+import { isStoreDeal } from './store-deal';
 import { createWordBoundaryRegex } from './utils';
 
 /**
@@ -125,20 +126,12 @@ const CATEGORY_RULES_FULL: Record<string, string[]> = {
     "operating income", "operating loss", "net income",
     "year-on-year", "year-over-year", "yoy",
   ],
-  "m-and-a": [
-    "acquisition", "acquired", "acquires", "merger",
-    "buyout", "takeover", "purchase agreement",
-  ],
   fundraising: [
     "funding round", "fundraising", "series a", "series b",
     "series c", "series d", "seed round", "seed funding",
     "investment round", "venture capital",
-      ],
-  layoffs: [
-    "layoffs", "laid off", "laying off", "job cuts", "job losses",
-    "workforce reduction", "downsizing", "restructuring",
-    "lets go", "let go of", "cutting jobs", "cutting staff", "lays off",
-    "studio closure", "studio closures", "shutting down",
+    // matchesAny escapes these, so the $ must not be escaped here.
+    "is investing $", "to invest $", "will invest $",
   ],
   regulatory: [
     "federal trade commission", "competition authority", "antitrust",
@@ -168,7 +161,27 @@ const CATEGORY_RULES_TITLE_ONLY: Record<string, string[]> = {
     "sues", "sued", "lawsuit", "lawsuits", "ftc", "regulator", "regulators",
     "judge rules", "court rules",
   ],
-  "m-and-a": ["to acquire"],
+  // Deals and layoffs read the title only: articles about something else often
+  // mention an old one in passing. The AI tagger covers what a title omits.
+  "m-and-a": [
+    "acquisition", "acquisitions", "acquired", "acquires", "to acquire", "merger",
+    "buyout", "takeover", "purchase agreement", "stake sale", "goes private", "go private", "take-private",
+    "minority stake", "majority stake",
+  ],
+  layoffs: [
+    "layoffs", "laid off", "laying off", "lays off", "lay off", "job cuts", "job losses",
+    "workforce reduction", "downsizing", "restructuring",
+    "lets go", "let go of", "cutting jobs", "cutting staff",
+    "studio closure", "studio closures",
+  ],
+  leadership: [
+    "appoints", "appointed", "new ceo", "named ceo", "steps down", "stepping down",
+    "to step down", "departs", "departing", "resigns", "ousted",
+  ],
+  shutdown: [
+    "shutting down", "to shut down", "end of service",
+    "ceases operations", "to cease operations", "servers to close",
+  ],
   // matchesAny escapes these, so the $ must not be escaped here.
   fundraising: ["raised $", "raises $", "secures $"],
   // Never plain "sales" or "sale": store discounts would match.
@@ -178,6 +191,18 @@ const CATEGORY_RULES_TITLE_ONLY: Record<string, string[]> = {
     "circana", "newzoo", "sensor tower", "appmagic",
   ],
 };
+
+/** Title wordings a fixed keyword cannot catch, such as "cut 1,900 jobs". */
+const CATEGORY_TITLE_PATTERNS: Record<string, RegExp> = {
+  "m-and-a":
+    // A price guide also says "to buy" and "$50", so the amount must be in millions or more.
+    /^(?!.*\b(how|where|best|deals)\b).*\b(buys|to buy|buying)\b.*(\b(studio|studios|publisher|developer|maker|stake|company)\b|[$£€]\d[\d.,]*\s?(m|bn|b|million|billion)\b)|(?<!\b(have|has|having) a )\bstake in\b/i,
+  layoffs: /\b(cuts?|cutting|axes|slash(es)?|eliminates?)\b.{0,25}\b(jobs|roles|staff|positions|workforce|employees)\b/i,
+  shutdown: /\bshuts down\b(?! (rumou?rs?|talk|speculation|claims|reports|suggestions)\b)/i,
+};
+
+/** Marketing sense of "acquisition": getting players, not buying companies. */
+const USER_ACQUISITION = /\b(user|player|customer) acquisition\b|\bacquisition(,| and| &) (retention|moneti[sz]ation)\b/gi;
 
 // ── Negative patterns for earnings headlines (exclude analysis/opinion pieces) ──
 const EARNINGS_NEGATIVE_PATTERNS: string[] = [
@@ -198,6 +223,8 @@ export const ALL_CATEGORIES = [
   "m-and-a",
   "fundraising",
   "layoffs",
+  "leadership",
+  "shutdown",
   "regulatory",
   "sales",
   "release",
@@ -211,6 +238,13 @@ export const ALL_PLATFORMS = Object.keys(PLATFORM_RULES);
 
 // All possible themes (for UI to show even when count is 0)
 export const ALL_THEMES = Object.keys(THEME_RULES);
+
+/**
+ * Categories the daily signal extraction acts on (signal-extractor.ts). Admin
+ * > Tags can reword them but not rename or turn them off, because code reads
+ * these names (decision 043).
+ */
+export const SIGNAL_CATEGORIES = ["earnings", "m-and-a", "fundraising", "layoffs", "leadership", "shutdown", "regulatory", "sales"];
 
 /**
  * Frontier themes where games meet emerging tech, for the Field Notes
@@ -262,7 +296,8 @@ export interface TagResult {
 export function tagItem(
   title: string,
   content: string | null,
-  sourceType: string
+  sourceType: string,
+  custom?: CustomTaxonomy
 ): TagResult {
   const text = `${title} ${content || ""}`;
 
@@ -289,7 +324,8 @@ export function tagItem(
 
   // Title-only matching for categories prone to false positives in body text
   for (const [cat, keywords] of Object.entries(CATEGORY_RULES_TITLE_ONLY)) {
-    if (matchesAny(title, keywords)) {
+    const words = cat === "m-and-a" ? title.replace(USER_ACQUISITION, " ") : title;
+    if (matchesAny(words, keywords) || CATEGORY_TITLE_PATTERNS[cat]?.test(words)) {
       categories.add(cat);
     }
   }
@@ -313,12 +349,13 @@ export function tagItem(
   // Company: no longer tagged here; entity resolution now happens in ingest.ts
   // after items are inserted, via entity-resolver.ts
 
-  return {
+  // Built-in tags an admin renamed or turned off (Admin > Tags, decision 043).
+  return applyBuiltinChanges({
     category: [...categories],
     platform: [...platforms],
     theme: [...themes],
     company: [], // Empty - entity resolution now happens async in ingest pipeline
-  };
+  }, custom);
 }
 
 
@@ -349,10 +386,12 @@ export const AI_PLATFORM_MEANINGS: Record<string, string> = {
 
 export const AI_CATEGORY_MEANINGS: Record<string, string> = {
   earnings: "a company's financial results or guidance",
-  "m-and-a": "an acquisition, merger or sale of a company or studio",
+  "m-and-a": "an acquisition, merger or sale of a company or studio, or buying a stake in one",
   fundraising: "a funding round or investment in a company",
   layoffs: "job cuts or a studio closure",
-  regulatory: "a lawsuit, court ruling, fine, investigation or new rule from a government or regulator that affects a company or the industry",
+  leadership: "a chief executive, studio head, founder or board member joining, leaving or being replaced",
+  shutdown: "a game, service or platform closing down for good",
+  regulatory: "a lawsuit or legal dispute (also between companies), a court ruling, a fine, an investigation, or a new rule from a government or regulator, that affects a company or the industry",
   sales: "sales, revenue, spending or player numbers for a game, platform or market (not a store discount)",
   release: "a game, product, update or tool launching or getting a date",
   interview: "mostly an interview with a named person",
@@ -360,21 +399,108 @@ export const AI_CATEGORY_MEANINGS: Record<string, string> = {
   opinion: "an opinion, column, review or analysis piece",
 };
 
+/**
+ * Starting meanings for the plain built-in themes, shown in Admin > Tags when
+ * an admin edits one. The prompt lists these themes by name only, unless an
+ * admin rewords one (then the new meaning goes in the prompt).
+ */
+export const BUILTIN_THEME_MEANINGS: Record<string, string> = {
+  ai: "artificial intelligence and machine learning in games or the games business",
+  ugc: "user-generated content, modding and creator platforms",
+  "live-services": "games run as an ongoing service: seasons, battle passes, live operations",
+  "cloud-gaming": "playing games streamed from the cloud",
+  "vr-ar": "virtual, augmented or mixed reality",
+  blockchain: "blockchain, NFTs, crypto and web3 games",
+  esports: "competitive gaming, tournaments and leagues",
+  indie: "independent and small studios and their games",
+  "mobile-first": "games or companies built for phones first",
+  "free-to-play": "free-to-play games and their business model",
+  premium: "games sold for an upfront price",
+  subscription: "game subscription services and their business",
+  ...FRONTIER_THEMES,
+};
+
+/** An admin's change to one built-in tag (Admin > Tags, decision 043). */
+export interface BuiltinTagChange {
+  /** The name items carry now (the code name unless renamed). */
+  slug: string;
+  /** The admin's wording, or null to keep the built-in one. */
+  meaning: string | null;
+  /** Turned off: no rule or AI call gives it any more. */
+  off: boolean;
+}
+
+/**
+ * Themes and categories an admin added in Admin > Tags (custom_tags table,
+ * decision 040), slug -> one-line meaning, and changes to built-in ones keyed
+ * by their code name (decision 043). Callers load them with
+ * getActiveTaxonomy() in custom-tags.ts.
+ */
+export interface CustomTaxonomy {
+  themes: Record<string, string>;
+  categories: Record<string, string>;
+  builtins?: { theme?: Record<string, BuiltinTagChange>; category?: Record<string, BuiltinTagChange> };
+}
+
+type BuiltinDimension = "theme" | "category";
+
+/** The name a built-in tag carries now, or null when an admin turned it off. */
+export function builtinName(dimension: BuiltinDimension, code: string, custom?: CustomTaxonomy): string | null {
+  const change = custom?.builtins?.[dimension]?.[code];
+  if (!change) return code;
+  return change.off ? null : change.slug;
+}
+
+/** Built-in values as they are now: renamed ones under their new name, turned-off ones gone. */
+export function liveBuiltins(dimension: BuiltinDimension, codes: readonly string[], custom?: CustomTaxonomy): string[] {
+  return codes.map((c) => builtinName(dimension, c, custom)).filter((c): c is string => c !== null);
+}
+
+/** Maps rule-tagger output (code names) to the names admins chose; drops turned-off tags. */
+export function applyBuiltinChanges<T extends { theme: string[]; category: string[] }>(tags: T, custom?: CustomTaxonomy): T {
+  if (!custom?.builtins) return tags;
+  return {
+    ...tags,
+    theme: [...new Set(liveBuiltins("theme", tags.theme, custom))],
+    category: [...new Set(liveBuiltins("category", tags.category, custom))],
+  };
+}
+
+/** code name -> meaning, renamed and reworded as an admin set them, turned-off ones left out. */
+function liveMeanings(dimension: BuiltinDimension, base: Record<string, string>, custom?: CustomTaxonomy): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [code, meaning] of Object.entries(base)) {
+    const name = builtinName(dimension, code, custom);
+    if (name) out[name] = custom?.builtins?.[dimension]?.[code]?.meaning ?? meaning;
+  }
+  return out;
+}
+
 /** The AI tagging prompt. Frontier themes, platforms and categories come with what they mean. */
-export function buildAITagPrompt(title: string, excerpt: string): string {
+export function buildAITagPrompt(title: string, excerpt: string, custom?: CustomTaxonomy): string {
   const meanings = (m: Record<string, string>) =>
     Object.entries(m)
       .map(([slug, meaning]) => `- ${slug}: ${meaning}`)
       .join("\n");
+  const customThemes = Object.keys(custom?.themes ?? {}).length
+    ? `Editor-added themes (use one only when the article is mainly about it):\n${meanings(custom!.themes)}\n`
+    : "";
+  // Plain built-in themes go in by name; one an admin reworded goes in with its meaning.
+  const plain = AI_THEMES.filter((t) => !(t in FRONTIER_THEMES));
+  const reworded = plain.filter((t) => custom?.builtins?.theme?.[t]?.meaning && builtinName("theme", t, custom));
+  const plainThemes = liveBuiltins("theme", plain.filter((t) => !reworded.includes(t)), custom);
+  const rewordedThemes = reworded.length
+    ? `${meanings(Object.fromEntries(reworded.map((t) => [builtinName("theme", t, custom)!, custom!.builtins!.theme![t].meaning!])))}\n`
+    : "";
   return `Extract gaming industry tags from this article. Return JSON only, no markdown.
 Format: {"companies":["Company Name"],"themes":["theme-slug"],"platforms":["platform"],"categories":["category"]}
-Valid themes: ${AI_THEMES.filter((t) => !(t in FRONTIER_THEMES)).join(", ")}
-Frontier themes (use one only when the article is mainly about it, not when a word merely appears):
-${meanings(FRONTIER_THEMES)}
-Platforms (each the article's games, products or business are on):
+Valid themes: ${plainThemes.join(", ")}
+${rewordedThemes}Frontier themes (use one only when the article is mainly about it, not when a word merely appears):
+${meanings(liveMeanings("theme", FRONTIER_THEMES, custom))}
+${customThemes}Platforms (each the article's games, products or business are on):
 ${meanings(AI_PLATFORM_MEANINGS)}
 Categories (the kind of story, when one fits):
-${meanings(AI_CATEGORY_MEANINGS)}
+${meanings({ ...liveMeanings("category", AI_CATEGORY_MEANINGS, custom), ...(custom?.categories ?? {}) })}
 Only include what's clearly mentioned or clearly what the article is about. Empty arrays if none found.
 
 Title: ${title}
@@ -393,6 +519,11 @@ const REGULATORS = new Set([
 
 function withoutRegulators(companies: string[]): string[] {
   return companies.filter((c) => typeof c !== "string" || !REGULATORS.has(c.trim().toLowerCase()));
+}
+
+/** The model calls some store deals `sales`, though the prompt says not to. */
+function withoutDealSales(title: string, categories: string[]): string[] {
+  return isStoreDeal(title) ? categories.filter((c) => c !== "sales") : categories;
 }
 
 /** Keeps only theme slugs the tagger may return, lowercased and deduplicated. */
@@ -434,7 +565,12 @@ const TIMED_OUT = Symbol("timeout");
  * Augments rule-based tags with companies/themes the rules miss.
  * Requires GOOGLE_AI_API_KEY in env.
  */
-export async function tagItemWithAIDetailed(title: string, content: string | null): Promise<AITagResult> {
+export async function tagItemWithAIDetailed(
+  title: string,
+  content: string | null,
+  custom?: CustomTaxonomy,
+  fetchImpl: typeof fetch = fetch
+): Promise<AITagResult> {
   const apiKey = process.env.GOOGLE_AI_API_KEY;
   if (!apiKey) {
     return { company: [], theme: [], error: "GOOGLE_AI_API_KEY is not set" };
@@ -442,10 +578,10 @@ export async function tagItemWithAIDetailed(title: string, content: string | nul
 
   const excerpt = content ? content.slice(0, 500) : "";
 
-  const prompt = buildAITagPrompt(title, excerpt);
+  const prompt = buildAITagPrompt(title, excerpt, custom);
 
   const call = async (): Promise<AITagResult> => {
-    const response = await fetch(
+    const response = await fetchImpl(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${apiKey}`,
       {
         method: "POST",
@@ -469,9 +605,14 @@ export async function tagItemWithAIDetailed(title: string, content: string | nul
 
     return {
       company: Array.isArray(parsed.companies) ? withoutRegulators(parsed.companies) : [],
-      theme: keepKnownAIThemes(parsed.themes),
+      theme: custom
+        ? keepKnown(parsed.themes, [...liveBuiltins("theme", AI_THEMES, custom), ...Object.keys(custom.themes)])
+        : keepKnownAIThemes(parsed.themes),
       platform: keepKnown(parsed.platforms, Object.keys(AI_PLATFORM_MEANINGS)),
-      category: keepKnown(parsed.categories, Object.keys(AI_CATEGORY_MEANINGS)),
+      category: withoutDealSales(
+        title,
+        keepKnown(parsed.categories, [...liveBuiltins("category", Object.keys(AI_CATEGORY_MEANINGS), custom), ...Object.keys(custom?.categories ?? {})])
+      ),
       error: null,
     };
   };

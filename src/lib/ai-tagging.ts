@@ -1,6 +1,8 @@
-import { tagItem, tagItemWithAIDetailed, type AITagResult } from "./tagger";
+import { tagItem, tagItemWithAIDetailed, type AITagResult, type CustomTaxonomy } from "./tagger";
+import { scoreItem } from "./importance";
 import { companyTagsToResolve } from "./entity-tag-link";
 import { resolveCompanyNamesToEntityIds } from "./entity-resolver";
+import type { FeedItem } from "./database.types";
 
 /**
  * AI tagging for stored items, and the sweep that retries items left with no
@@ -64,12 +66,14 @@ export function tagRows(contentId: string, tags: ItemTags) {
 
 /**
  * Writes merged tags to content.tags and content_tags, and links company tags
- * to entities. `base` is what the item already has.
+ * to entities. `base` is what the item already has. The importance score is
+ * worked out again from the saved tags, because ingest scores an item before
+ * the AI has tagged it.
  */
 export async function saveTags(supabase: Db, item: TaggableItem, merged: ItemTags): Promise<void> {
   // Keep what other steps wrote to content.tags since `item.tags` was read
   // (ingest adds companies from entity resolution and signal extraction).
-  const { data: current } = await supabase.from("content").select("tags").eq("id", item.id).maybeSingle();
+  const { data: current } = await supabase.from("content").select("tags, sources(source_type)").eq("id", item.id).maybeSingle();
   const stored = asItemTags(current?.tags);
   const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];
   const tags: ItemTags = {
@@ -78,7 +82,12 @@ export async function saveTags(supabase: Db, item: TaggableItem, merged: ItemTag
     theme: union(stored.theme, merged.theme),
     company: union(stored.company, merged.company),
   };
-  const { error: contentError } = await supabase.from("content").update({ tags }).eq("id", item.id);
+  const update: { tags: ItemTags; importance_score?: number } = { tags };
+  // Without the source type the score could come out lower than the stored one.
+  if (current?.sources?.source_type) {
+    update.importance_score = scoreItem({ title: item.title, tags, sources: current.sources } as unknown as FeedItem);
+  }
+  const { error: contentError } = await supabase.from("content").update(update).eq("id", item.id);
   if (contentError) throw new Error(`content.tags update failed: ${contentError.message}`);
 
   const rows = tagRows(item.id, merged);
@@ -242,6 +251,8 @@ export async function sweepUntaggedItems(
     deadline?: number;
     concurrency?: number;
     tagger?: AITagger;
+    /** Admin > Tags changes, so the keyword rules use renamed built-in tags (decision 043). */
+    custom?: CustomTaxonomy;
     now?: number;
     /** Random source for picking which untagged items to retry (tests pass their own). */
     random?: () => number;
@@ -292,7 +303,7 @@ export async function sweepUntaggedItems(
     if (ai === PAST_DEADLINE) return;
     result.attempted++;
     const stored = asItemTags(row.tags);
-    const rules = tagItem(row.title, row.body, row.sources?.source_type ?? "news");
+    const rules = tagItem(row.title, row.body, row.sources?.source_type ?? "news", opts.custom);
     const base: ItemTags = {
       category: [...new Set([...stored.category, ...rules.category])],
       platform: [...new Set([...stored.platform, ...rules.platform])],

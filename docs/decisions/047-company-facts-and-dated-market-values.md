@@ -1,6 +1,6 @@
-# 034: Market values are refreshed daily and carry a date
+# 047: Market values are refreshed daily and carry a date
 
-Date: 2026-12-24.
+Date: 2026-12-25.
 
 ## Context
 `entities.market_cap_b` was typed in by hand when companies were added and never updated: Ubisoft said 2.5B when it was worth 0.65B, Unity 8B when it was 23B. REST and MCP handed it out with no date, and signal scoring judged a story's size against it. Several tickers were wrong or dead too: four Korean companies had the KOSDAQ suffix instead of KOSPI's, for which Yahoo still answers with a wrong price.

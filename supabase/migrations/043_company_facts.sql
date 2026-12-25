@@ -7,11 +7,11 @@
 --   * Keywords Studios and Devolver Digital are no longer listed
 --   * "NC" is NCSoft: its name since March 2026. Stories tagged NC are linked
 --   * Zynga and 2K Games are Take-Two, like Rockstar Games. Matt runs this part
---     separately, after the rest
+--     separately, after the rest. Both were applied on 2026-12-25 UTC
 --   * Tencent's stakes, with a source each; Coffee Stain left Embracer
 --   * market values: every hand-typed figure is cleared, and listed companies get
 --     that day's value in USD (Yahoo price data, converted at the day's rate)
--- See docs/decisions/034-company-facts-and-dated-market-values.md.
+-- See docs/decisions/047-company-facts-and-dated-market-values.md.
 --
 -- Safe to run twice, but a second run puts back the values of 2026-12-24 until
 -- the next daily refresh. Matt runs this in the Supabase SQL Editor.

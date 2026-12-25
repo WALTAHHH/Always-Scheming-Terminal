@@ -24,7 +24,7 @@ function fakeDb(pages: unknown[][] = [], stored: Record<string, unknown> = {}) {
     b.maybeSingle = () => {
       const idCall = [...calls].reverse().find((c) => c.table === table && c.op === "eq" && c.args[0] === "id");
       const id = idCall?.args[1] as string;
-      return Promise.resolve({ data: id in stored ? { tags: stored[id] } : null, error: null });
+      return Promise.resolve({ data: id in stored ? { tags: stored[id], sources: { source_type: "newsletter" } } : null, error: null });
     };
     b.range = (...args: unknown[]) => {
       calls.push({ table, op: "range", args });
@@ -84,6 +84,16 @@ describe("aiTagItems", () => {
     await aiTagItems(db, [item("a")], { tagger: ok(["Capcom"]) });
     const update = calls.find((c) => c.table === "content" && c.op === "update");
     expect((update?.args[0] as { tags: { company: string[] } }).tags.company).toEqual(["Sony", "Capcom"]);
+  });
+
+  it("scores importance again from the saved tags, with the item's own source type", async () => {
+    const { db, calls } = fakeDb([], { a: { category: [], platform: ["pc"], theme: [], company: ["Sony"] } });
+    const tagger = async () => ({ company: ["Capcom"], theme: [], category: ["regulatory"], error: null });
+    await aiTagItems(db, [item("a")], { tagger });
+    const update = calls.find((c) => c.table === "content" && c.op === "update");
+    // regulatory 0.30 + newsletter 0.12 + two companies 0.10 + three kinds of tag 0.06
+    expect((update?.args[0] as { importance_score: number }).importance_score).toBeCloseTo(0.58);
+    expect(calls).toContainEqual({ table: "content", op: "select", args: ["tags, sources(source_type)"] });
   });
 
   it("starts no calls after the deadline", async () => {

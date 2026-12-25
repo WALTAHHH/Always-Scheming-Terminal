@@ -1,5 +1,5 @@
 /**
- * The daily refresh of entities.market_cap_b (decision 034): one Yahoo call for
+ * The daily refresh of entities.market_cap_b (decision 047): one Yahoo call for
  * every listed company, one for the exchange rates, then a dated value in
  * billions of USD on each company.
  */

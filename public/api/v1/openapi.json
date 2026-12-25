@@ -145,7 +145,7 @@
                     },
                     "notice": {
                       "type": "string",
-                      "description": "Present when the answer is limited to the last 7 days (no key, or the demo key)"
+                      "description": "Present when the answer is limited to the last 7 days (no key, or the demo key). Says how many older ones match, when any do."
                     }
                   },
                   "required": [
@@ -524,32 +524,10 @@
           {
             "name": "theme",
             "in": "query",
-            "description": "Only items tagged with this theme. Frontier themes (world-models, voice-ai, smart-glasses, xr-input, ai-dev-tools, ai-game-creation, generative-npcs, patents) are set by the AI tagger from what an article is about. Unknown values get a 400 listing the known themes",
+            "description": "Only items tagged with this theme. Frontier themes (world-models, voice-ai, smart-glasses, xr-input, ai-dev-tools, ai-game-creation, generative-npcs, patents) are set by the AI tagger from what an article is about. Built-in themes: ai, ugc, live-services, cloud-gaming, vr-ar, blockchain, esports, indie, mobile-first, free-to-play, premium, subscription, world-models, voice-ai, smart-glasses, xr-input, ai-dev-tools, ai-game-creation, generative-npcs, patents. An admin can add more, so the list can grow; an unknown value gets a 400 that lists every current theme.",
             "required": false,
             "schema": {
-              "type": "string",
-              "enum": [
-                "ai",
-                "ugc",
-                "live-services",
-                "cloud-gaming",
-                "vr-ar",
-                "blockchain",
-                "esports",
-                "indie",
-                "mobile-first",
-                "free-to-play",
-                "premium",
-                "subscription",
-                "world-models",
-                "voice-ai",
-                "smart-glasses",
-                "xr-input",
-                "ai-dev-tools",
-                "ai-game-creation",
-                "generative-npcs",
-                "patents"
-              ]
+              "type": "string"
             }
           },
           {
@@ -593,7 +571,7 @@
                     },
                     "notice": {
                       "type": "string",
-                      "description": "Present when the answer is limited to the last 7 days (no key, or the demo key)"
+                      "description": "Present when the answer is limited to the last 7 days (no key, or the demo key). Says how many older ones match, when any do."
                     }
                   },
                   "required": [
@@ -638,6 +616,239 @@
           },
           "429": {
             "description": "Too many requests. Retry-After gives the seconds to wait",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/new-stories": {
+      "get": {
+        "summary": "Get only what is new since your last run",
+        "operationId": "list_new_stories",
+        "description": "For agents that run on a schedule. Returns the stories that reached AST after `cursor`, one entry per story, oldest arrival first. Keep the `cursor` from each answer and send it next time with the same filters. New reports of stories that arrived earlier are only counted. Stories appear about 30 minutes after AST stores them, once they are tagged.",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "The `cursor` from your last answer, unchanged. Leave out on the first run.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "description": "First run only: ISO date to start from. Default: 24 hours ago. Ignored with a cursor.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "company",
+            "in": "query",
+            "description": "Company name, alias or ticker",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "theme",
+            "in": "query",
+            "description": "Only items tagged with this theme. Frontier themes (world-models, voice-ai, smart-glasses, xr-input, ai-dev-tools, ai-game-creation, generative-npcs, patents) are set by the AI tagger from what an article is about. Built-in themes: ai, ugc, live-services, cloud-gaming, vr-ar, blockchain, esports, indie, mobile-first, free-to-play, premium, subscription, world-models, voice-ai, smart-glasses, xr-input, ai-dev-tools, ai-game-creation, generative-npcs, patents. An admin can add more, so the list can grow; an unknown value gets a 400 that lists every current theme.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "New stories",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "stories",
+                    "count",
+                    "repeats_left_out",
+                    "has_more",
+                    "cursor",
+                    "since"
+                  ],
+                  "properties": {
+                    "stories": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "story_id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "type": "string",
+                            "description": "The first report of the story among the new ones"
+                          },
+                          "source": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "published_at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "companies": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "themes": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "importance_score": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "signal": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "description": "The strongest signal on the story",
+                            "properties": {
+                              "signal_type": {
+                                "type": "string"
+                              },
+                              "summary": {
+                                "type": "string"
+                              },
+                              "investment_relevance_score": {
+                                "type": "number"
+                              }
+                            }
+                          },
+                          "report_count": {
+                            "type": "integer",
+                            "description": "Reports of the story AST holds, this one included"
+                          },
+                          "other_reports": {
+                            "type": "array",
+                            "description": "The other new reports of the story",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "title": {
+                                  "type": "string"
+                                },
+                                "url": {
+                                  "type": "string"
+                                },
+                                "source": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "count": {
+                      "type": "integer"
+                    },
+                    "repeats_left_out": {
+                      "type": "integer",
+                      "description": "New reports of stories that arrived before the starting point"
+                    },
+                    "has_more": {
+                      "type": "boolean",
+                      "description": "More is waiting: call again now with `cursor`"
+                    },
+                    "cursor": {
+                      "type": "string",
+                      "description": "Send this back on the next run"
+                    },
+                    "since": {
+                      "type": "string",
+                      "description": "Where this answer starts, by arrival in AST"
+                    },
+                    "notice": {
+                      "type": "string",
+                      "description": "Present when the demo key asked for more than the last 7 days"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad query parameter: unknown parameter, unknown company or theme, bad limit, a since that is not a date, or a cursor this API did not issue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Retry-After gives the seconds to wait",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The read failed. Try again with the same cursor.",
             "content": {
               "application/json": {
                 "schema": {
@@ -899,7 +1110,7 @@
     "/brief": {
       "post": {
         "summary": "Answer a question from recent gaming news",
-        "description": "Retrieval-augmented brief: finds the most relevant recent AST items for the question and writes a 2 to 3 paragraph answer that cites them as [1], [2]. The public demo key cannot call this endpoint. Items only loosely related to the question are left out, so there can be fewer sources than `limit`. When no items match, `brief` says so and `sources` is empty.",
+        "description": "Retrieval-augmented brief: finds the most relevant recent AST items for the question and writes a 2 to 3 paragraph answer that cites them as [1], [2]. The public demo key cannot call this endpoint. Read `status` first: only `answered` and `partly_answered` mean the brief answers the question. Items only loosely related to the question are left out, so there can be fewer sources than `limit`. When a date or company filter hid the stories, `closest` lists up to 3 of them.",
         "operationId": "create_brief",
         "security": [
           {
@@ -950,17 +1161,76 @@
                 "schema": {
                   "type": "object",
                   "required": [
+                    "status",
                     "brief",
                     "sources",
+                    "closest",
                     "model"
                   ],
                   "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "answered",
+                        "partly_answered",
+                        "not_answered",
+                        "outside_dates",
+                        "outside_company",
+                        "no_match"
+                      ],
+                      "description": "answered: the sources answer the question. partly_answered: they answer part of it, and the brief says what is missing. not_answered: the sources are close but do not answer it; `closest` lists closer stories a filter hid, if any. outside_dates: nothing since date_from, but `closest` lists earlier stories. outside_company: nothing tagged with `entity`, but `closest` lists stories without that filter. no_match: AST has nothing close to the question."
+                    },
                     "brief": {
                       "type": "string",
-                      "description": "Answer text with [n] citations into sources"
+                      "description": "Answer text with [n] citations into sources. For any status but `answered`, says what AST has instead."
                     },
                     "sources": {
                       "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "type": "string",
+                            "format": "uri"
+                          },
+                          "published_at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          },
+                          "similarity": {
+                            "type": [
+                              "number",
+                              "null"
+                            ],
+                            "description": "How close the source is to the question, 0 to 1. Null when it could not be measured."
+                          },
+                          "signal_type": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "summary": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "closest": {
+                      "type": "array",
+                      "description": "Up to 3 stories a filter hid, closest first, with the same fields as `sources`. Empty unless status is outside_dates, outside_company or not_answered.",
                       "items": {
                         "type": "object",
                         "properties": {

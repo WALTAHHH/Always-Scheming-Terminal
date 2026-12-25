@@ -1,4 +1,5 @@
 import { createServerClient } from "@/lib/supabase";
+import { getActiveTaxonomy, hiddenBuiltins } from "@/lib/custom-tags";
 import { LiveFeed } from "@/components/LiveFeed";
 import { CompanyDrawerPortal } from "@/components/CompanyDrawer";
 import { Header } from "@/components/Header";
@@ -48,7 +49,13 @@ async function getSources(): Promise<{ name: string }[]> {
 }
 
 export default async function Home() {
-  const [{ items, hasMore }, sources] = await Promise.all([getItems(), getSources()]);
+  const [{ items, hasMore }, sources, taxonomy] = await Promise.all([
+    getItems(),
+    getSources(),
+    getActiveTaxonomy(createServerClient()),
+  ]);
+  // Built-in tags an admin renamed or turned off leave the filter's fixed lists (decision 043).
+  const hiddenTags = hiddenBuiltins(taxonomy);
 
   return (
     <main className="flex h-[100dvh] flex-col">
@@ -62,7 +69,7 @@ export default async function Home() {
           </p>
         </div>
       ) : (
-        <LiveFeed initialItems={items} initialHasMore={hasMore} sources={sources} />
+        <LiveFeed initialItems={items} initialHasMore={hasMore} sources={sources} hiddenTags={hiddenTags} />
       )}
       {/* Mounted outside LiveFeed too, so a weekly-digest deep link
           (`/?company=<name>`) still opens the drawer when the feed is empty

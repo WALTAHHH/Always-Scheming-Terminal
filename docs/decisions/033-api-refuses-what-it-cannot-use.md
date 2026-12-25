@@ -16,5 +16,6 @@ Four simulated readers tried the live API (a developer, an agent, an editor and 
 ## Consequences
 - A caller that sent an extra or misspelled parameter to `/signals` or `/brief` now gets a 400. The message names it.
 - Partial company names no longer match. `/entity-aliases` lists the accepted names without a key.
-- The MCP tools live in a code-owned route and still ignore unknown names until their own change merges.
+- The MCP tools follow the same rules: an unknown input name or a bad date is a tool error that lists the accepted names, `ast_get_items` takes `company` (and still `entity`, its older name), and a segment or type that matches nothing lists the real ones. `ast_get_saved_filters` takes no input and still ignores extras, because some clients send a filler argument.
+- Briefs still take `entity` as the raw tag text, because their search matches on it. Matching by company needs a change to the `match_content` database function.
 - The saved answers are a snapshot. After changing a response, save new ones.

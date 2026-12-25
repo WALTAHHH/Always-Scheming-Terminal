@@ -32,10 +32,6 @@ export default function PricingPage() {
             The news is free to read. Pay when you want Claude, Cursor or your own code to search every deal, earnings report and
             layoff we have tracked, and answer with sources.
           </p>
-          <p className="max-w-2xl text-ast-text">
-            Not on sale yet. Until then, every account has Pro&apos;s agent limits for free. Earnings changes are the exception:
-            the full list needs Pro.
-          </p>
         </div>
 
         <PlanCards plans={PLANS} />
@@ -47,6 +43,13 @@ export default function PricingPage() {
               <li key={q.tool} className="border-b border-ast-border py-3 text-ast-text">“{q.question}”</li>
             ))}
           </ul>
+          <p>
+            See the data behind the answers. Run live requests in the{" "}
+            <Link href="/api-explorer" className="text-ast-accent underline underline-offset-4 transition-colors hover:text-ast-text">
+              API explorer
+            </Link>
+            , no setup needed.
+          </p>
         </section>
 
         <section aria-labelledby="compare" className="space-y-4">

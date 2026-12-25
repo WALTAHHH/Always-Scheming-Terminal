@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
+import { withApiAnalytics } from "@/lib/analytics-server";
 import { API_KEY_HELP, requireSignalAccess } from "@/lib/api-auth";
 import { RECENT_ONLY_NOTICE, recentCutoff } from "@/lib/api-limits";
 import { loadStorySizes, shapeSignals, SIGNAL_SELECT, type RawSignalRow } from "@/lib/signals-api";
@@ -10,7 +11,9 @@ export const runtime = "nodejs";
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 
-export async function GET(
+export const GET = withApiAnalytics("signals/{id}", handleGet);
+
+async function handleGet(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -37,5 +40,7 @@ export async function GET(
 
   // The same fields as the list.
   const [signal] = shapeSignals([row], { storySizes: await loadStorySizes(supabase, [row]) });
+  // Left out of the list, so not served here either (a store deal).
+  if (!signal) return NextResponse.json({ error: "Signal not found" }, { status: 404 });
   return NextResponse.json(signal);
 }

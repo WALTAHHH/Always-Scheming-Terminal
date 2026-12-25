@@ -1,12 +1,13 @@
 import Parser from "rss-parser";
 import { createClient } from "@supabase/supabase-js";
-import { tagItem } from "./tagger";
+import { tagItem, tagItemWithAIDetailed } from "./tagger";
 import { extractSignal } from "./signal-extractor";
 import { scoreItem } from "./importance";
 import { resolveEntitiesFromText, resolveCompanyNamesToEntityIds } from "./entity-resolver";
 import { embedContentRows } from "./embeddings";
 import { updateOriginClusters } from "./origin-clusters";
 import { aiTagItems, sweepUntaggedItems } from "./ai-tagging";
+import { getActiveTaxonomy } from "./custom-tags";
 import { feedItemExcerpt, fillMissingBodies } from "./feed-text";
 import { cleanTitle, rawTitlesByExternalId } from "./title-clean";
 import { isRecentEnough, keepForSource } from "./source-filters";
@@ -186,9 +187,11 @@ async function ingestSource(source: SourceRow, aiDeadline: number): Promise<Inge
       // Tag newly inserted items (rule-based only, AI tags applied async)
       if (data?.length) {
         // Step 1: Apply rule-based tags immediately (no AI blocking)
+        // Admin > Tags changes: built-in tags renamed or turned off (decision 043).
+        const ruleTaxonomy = await getActiveTaxonomy(supabase);
         const itemsWithRuleTags = data.map((item: { id: string; title: string; body: string | null; external_id: string }) => {
           const tagTitle = rawTitleByExternalId.get(item.external_id) || item.title;
-          const ruleTags = tagItem(tagTitle, item.body, source.source_type);
+          const ruleTags = tagItem(tagTitle, item.body, source.source_type, ruleTaxonomy);
           return {
             id: item.id,
             title: item.title,
@@ -362,7 +365,12 @@ async function ingestSource(source: SourceRow, aiDeadline: number): Promise<Inge
         // and Vercel stops work left running after the response, so many
         // items never got them.) The untagged sweep in ingestAll retries
         // items that still have no tags.
-        const aiRun = await aiTagItems(supabase, itemsWithRuleTags, { deadline: aiDeadline });
+        // Admin-added tags (Admin > Tags, decision 040) join the built-in ones.
+        const custom = await getActiveTaxonomy(supabase);
+        const aiRun = await aiTagItems(supabase, itemsWithRuleTags, {
+          deadline: aiDeadline,
+          tagger: (title, body) => tagItemWithAIDetailed(title, body, custom),
+        });
         result.aiTagFailed = aiRun.failed;
         if (aiRun.failed > 0) {
           result.notes = [
@@ -590,7 +598,12 @@ async function retryUntagged(
     return row;
   }
   try {
-    const sweep = await sweepUntaggedItems(supabase, { deadline: startedAt + SWEEP_STOP_BY_MS });
+    const custom = await getActiveTaxonomy(supabase);
+    const sweep = await sweepUntaggedItems(supabase, {
+      deadline: startedAt + SWEEP_STOP_BY_MS,
+      tagger: (title, body) => tagItemWithAIDetailed(title, body, custom),
+      custom,
+    });
     row.fetched = sweep.untagged;
     row.inserted = sweep.nowTagged;
     row.aiTagFailed = sweep.failed;
