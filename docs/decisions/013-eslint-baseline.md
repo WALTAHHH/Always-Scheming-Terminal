@@ -1,6 +1,6 @@
 # 013: ESLint with a warning baseline
 
-Date: 2026-12-18. Requested by Matt ("set up lint", Web Factory's four commands).
+Date: 2026-12-18. Updated by decision 044: `next build` no longer lints, so the build script does. Requested by Matt ("set up lint", Web Factory's four commands).
 
 ## Context
 `npm run lint` ran `next lint`, which found no ESLint config and stopped at an interactive prompt. `next lint` is deprecated from Next 15.5. A first run of Next's recommended rules (`next/core-web-vitals`, `next/typescript`) over 318 files found 128 errors and 70 warnings in 84 files: 82 `no-explicit-any`, 34 triple-slash Vitest references in tests, 6 `no-unescaped-entities`, 6 `prefer-const`.

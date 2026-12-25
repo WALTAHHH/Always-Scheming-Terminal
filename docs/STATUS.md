@@ -31,10 +31,10 @@ As of 2026-12-25. Last merge to `main`: 2026-12-24 (store deals kept out of sign
 - Live on Vercel; `main` deploys to production.
 
 ## Checks
-- `npm test`: 210 Vitest files, 2,312 tests, all pass (2026-12-25).
+- `npm test`: 212 Vitest files, 2,355 tests, all pass (2026-12-25).
 - `npm run typecheck` passes.
 - `npm run build` passes with placeholder Supabase variables (68 routes); it fails with none set.
-- `npm run lint`: ESLint with Next's recommended rules (`eslint.config.mjs`, decision 013). 0 errors, 153 warnings (2026-12-20), mostly `any` types and unused variables. `next build` also runs it, so a lint error fails the Vercel check.
+- `npm run lint`: ESLint with Next's recommended rules (`eslint.config.mjs`, decision 013). 0 errors, 220 warnings (2026-12-25): `any` types, unused variables, and 69 from the React rules that came with Next 16 (decision 044). `npm run build` also runs it, so a lint error fails the Vercel check.
 - `AI review` workflow: Claude reviews each non-draft PR with read-only tools and `github-actions[bot]` posts approve or request changes; the check fails on request changes (decision 012). Live since 2026-12-18: Matt added the `CLAUDE_CODE_OAUTH_TOKEN` secret and allowed Actions to approve PRs, and its first run (on its own PR) posted an approval with counts. It is not yet a required check. No CI runs tests. The `protect-main` ruleset requires only the Vercel check.
 
 ## Constraints
