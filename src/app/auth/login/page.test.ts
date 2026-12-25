@@ -38,7 +38,7 @@ describe("login page invite copy (A7/A8)", () => {
   it("Request access tab names where else to ask for an invite (A7)", () => {
     // The tab offers a request form, with the contact address as a fallback.
     // It must not send the user to the Request access tab they are already on.
-    expect(panel).toContain('export const CONTACT_EMAIL = "matt@always-scheming.com"');
+    expect(panel).toContain('import { CONTACT_EMAIL } from "@/lib/contact"');
     expect(panel).toContain("Or email {CONTACT_EMAIL}.");
     expect(panel).not.toContain("Request one on the Request access tab");
     expect(panel).not.toContain("Private beta — invite required");

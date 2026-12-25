@@ -189,6 +189,21 @@ describe("middleware public /developers", () => {
   );
 });
 
+describe("middleware public policy pages", () => {
+  const get = (path: string) => middleware(new NextRequest(`https://terminal.always-scheming.com${path}`));
+
+  it.each(["/privacy", "/terms", "/refunds"])("lets a signed-out visitor read %s, unlisted by crawlers", async (path) => {
+    const res = await get(path);
+    expect(isPassThrough(res)).toBe(true);
+    expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+  });
+
+  it.each(["/privacy/x", "/terms-now", "/refunds/x"])("still sends %s to sign-in", async (path) => {
+    const res = await get(path);
+    expect(res.status).toBe(307);
+  });
+});
+
 describe("middleware public MCP sign-in discovery", () => {
   const get = (path: string) => middleware(new NextRequest(`https://terminal.always-scheming.com${path}`));
 

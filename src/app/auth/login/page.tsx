@@ -5,6 +5,7 @@ import { createAuthBrowserClient, createEmailLinkClient } from "@/lib/supabase";
 import { safeRedirectTarget } from "@/lib/safe-redirect";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
+import Link from "next/link";
 import { LOGIN_TABPANEL_ID, nextTab, tabDomId, type LoginTab } from "./tabs";
 import { SET_PASSWORD_PATH, hasEmailLink } from "@/lib/auth-link";
 import RequestAccessPanel from "./RequestAccessPanel";
@@ -329,6 +330,10 @@ export default function LoginPage() {
           {isSignUp
             ? "Private beta · Invite only. Already have an account? Use the Sign In tab."
             : "Private beta · Invite only — no account? Use the Request access tab above."}
+        </p>
+        <p className="mt-2 flex justify-center gap-6 text-[10px] font-mono text-ast-muted tracking-wide">
+          <Link href="/privacy" className="py-2 hover:text-ast-accent transition-colors">Privacy</Link>
+          <Link href="/terms" className="py-2 hover:text-ast-accent transition-colors">Terms</Link>
         </p>
       </div>
     </main>

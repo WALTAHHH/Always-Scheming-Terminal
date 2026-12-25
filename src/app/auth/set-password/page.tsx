@@ -253,6 +253,10 @@ export default function SetPasswordPage() {
             </form>
           )}
         </div>
+        <p className="mt-6 flex justify-center gap-6 text-[10px] font-mono text-ast-muted tracking-wide">
+          <Link href="/privacy" className="py-2 hover:text-ast-accent transition-colors">Privacy</Link>
+          <Link href="/terms" className="py-2 hover:text-ast-accent transition-colors">Terms</Link>
+        </p>
       </div>
     </main>
   );

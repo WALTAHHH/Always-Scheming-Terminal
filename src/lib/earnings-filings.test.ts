@@ -90,7 +90,7 @@ describe("secClient", () => {
   it("names itself, retries once and then gives up", async () => {
     const ok = vi.fn().mockResolvedValueOnce(new Response("", { status: 503 })).mockResolvedValueOnce(new Response("page"));
     expect(await secClient(ok as typeof fetch, 0)("https://www.sec.gov/x")).toBe("page");
-    expect(ok.mock.calls[0][1].headers["User-Agent"]).toContain("@always-scheming.com");
+    expect(ok.mock.calls[0][1].headers["User-Agent"]).toContain("@always-scheming.fyi");
     const down = vi.fn(async () => new Response("", { status: 403 }));
     await expect(secClient(down as typeof fetch, 0)("https://www.sec.gov/x")).rejects.toThrow("SEC 403");
     expect(down).toHaveBeenCalledTimes(2);

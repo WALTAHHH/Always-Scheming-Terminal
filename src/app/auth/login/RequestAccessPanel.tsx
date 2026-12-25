@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { track } from "@/lib/analytics";
+import { CONTACT_EMAIL } from "@/lib/contact";
 import type { createAuthBrowserClient } from "@/lib/supabase";
 
 /**
@@ -31,8 +32,6 @@ const SECONDARY_BUTTON_CLASS =
   "w-full py-2.5 border border-ast-border text-ast-text text-sm font-mono font-medium rounded hover:border-ast-accent hover:text-ast-accent disabled:opacity-80 disabled:cursor-wait transition-colors tracking-wide";
 const LINK_BUTTON_CLASS =
   "text-xs text-ast-muted hover:text-ast-accent font-mono transition-colors";
-
-export const CONTACT_EMAIL = "matt@always-scheming.com";
 
 function Spinner() {
   return (
