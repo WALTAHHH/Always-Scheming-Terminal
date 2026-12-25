@@ -568,7 +568,8 @@ const TIMED_OUT = Symbol("timeout");
 export async function tagItemWithAIDetailed(
   title: string,
   content: string | null,
-  custom?: CustomTaxonomy
+  custom?: CustomTaxonomy,
+  fetchImpl: typeof fetch = fetch
 ): Promise<AITagResult> {
   const apiKey = process.env.GOOGLE_AI_API_KEY;
   if (!apiKey) {
@@ -580,7 +581,7 @@ export async function tagItemWithAIDetailed(
   const prompt = buildAITagPrompt(title, excerpt, custom);
 
   const call = async (): Promise<AITagResult> => {
-    const response = await fetch(
+    const response = await fetchImpl(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${apiKey}`,
       {
         method: "POST",
