@@ -154,6 +154,18 @@ describe("runModelComparison", () => {
     expect(f).not.toHaveBeenCalled();
   });
 
+  it("reads \"this month\" as of the cutoff", async () => {
+    const f = answering(reply("ANSWERED\nYes [1]."));
+    const match = [{ id: "old", title: "Old", url: "u1", body: "b", published_at: "2026-11-05T00:00:00Z", similarity: 0.9 }];
+    const searched: unknown[] = [];
+    const client = db({ match });
+    const { rpc } = client;
+    client.rpc = (async (_: string, args: { date_from: unknown }) => (searched.push(args.date_from), rpc())) as typeof rpc;
+    await runModelComparison(client, { ...options, before: "2026-11-10T00:00:00Z", task: "briefs", model: NEW, fetchImpl: f });
+    expect(searched).toContain("2026-11-01T00:00:00.000Z");
+    expect(searched).not.toContain("2026-12-01T00:00:00.000Z");
+  });
+
   it("gives the old model its own settings where a newer one is live", async () => {
     const f = answering(reply(SCORED));
     const r = await runModelComparison(db({ content: [deal("1")] }), { ...options, task: "scores", model: "gemini-2.5-flash-lite", fetchImpl: f });

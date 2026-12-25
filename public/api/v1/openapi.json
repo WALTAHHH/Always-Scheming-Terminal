@@ -1110,7 +1110,7 @@
     "/brief": {
       "post": {
         "summary": "Answer a question from recent gaming news",
-        "description": "Retrieval-augmented brief: finds the most relevant recent AST items for the question and writes a 2 to 3 paragraph answer that cites them as [1], [2]. The public demo key cannot call this endpoint. Read `status` first: only `answered` and `partly_answered` mean the brief answers the question. Items only loosely related to the question are left out, so there can be fewer sources than `limit`. When a date or company filter hid the stories, `closest` lists up to 3 of them. A period in the question (`this month`, `since October`) limits the search to it, unless `date_from` is given.",
+        "description": "Retrieval-augmented brief: finds the most relevant recent AST items for the question and writes a 2 to 3 paragraph answer that cites them as [1], [2]. The public demo key cannot call this endpoint. Read `status` first: only `answered` and `partly_answered` mean the brief answers the question. Items only loosely related to the question are left out, so there can be fewer sources than `limit`. When a date or company filter hid the stories, `closest` lists up to 3 of them. A period in the question (`this month`, `since October`) starts the search there, unless `date_from` is given; for one that is over (`last month`), its own stories rank higher than later ones.",
         "operationId": "create_brief",
         "security": [
           {
@@ -1296,7 +1296,7 @@
                             "null"
                           ],
                           "format": "date",
-                          "description": "Last day of a period that is over; stories from after it are used only when it has too few. Null when the period runs to today."
+                          "description": "Last day of a period that is over. Its stories rank higher, but a much closer later one can still be used. Null when the period runs to today."
                         }
                       }
                     },

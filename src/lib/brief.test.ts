@@ -353,12 +353,18 @@ describe("answerBrief when the question names a period", () => {
     expect(searches.map((s) => s.date_from)).toEqual(["2026-12-01T00:00:00.000Z"]);
   });
 
-  it("puts stories from a past period before later ones, and drops loosely related ones first", async () => {
+  it("moves up stories from a past period, but not past a much closer later one", async () => {
     const stories = [story("later", "2026-12-10", 0.9), story("loose", "2026-11-05", 0.4), story("inside", "2026-11-20", 0.6), story("later2", "2026-12-11", 0.6)];
     const { answer, searches } = await ask("Which deals closed last month?", stories);
-    expect(answer.sources.map((s) => s.id)).toEqual(["inside", "later"]);
+    expect(answer.sources.map((s) => s.id)).toEqual(["later", "inside"]);
     expect(answer.period).toEqual({ phrase: "last month", from: "2026-11-01", to: "2026-11-30" });
     expect(searches[0].match_limit).toBe(100);
+  });
+
+  it("keeps the original of a story from the period, not its later reprint", async () => {
+    const reprint = { ...story("reprint", "2026-12-01", 0.72), title: "Story original" };
+    const { answer } = await ask("Which deals closed last month?", [reprint, story("original", "2026-11-30", 0.7)]);
+    expect(answer.sources.map((s) => s.id)).toEqual(["original"]);
   });
 
   it("points at earlier stories when the period has none", async () => {

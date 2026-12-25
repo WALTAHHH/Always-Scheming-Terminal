@@ -223,18 +223,19 @@ async function searchArticles(
   for (let n = 1; ; n++) {
     const { data, error } = await client.rpc("match_content", {
       query_embedding: embedding,
-      // Read extra rows: duplicates are dropped below, and stories after the period come second.
+      // Read extra rows: duplicates are dropped below, and stories from a past period are moved up.
       match_limit: prefer_before ? Math.max(k * 3, ROWS_FOR_A_PAST_PERIOD) : k * 3,
       date_from: date_from ?? null,
       entity_value: entity ?? null,
     });
     if (!error) {
-      const found = dedupeArticles((data ?? []) as RetrievedArticle[]);
-      if (!prefer_before) return keepRelevant(client, embedding, found.slice(0, k));
-      // Relevance first, or loosely related stories from the period would push out closer ones.
+      const found = (data ?? []) as RetrievedArticle[];
+      if (!prefer_before) return keepRelevant(client, embedding, dedupeArticles(found).slice(0, k));
+      const rank = (a: RetrievedArticle) =>
+        (a.similarity ?? 0) + (a.published_at && Date.parse(a.published_at) < prefer_before.getTime() ? IN_PERIOD_BONUS : 0);
       const relevant = await keepRelevant(client, embedding, found);
-      const inPeriod = (a: RetrievedArticle) => !!a.published_at && Date.parse(a.published_at) < prefer_before.getTime();
-      return [...relevant.filter(inPeriod), ...relevant.filter((a) => !inPeriod(a))].slice(0, k);
+      // Ranked before duplicates go, so a reprint from after the period does not replace the original.
+      return dedupeArticles(relevant.sort((a, b) => rank(b) - rank(a))).slice(0, k);
     }
     console.error(`[brief] search failed, try ${n} of ${tries}: ${error.message}`);
     if (n >= tries) throw new BriefSearchError(SEARCH_FAILED);
@@ -243,6 +244,13 @@ async function searchArticles(
 
 /** The search takes no end date, so enough rows are read to reach past the stories since. */
 const ROWS_FOR_A_PAST_PERIOD = 100;
+
+/**
+ * What being from the period is worth in similarity. Relevant stories run from
+ * 0.58 to about 0.85, so this moves them up without letting a loose match from
+ * the period push out a much closer later report on it.
+ */
+const IN_PERIOD_BONUS = 0.1;
 
 /** How many stories to point at when a filter hid them. */
 const CLOSEST_STORIES = 3;

@@ -200,7 +200,7 @@ export async function runModelComparison(db: ScoringDb, options: CompareOptions)
 
   if (task === "briefs") {
     const rows = await mapLimited(BRIEF_QUESTIONS, async (query) => {
-      const found = await findBriefArticles(db as Parameters<typeof findBriefArticles>[0], { query, k: 8 }).catch((err) => {
+      const found = await findBriefArticles(db as Parameters<typeof findBriefArticles>[0], { query, k: 8 }, new Date(before)).catch((err) => {
         if (err instanceof BriefSearchError) return err;
         throw err;
       });

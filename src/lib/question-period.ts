@@ -12,7 +12,7 @@ export interface QuestionPeriod {
   phrase: string;
   /** Stories published before this are left out. */
   from: Date;
-  /** End of a period that is over (exclusive). Later stories can still report on it, so they come second, not never. */
+  /** End of a period that is over (exclusive). Later stories can still report on it, so this ranks and does not filter. */
   to: Date | null;
 }
 
@@ -20,8 +20,9 @@ const MONTHS = ["january", "february", "march", "april", "may", "june", "july", 
 const COUNTS: Record<string, number> = { couple: 2, "couple of": 2, few: 3, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12 };
 
 const MONTH = `(${MONTHS.map((m) => `${m}|${m.slice(0, 3)}`).join("|")}|sept)`;
-const DAY = String.raw`(?:\s+(\d{1,2})(?:st|nd|rd|th)?(?!\d))?`;
-const YEAR = String.raw`(?:,?\s+(20\d{2}))?`;
+// "in October 12 studios closed" names no day: one ends the phrase, or is an ordinal.
+const DAY = String.raw`(?:\s+(\d{1,2})(?:st|nd|rd|th|(?=\s*(?:[,.?!;:)]|$|20\d{2}))))?`;
+const YEAR = String.raw`(?:,?\s+(?:of\s+)?(20\d{2}))?`;
 
 type Found = { from: Date; to: Date | null } | null;
 type Rule = [RegExp, (m: RegExpMatchArray, now: Date) => Found];
@@ -55,37 +56,43 @@ function month(name: string, day: string | undefined, year: string | undefined, 
 const open = (from: Date): Found => ({ from, to: null });
 
 const RULES: Rule[] = [
-  [/\btoday\b/gi, (_, now) => open(ago(24, "hour", now))],
+  // Only as news: "the market today" and "who owns Bungie today" mean nowadays.
+  [/(?<=\b(?:happen(?:ed|ing)|announced?|reported|published|broke|news)(?:\s+\w+){0,3}\s+)today\b|\btoday(?=['’]s (?:\w+ )?(?:news|headlines|stories|announcements|deals)\b)/gi, (_, now) => open(ago(24, "hour", now))],
   [/\byesterday\b/gi, (_, now) => open(midnight(now, 1))],
   [/\bthis week\b/gi, (_, now) => open(monday(now))],
   [/\bthis month\b/gi, (_, now) => open(utc(y(now), mon(now)))],
   [/\bthis year\b/gi, (_, now) => open(utc(y(now)))],
   // Said on a Friday, "last week" may also mean the past seven days, so it has no end.
   [/\blast week\b/gi, (_, now) => open(ago(1, "week", monday(now)))],
-  [/\blast month\b/gi, (_, now) => ({ from: utc(y(now), mon(now) - 1), to: utc(y(now), mon(now)) })],
-  [/\blast year\b/gi, (_, now) => ({ from: utc(y(now) - 1), to: utc(y(now)) })],
+  [/\bthe last (month|year)\b/gi, (m, now) => open(ago(1, m[1].toLowerCase(), now))],
+  [/(?<!\bthe )\blast month\b/gi, (_, now) => ({ from: utc(y(now), mon(now) - 1), to: utc(y(now), mon(now)) })],
+  [/(?<!\bthe )\blast year\b/gi, (_, now) => ({ from: utc(y(now) - 1), to: utc(y(now)) })],
   [/\bpast (day|week|month|year)\b/gi, (m, now) => open(ago(1, m[1].toLowerCase(), now))],
   [
     new RegExp(String.raw`\b(?:last|past|previous) (\d{1,3}|${Object.keys(COUNTS).sort((a, b) => b.length - a.length).join("|")}) (hour|day|week|month|year)s?\b`, "gi"),
     (m, now) => open(ago(COUNTS[m[1].toLowerCase()] ?? Number(m[1]), m[2].toLowerCase(), now)),
   ],
-  [/\bsince (20\d{2})-(\d{2})-(\d{2})\b/gi, (m) => open(utc(Number(m[1]), Number(m[2]) - 1, Number(m[3])))],
-  [/\b(since|in|during) (20\d{2})\b(?!-)/gi, (m) => ({ from: utc(Number(m[2])), to: m[1].toLowerCase() === "since" ? null : utc(Number(m[2]) + 1) })],
+  [/\bsince (20\d{2})-(\d{2})-(\d{2})\b/gi, (m) => {
+    const from = utc(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    return from.toISOString().startsWith(`${m[1]}-${m[2]}-${m[3]}`) ? open(from) : null;
+  }],
+  [/\b(?:since|in|during) (20\d{2})\b(?!-)/gi, (m) => ({ from: utc(Number(m[1])), to: utc(Number(m[1]) + 1) })],
   [
-    new RegExp(String.raw`\b(since|in|during|on) ${MONTH}\b\.?${DAY}${YEAR}`, "gi"),
-    (m, now) => {
-      const found = month(m[2], m[3], m[4], now);
-      return found && m[1].toLowerCase() === "since" ? open(found.from) : found;
-    },
+    new RegExp(String.raw`\b(?:since|in|during|on) ${MONTH}\b\.?${DAY}${YEAR}`, "gi"),
+    (m, now) => month(m[1], m[2], m[3], now),
   ],
 ];
 
-/** Looks ahead: "games releasing this month" was in the news before this month began. */
-const LOOKS_AHEAD = /\b(upcoming|coming|releasing|launching|will|expect(s|ed|ations?)?|forecasts?|predict(s|ed|ions?)?|planned|scheduled|release dates?|due)\b/i;
+/** Looks ahead: "games that launch this month" were in the news before this month began. */
+const LOOKS_AHEAD = /\b(upcoming|coming|comes? out|release|releases|releasing|launch|launches|launching|will|expect(s|ed)?|forecasts?|predict(s|ed|ions?)?|planned|scheduled|due(?! to)|later this|rest of)\b/i;
 /** The period is a limit, not the subject: "before last month". */
 const LIMITS = /\b(before|until|till|by|prior to|up to)\s+(the\s+)?$/i;
-/** The period is what something else is measured against: "compared with last year". */
-const COMPARES = /\b(to|with|versus|vs\.?|than|against|and)\s+(the\s+)?$/i;
+/** The period is where something is measured from: "compared with last year", "up from last year". */
+const COMPARES = /\b(to|with|versus|vs\.?|than|against|and|from|over|on)\s+$/i;
+/** The period runs up to now, wherever the word stands: "since last month", "acquired last year have since closed". */
+const UP_TO_NOW = /\bsince\b/i;
+/** A second month or year after the first: "in October and November", "in 2024 and 2025". */
+const AND_ANOTHER = new RegExp(String.raw`^\s*(?:and|or|to|through|-|–)\s*(?:(20\d{2})\b|${MONTH}\b${YEAR})`, "i");
 
 export function periodInQuestion(question: string, now: Date = new Date()): QuestionPeriod | null {
   if (LOOKS_AHEAD.test(question)) return null;
@@ -96,14 +103,17 @@ export function periodInQuestion(question: string, now: Date = new Date()): Ques
       if (LIMITS.test(before)) return null;
       const period = read(m, now);
       if (!period || Number.isNaN(period.from.getTime()) || period.from > now) continue;
-      const to = period.to && period.to <= now ? period.to : null;
-      found.push({ phrase: m[0].trim(), from: period.from, to, at: m.index, compared: COMPARES.test(before) });
+      const second = question.slice(m.index + m[0].length).match(AND_ANOTHER);
+      const other = second && (second[1] ? utc(Number(second[1])) : month(second[2], undefined, second[3], now)?.from);
+      const from = other && other < period.from ? other : period.from;
+      const to = second || !period.to || period.to > now ? null : period.to;
+      found.push({ phrase: (m[0] + (second?.[0] ?? "")).trim(), from, to, at: m.index, compared: COMPARES.test(before) });
     }
   }
   if (found.length === 0) return null;
   found.sort((a, b) => a.at - b.at);
   // Two periods, or one compared with now: everything from the earlier one on.
-  const single = found.length === 1 && !found[0].compared;
+  const single = found.length === 1 && !found[0].compared && !UP_TO_NOW.test(question);
   return {
     phrase: found.map((f) => f.phrase).join(" and "),
     from: new Date(Math.min(...found.map((f) => f.from.getTime()))),
