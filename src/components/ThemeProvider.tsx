@@ -49,11 +49,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     setTheme((prev) => (prev === "dark" ? "light" : "dark"));
   };
 
-  // Prevent flash of wrong theme
-  if (!mounted) {
-    return <>{children}</>;
-  }
-
+  // Render the same wrapper from the first render on. Swapping it in after
+  // mount makes React rebuild the whole page, so every request ran twice.
   return (
     <ThemeContext.Provider value={{ theme, toggleTheme }}>
       {children}
