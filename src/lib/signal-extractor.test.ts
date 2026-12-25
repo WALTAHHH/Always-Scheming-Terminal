@@ -119,7 +119,7 @@ describe('extractSignal() with the rubric-v2 scorer', () => {
       return reply({ listed_impact: 2, scale: 2, certainty: 2, format: 'news' });
     }));
     const supabase = stubSupabase();
-    await extractSignal({ supabase, item: item('Krafton buys studio for $210M'), hasResolvedEntity: true });
+    await extractSignal({ supabase, item: item('Krafton buys studio for $210M'), hasResolvedEntity: true, deadline: undefined });
     expect(supabase.inserts).toHaveLength(1);
     const row = supabase.inserts[0] as { investment_relevance_score: number; raw_llm_output: Record<string, unknown> };
     expect(row.investment_relevance_score).toBe(0.73);
@@ -133,7 +133,7 @@ describe('extractSignal() with the rubric-v2 scorer', () => {
     vi.stubGlobal('fetch', vi.fn(async () => reply({ listed_impact: 2, scale: 2, certainty: 2, format: 'news' })));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const supabase = stubSupabase({ message: 'connection reset' });
-    await extractSignal({ supabase, item: item('Krafton buys studio for $210M'), hasResolvedEntity: true });
+    await extractSignal({ supabase, item: item('Krafton buys studio for $210M'), hasResolvedEntity: true, deadline: undefined });
     expect(supabase.inserts).toHaveLength(1);
     expect(supabase.stamped).toEqual([]);
     warn.mockRestore();
@@ -156,13 +156,13 @@ describe('extractSignal() with the rubric-v2 scorer', () => {
   it('stores nothing below the threshold, including capped commentary', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => reply({ listed_impact: 3, scale: 3, certainty: 1, format: 'news' })));
     const supabase = stubSupabase();
-    await extractSignal({ supabase, item: item('Podcast: what the Krafton deal means'), hasResolvedEntity: true });
+    await extractSignal({ supabase, item: item('Podcast: what the Krafton deal means'), hasResolvedEntity: true, deadline: undefined });
     expect(supabase.inserts).toHaveLength(0);
     // Scored items are stamped so the daily route doesn't score them again.
     expect(supabase.stamped).toEqual(['c1']);
 
     vi.stubGlobal('fetch', vi.fn(async () => reply({ listed_impact: 0, scale: 1, certainty: 1, format: 'news' })));
-    await extractSignal({ supabase, item: item('Tiny studio raises seed round'), hasResolvedEntity: true });
+    await extractSignal({ supabase, item: item('Tiny studio raises seed round'), hasResolvedEntity: true, deadline: undefined });
     expect(supabase.inserts).toHaveLength(0);
   });
 });

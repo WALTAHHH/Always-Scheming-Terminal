@@ -33,6 +33,7 @@ async function run() {
         sources: { source_type: item.sources.source_type },
       },
       hasResolvedEntity: true,
+      deadline: undefined,
     });
     // Companies are returned but not used in this backfill script
     process.stdout.write('.');

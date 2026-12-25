@@ -74,8 +74,8 @@ interface ExtractSignalOptions {
     sources?: { source_type: string };
   };
   hasResolvedEntity: boolean;
-  /** After this time (ms), nothing is scored; the item stays queued for the daily extraction. */
-  deadline?: number;
+  /** After this time (ms), nothing is scored; the item stays queued for the daily extraction. Required, so a caller with a time limit cannot forget it. */
+  deadline: number | undefined;
 }
 
 /**
