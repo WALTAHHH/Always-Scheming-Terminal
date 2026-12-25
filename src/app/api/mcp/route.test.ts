@@ -4,7 +4,9 @@ import { NextRequest } from "next/server";
 const mocks = vi.hoisted(() => ({
   owner: "public",
   allowance: { ok: true } as { ok: true } | { ok: false; retryAfter: number },
-  embed: vi.fn(async () => [] as number[]),
+  embed: vi.fn(async () => [1, ...Array(1535).fill(0)] as number[]),
+  /** What the story search finds. */
+  found: [] as unknown[],
   /** Rows each table answers with, before filters. */
   tables: {} as Record<string, Array<Record<string, unknown>>>,
   calls: [] as Array<[string, string, ...unknown[]]>,
@@ -20,7 +22,7 @@ vi.mock("@/lib/api-limits", async (original) => ({
 vi.mock("@/lib/embeddings", () => ({ generateEmbedding: mocks.embed }));
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
-    rpc: async () => ({ data: [], error: null }),
+    rpc: async () => ({ data: mocks.found, error: null }),
     from: (table: string) => {
       let rows = [...(mocks.tables[table] ?? [])];
       const chain: Record<string, unknown> = {};
@@ -411,8 +413,9 @@ describe("MCP ast_brief", () => {
   });
 
   it("is a tool error, not an error dressed as a brief, when the model is unavailable", async () => {
-    mocks.tables = { content: [{ id: "c1", title: "Roblox raises guidance", body: "x", url: "https://e.com", published_at: null, signals: [] }] };
+    mocks.found = [{ id: "c1", title: "Roblox raises guidance", body: "x", url: "https://e.com", published_at: null, signals: [], similarity: 0.7 }];
     const result = await callTool("ast_brief", { query: "Roblox this week" });
+    mocks.found = [];
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toMatch(/unavailable/);
   });

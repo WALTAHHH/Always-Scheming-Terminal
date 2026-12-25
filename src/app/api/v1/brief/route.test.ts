@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   owner: 'public',
-  embed: vi.fn(async () => [] as number[]),
+  embed: vi.fn(async () => [1, ...Array(1535).fill(0)] as number[]),
   rows: [] as unknown[],
   allowance: { ok: true } as { ok: true } | { ok: false; retryAfter: number },
 }));
@@ -17,6 +17,7 @@ vi.mock('@/lib/api-limits', async (original) => ({
 vi.mock('@/lib/embeddings', () => ({ generateEmbedding: mocks.embed }));
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
+    rpc: async () => ({ data: mocks.rows, error: null }),
     from: () => {
       const chain = {
         select: () => chain,
@@ -88,7 +89,7 @@ describe('POST /api/v1/brief', () => {
 
   it('returns an error status, not an error dressed as a brief, when the model is unavailable', async () => {
     mocks.owner = 'user:11111111-1111-1111-1111-111111111111';
-    mocks.rows = [{ id: 'c1', title: 'Roblox raises guidance', body: 'x', url: 'https://e.com', published_at: null, signals: [] }];
+    mocks.rows = [{ id: 'c1', title: 'Roblox raises guidance', body: 'x', url: 'https://e.com', published_at: null, signals: [], similarity: 0.7 }];
     const res = await ask();
     expect(res.status).toBe(503);
     const json = await res.json();

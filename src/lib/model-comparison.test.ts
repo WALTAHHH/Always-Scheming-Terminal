@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BRIEF_QUESTIONS, callsToModel, LIVE_MODEL, runModelComparison } from "./model-comparison";
+import { BRIEF_QUESTIONS, callsToModel, LIVE_MODELS, runModelComparison } from "./model-comparison";
 
 vi.mock("./embeddings", () => ({ generateEmbedding: async () => Array(1536).fill(0) }));
 
@@ -15,7 +15,7 @@ const answering = (body: unknown, status = 200) => vi.fn<typeof fetch>(async () 
 const sent = (f: ReturnType<typeof answering>, i = 0) => JSON.parse(String(f.mock.calls[i][1]!.body));
 
 /** Records every filter. It has no write methods, so a write would throw. */
-function db(tables: { content?: unknown[]; content_tags?: unknown[]; match?: unknown[]; tagsError?: boolean }) {
+function db(tables: { content?: unknown[]; content_tags?: unknown[]; match?: unknown[]; matchError?: boolean; tagsError?: boolean }) {
   const filters: unknown[][] = [];
   const from = (table: string) => {
     const query: Record<string, unknown> = {};
@@ -27,7 +27,7 @@ function db(tables: { content?: unknown[]; content_tags?: unknown[]; match?: unk
     query.then = (done: (v: unknown) => unknown) => Promise.resolve({ data, error }).then(done);
     return query;
   };
-  return { filters, from, rpc: async () => ({ data: tables.match ?? [], error: null }) };
+  return { filters, from, rpc: async () => (tables.matchError ? { data: null, error: { message: "timeout" } } : { data: tables.match ?? [], error: null }) };
 }
 
 const story = (id: string, tags: Record<string, string[]>) => ({ id, title: `Story ${id}`, body: "Text", tags });
@@ -36,21 +36,22 @@ const options = { thinking: "minimal" as const, before: "2026-12-24T00:00:00.000
 const NEW = "gemini-3.5-flash-lite" as const;
 
 describe("callsToModel", () => {
+  const LIVE = LIVE_MODELS.tags;
   const live = { contents: [], generationConfig: { temperature: 0, maxOutputTokens: 400 } };
-  const url = `https://g/v1beta/models/${LIVE_MODEL}:generateContent?key=k`;
+  const url = `https://g/v1beta/models/${LIVE}:generateContent?key=k`;
   const send = (calls: ReturnType<typeof callsToModel>, init: RequestInit = {}) =>
     calls.forRow().fetch(url, { method: "POST", body: JSON.stringify(live), ...init });
 
   it("sends the live model's request unchanged", async () => {
     const f = answering(reply("x"));
-    await send(callsToModel(LIVE_MODEL, "minimal", "key", f));
+    await send(callsToModel(LIVE, "gemini-2.5-flash-lite", "minimal", "key", f));
     expect(f.mock.calls[0][0]).toBe(url);
     expect(sent(f)).toEqual(live);
   });
 
   it("swaps the model, gives room to think and counts thinking as output", async () => {
     const f = answering(reply("x"));
-    const calls = callsToModel(NEW, "low", "key", f);
+    const calls = callsToModel(LIVE, NEW, "low", "key", f);
     await send(calls);
     expect(f.mock.calls[0][0]).toBe(`https://g/v1beta/models/${NEW}:generateContent?key=k`);
     expect(sent(f).generationConfig).toEqual({ thinkingConfig: { thinkingLevel: "low" }, maxOutputTokens: 2000 });
@@ -58,13 +59,13 @@ describe("callsToModel", () => {
   });
 
   it("keeps Google's reason when a call is refused, without the key", async () => {
-    const calls = callsToModel("gemini-helium", "minimal", "secret-key", answering({ error: { message: "bad secret-key" } }, 403));
+    const calls = callsToModel(LIVE, "gemini-helium", "minimal", "secret-key", answering({ error: { message: "bad secret-key" } }, 403));
     expect((await send(calls)).status).toBe(403);
     expect(calls.usage().first_error).toBe("403: bad [key]");
   });
 
   it("counts cut-off, empty and unmeasured answers", async () => {
-    const calls = callsToModel(NEW, "minimal", "key", answering({ candidates: [{ finishReason: "MAX_TOKENS" }] }));
+    const calls = callsToModel(LIVE, NEW, "minimal", "key", answering({ candidates: [{ finishReason: "MAX_TOKENS" }] }));
     await send(calls);
     expect(calls.usage()).toMatchObject({ cut_off: 1, empty: 1, without_usage: 1 });
   });
@@ -72,7 +73,7 @@ describe("callsToModel", () => {
   it("counts the time of a call its caller gave up on, and stops it", async () => {
     const stuck: typeof fetch = (_url, init) =>
       new Promise((_, reject) => init!.signal!.addEventListener("abort", () => reject(new DOMException("stop", "AbortError"))));
-    const calls = callsToModel(NEW, "minimal", "key", stuck);
+    const calls = callsToModel(LIVE, NEW, "minimal", "key", stuck);
     const caller = new AbortController();
     setTimeout(() => caller.abort(), 40);
     await expect(send(calls, { signal: caller.signal })).rejects.toThrow("stop");
@@ -140,7 +141,27 @@ describe("runModelComparison", () => {
     ];
     const r = await runModelComparison(db({ match }), { ...options, task: "briefs", model: NEW, fetchImpl: f });
     expect(r.rows).toHaveLength(BRIEF_QUESTIONS.length);
-    expect(r.rows[0]).toMatchObject({ status: "answered", text: "Yes [1].", sources: [{ id: "old" }], matched_by_meaning: true });
+    expect(r.rows[0]).toMatchObject({ status: "answered", text: "Yes [1].", sources: [{ id: "old" }] });
     expect(String(f.mock.calls[0][0])).toContain(`models/${NEW}:`);
+  });
+  it("marks a brief whose search failed, and keeps the run", async () => {
+    const f = answering(reply("ANSWERED\nYes."));
+    const r = await runModelComparison(db({ matchError: true }), { ...options, task: "briefs", model: NEW, fetchImpl: f });
+    expect(r.rows).toHaveLength(BRIEF_QUESTIONS.length);
+    expect(r.rows[0]).toMatchObject({ status: null, error: expect.stringMatching(/search failed/) });
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it("gives the old model its own settings where a newer one is live", async () => {
+    const f = answering(reply(SCORED));
+    await runModelComparison(db({ content: [deal("1")] }), { ...options, task: "scores", model: "gemini-2.5-flash-lite", fetchImpl: f });
+    expect(sent(f).generationConfig).toEqual({ temperature: 0, maxOutputTokens: 2000 });
+  });
+
+  it("sends the live scoring request as it is", async () => {
+    const f = answering(reply(SCORED));
+    const r = await runModelComparison(db({ content: [deal("1")] }), { ...options, task: "scores", model: "gemini-helium", fetchImpl: f });
+    expect(r).toMatchObject({ live_model: "gemini-helium", thinking: null });
+    expect(sent(f).generationConfig).toEqual({ thinkingConfig: { thinkingLevel: "minimal" }, maxOutputTokens: 2000 });
   });
 });

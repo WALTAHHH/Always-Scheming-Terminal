@@ -7,9 +7,11 @@
  */
 
 import { generateEmbedding } from "./embeddings";
+import { generationConfig, HELIUM } from "./gemini-models";
 import { parseEmbedding } from "./origin-clusters";
 
-export const BRIEF_MODEL = "gemini-2.5-flash-lite";
+export const BRIEF_MODEL = HELIUM;
+const MODEL_TIMEOUT_MS = 30_000;
 
 /**
  * What a brief came to, so an agent need not read the text to know (decision 037).
@@ -90,7 +92,8 @@ export async function synthesizeBrief(
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contents: [{ parts: [{ text: briefPrompt(query, articles, now) }] }] }),
+        body: JSON.stringify({ contents: [{ parts: [{ text: briefPrompt(query, articles, now) }] }], generationConfig: generationConfig(BRIEF_MODEL) }),
+        signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
       }
     );
   } catch {
@@ -194,73 +197,36 @@ export interface BriefRetrieval {
   entity?: string;
 }
 
-/** The story search failed twice. Not the same as finding nothing. */
+/** The story search failed, which is not the same as finding nothing. */
 export class BriefSearchError extends Error {}
 
-const SEARCH_FAILED = "AST's story search did not answer in time. This says nothing about what AST covers. Try again in a minute.";
+const SEARCH_FAILED = "AST's story search failed. This says nothing about what AST covers. Try again in a minute.";
 
 /**
- * Vector search first (match_content), tried twice, because a slow first try
- * loads what the second one needs. If both fail it throws: the newest items
- * are rarely close to the question, so falling back to them read as "AST has
- * nothing on this". An empty result falls back to the newest items, limited
- * to the entity's tagged items when an entity is given. An entity with no
- * tagged items returns nothing rather than unrelated news. Articles too far
- * from the question are dropped, so there can be fewer than k, or none.
+ * Finds the closest stories (match_content, which compares every story in
+ * range), and drops those too far from the question, so there can be fewer
+ * than k, or none. A failed search is tried again, because a slow first try
+ * loads what the second one needs, and then throws: falling back to the newest
+ * stories, which are rarely close, read as "AST has nothing on this".
  */
 async function searchArticles(
   client: AnyClient,
   embedding: number[],
-  { k, date_from, entity }: Omit<BriefRetrieval, "query">
+  { k, date_from, entity }: Omit<BriefRetrieval, "query">,
+  tries = 2
 ): Promise<RetrievedArticle[]> {
-  const embedded = embedding.length === 1536;
-  if (embedded) {
-    const search = () =>
-      client.rpc("match_content", {
-        query_embedding: embedding,
-        // Read extra rows: duplicates are dropped below.
-        match_limit: k * 3,
-        date_from: date_from ?? null,
-        entity_value: entity ?? null,
-      });
-    let { data, error } = await search();
-    if (error) {
-      console.warn(`[brief] search failed, trying again: ${error.message}`);
-      ({ data, error } = await search());
-    }
-    if (error) {
-      console.error(`[brief] search failed twice: ${error.message}`);
-      throw new BriefSearchError(SEARCH_FAILED);
-    }
-    if (data && data.length > 0) {
-      return keepRelevant(client, embedding, dedupeArticles(data as RetrievedArticle[]).slice(0, k));
-    }
+  for (let n = 1; ; n++) {
+    const { data, error } = await client.rpc("match_content", {
+      query_embedding: embedding,
+      // Read extra rows: duplicates are dropped below.
+      match_limit: k * 3,
+      date_from: date_from ?? null,
+      entity_value: entity ?? null,
+    });
+    if (!error) return keepRelevant(client, embedding, dedupeArticles((data ?? []) as RetrievedArticle[]).slice(0, k));
+    console.error(`[brief] search failed, try ${n} of ${tries}: ${error.message}`);
+    if (n >= tries) throw new BriefSearchError(SEARCH_FAILED);
   }
-
-  let contentIds: string[] | undefined;
-  if (entity) {
-    const { data: tagMatches } = await client
-      .from("content_tags")
-      .select("content_id")
-      .eq("dimension", "company")
-      .eq("value", entity)
-      .limit(100);
-    contentIds = ((tagMatches ?? []) as Array<{ content_id: string | null }>)
-      .map((t) => t.content_id)
-      .filter((id): id is string => !!id);
-    if (contentIds.length === 0) return [];
-  }
-
-  let q = client
-    .from("content")
-    .select("id, title, body, url, published_at, signals (signal_type, summary)")
-    .order("published_at", { ascending: false })
-    .limit(k * 3);
-  if (date_from) q = q.gte("published_at", date_from);
-  if (contentIds) q = q.in("id", contentIds);
-  const { data } = await q;
-  const newest = dedupeArticles((data ?? []) as RetrievedArticle[]).slice(0, k);
-  return embedded ? keepRelevant(client, embedding, newest) : newest;
 }
 
 /** How many stories to point at when a filter hid them. */
@@ -281,23 +247,24 @@ export interface BriefFindings {
  * Finds the articles for a brief. With none, looks again without the date and
  * then without the company, to tell "AST has it, but your filter hid it" from
  * "AST does not cover this". The question is embedded once. Throws
- * BriefSearchError when the search itself fails.
+ * BriefSearchError when the question cannot be embedded or the search fails.
  */
 export async function findBriefArticles(client: AnyClient, retrieval: BriefRetrieval): Promise<BriefFindings> {
   const { query, date_from, entity } = retrieval;
   const embedding = await generateEmbedding(query);
+  if (embedding.length !== 1536) {
+    console.error("[brief] the question could not be embedded");
+    throw new BriefSearchError(SEARCH_FAILED);
+  }
   const articles = await searchArticles(client, embedding, retrieval);
   if (articles.length > 0) return { articles, miss: null, closest: [], embedding };
-  // Without an embedding, a wider search would only give the newest items.
-  if (embedding.length === 1536) {
-    if (date_from) {
-      const closest = await searchArticles(client, embedding, { k: CLOSEST_STORIES, entity });
-      if (closest.length > 0) return { articles, miss: "outside_dates", closest, embedding };
-    }
-    if (entity) {
-      const closest = await searchArticles(client, embedding, { k: CLOSEST_STORIES, date_from });
-      if (closest.length > 0) return { articles, miss: "outside_company", closest, embedding };
-    }
+  if (date_from) {
+    const closest = await searchArticles(client, embedding, { k: CLOSEST_STORIES, entity });
+    if (closest.length > 0) return { articles, miss: "outside_dates", closest, embedding };
+  }
+  if (entity) {
+    const closest = await searchArticles(client, embedding, { k: CLOSEST_STORIES, date_from });
+    if (closest.length > 0) return { articles, miss: "outside_company", closest, embedding };
   }
   return { articles, miss: "no_match", closest: [], embedding };
 }
@@ -308,10 +275,10 @@ export async function findBriefArticles(client: AnyClient, retrieval: BriefRetri
  * entity=Nintendo finds a Nintendo story that answers nothing.
  */
 async function closerWithoutFilters(client: AnyClient, { articles, embedding }: BriefFindings, { date_from, entity }: BriefRetrieval) {
-  if ((!date_from && !entity) || embedding.length !== 1536) return [];
+  if (!date_from && !entity) return [];
   const best = Math.max(...articles.map((a) => a.similarity ?? 1));
-  // The answer stands without these, so a failed search only leaves them out.
-  const wider = await searchArticles(client, embedding, { k: CLOSEST_STORIES }).catch(() => []);
+  // The answer stands without these, so one failed try only leaves them out.
+  const wider = await searchArticles(client, embedding, { k: CLOSEST_STORIES }, 1).catch(() => []);
   return wider.filter((a) => (a.similarity ?? 0) > best);
 }
 

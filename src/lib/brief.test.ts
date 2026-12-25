@@ -30,6 +30,15 @@ describe("synthesizeBrief", () => {
     expect(await synthesizeBrief("q", articles, down as unknown as typeof fetch)).toMatchObject({ ok: false, status: 502 });
   });
 
+  it("asks Helium, with the settings it accepts", async () => {
+    process.env.GOOGLE_AI_API_KEY = "k";
+    const f = ok("ANSWERED\nYes.");
+    await synthesizeBrief("q", articles, f as unknown as typeof fetch);
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toContain("models/gemini-helium:");
+    expect(JSON.parse(String(init.body)).generationConfig).toEqual({ thinkingConfig: { thinkingLevel: "minimal" } });
+  });
+
   it("returns the model's text on success", async () => {
     process.env.GOOGLE_AI_API_KEY = "k";
     expect(await synthesizeBrief("q", articles, ok("Roblox raised guidance [1]."))).toEqual({
@@ -242,20 +251,25 @@ describe("answerBrief when nothing matches the filters", () => {
 });
 
 describe("answerBrief when the search fails", () => {
+  const SEARCH_FAILED = { ok: false, status: 503, error: "AST's story search failed. This says nothing about what AST covers. Try again in a minute." };
   const story = { id: "s", title: "FTC sues Roblox", url: "https://e.com/s", body: null, published_at: "2026-12-22T00:00:00Z", similarity: 0.7 };
-  /** `fails` says which searches fail, counted from 1. */
-  const ask = async (fails: (n: number) => boolean, reply = "ANSWERED\nYes [1].", filters = {}) => {
+  const timeout = { data: null, error: { message: "statement timeout" } };
+  /** `search` answers the nth search, counted from 1: stories, or null for a failure. */
+  const ask = async (search: (n: number) => unknown[] | null, { reply = "ANSWERED\nYes [1].", filters = {}, embeds = true } = {}) => {
     process.env.GOOGLE_AI_API_KEY = "k";
     let searches = 0;
     vi.stubGlobal("fetch", async (url: string) =>
       url.includes("embedContent")
-        ? new Response(JSON.stringify({ embedding: { values: [1, ...Array(1535).fill(0)] } }))
+        ? new Response(JSON.stringify({ embedding: { values: [1, ...Array(1535).fill(0)] } }), { status: embeds ? 200 : 500 })
         : new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: reply }] } }] }))
     );
     const client = {
-      rpc: async () => (fails(++searches) ? { data: null, error: { message: "statement timeout" } } : { data: [story], error: null }),
+      rpc: async () => {
+        const data = search(++searches);
+        return data ? { data, error: null } : timeout;
+      },
       from: () => {
-        throw new Error("fell back to the newest items");
+        throw new Error("no fallback to the newest stories");
       },
     };
     return { result: await answerBrief(client, { query: "FTC Roblox", k: 5, ...filters }), searches };
@@ -264,20 +278,32 @@ describe("answerBrief when the search fails", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("tries once more, then answers", async () => {
-    const { result, searches } = await ask((n) => n === 1);
+    const { result, searches } = await ask((n) => (n === 1 ? null : [story]));
     expect(result).toMatchObject({ ok: true, answer: { status: "answered", sources: [{ id: "s" }] } });
     expect(searches).toBe(2);
   });
 
-  it("reports a failure, never that AST has nothing", async () => {
-    const { result, searches } = await ask(() => true);
-    expect(result).toMatchObject({ ok: false, status: 503 });
-    expect(JSON.stringify(result)).toMatch(/did not answer in time/);
+  it("reports a failure, never that AST has nothing, and does not show the database's message", async () => {
+    const { result, searches } = await ask(() => null);
+    expect(result).toEqual(SEARCH_FAILED);
     expect(searches).toBe(2);
   });
+
+  it("reports a failure of the wider search that tells a filter from a gap", async () => {
+    for (const filters of [{ entity: "Nintendo" }, { date_from: "2026-12-01" }]) {
+      expect((await ask((n) => (n === 1 ? [] : null), { filters })).result).toEqual(SEARCH_FAILED);
+    }
+  });
+
+  it("reports a question that could not be embedded, without searching", async () => {
+    const { result, searches } = await ask(() => [story], { embeds: false });
+    expect(result).toEqual(SEARCH_FAILED);
+    expect(searches).toBe(0);
+  });
+
   it("keeps an answer when only the search for closer stories fails", async () => {
-    const { result, searches } = await ask((n) => n > 1, "NOT_ANSWERED\nNo.", { entity: "Nintendo" });
+    const { result, searches } = await ask((n) => (n === 1 ? [story] : null), { reply: "NOT_ANSWERED\nNo.", filters: { entity: "Nintendo" } });
     expect(result).toMatchObject({ ok: true, answer: { status: "not_answered", brief: "No.", closest: [] } });
-    expect(searches).toBe(3);
+    expect(searches).toBe(2);
   });
 });
