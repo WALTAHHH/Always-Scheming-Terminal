@@ -77,7 +77,10 @@ describe("callsToModel", () => {
     setTimeout(() => caller.abort(), 40);
     await expect(send(calls, { signal: caller.signal })).rejects.toThrow("stop");
     expect(calls.usage()).toMatchObject({ calls: 1, unfinished: 1 });
-    expect(calls.usage().max_ms).toBeGreaterThanOrEqual(30);
+    const waited = calls.usage().max_ms;
+    expect(waited).toBeGreaterThanOrEqual(30);
+    await new Promise((done) => setTimeout(done, 40));
+    expect(calls.usage().max_ms).toBe(waited);
   });
 });
 

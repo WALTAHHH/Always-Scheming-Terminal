@@ -45,7 +45,7 @@ export const BRIEF_QUESTIONS = [
 
 /** What happened to one model call. Shown on its row. */
 export interface CallInfo {
-  /** Time to the full answer, or time waited so far when the caller gave up. */
+  /** Time to the full answer or the failure, or so far when still running. */
   ms: number;
   finished: boolean;
   /** Google's finish reason: STOP is a whole answer, MAX_TOKENS a cut-off one. */
@@ -56,7 +56,7 @@ export interface CallInfo {
 
 export interface Usage {
   calls: number;
-  /** Calls the caller gave up on. Their time so far counts in median_ms and max_ms. */
+  /** Calls with no full answer: timed out, connection lost, or still running. Their time counts too. */
   unfinished: number;
   cut_off: number;
   empty: number;
@@ -78,7 +78,7 @@ export interface Usage {
  * Google advises against for them, so their answers can vary between runs.
  */
 export function callsToModel(model: CompareModel, thinking: ThinkingLevel, apiKey: string, fetchImpl: typeof fetch = fetch) {
-  const calls: { started: number; ended: number | null; finish: string | null; empty: boolean }[] = [];
+  const calls: { started: number; ended: number | null; finished: boolean; finish: string | null; empty: boolean }[] = [];
   const total = { input: 0, output: 0, withoutUsage: 0 };
   let firstError: string | null = null;
   const msOf = (c: (typeof calls)[number]) => (c.ended ?? Date.now()) - c.started;
@@ -99,12 +99,18 @@ export function callsToModel(model: CompareModel, thinking: ThinkingLevel, apiKe
       }
       const limit = AbortSignal.timeout(CALL_TIMEOUT_MS);
       const signal = init?.signal ? AbortSignal.any([init.signal, limit]) : limit;
-      const mine = { started: Date.now(), ended: null as number | null, finish: null as string | null, empty: false };
+      const mine: (typeof calls)[number] = { started: Date.now(), ended: null, finished: false, finish: null, empty: false };
       call = mine;
       calls.push(mine);
-      const res = await fetchImpl(String(url).replace(/models\/[^:/]+:/, `models/${model}:`), { ...init, body, signal });
-      const text = await res.text();
-      mine.ended = Date.now();
+      let res: Response;
+      let text: string;
+      try {
+        res = await fetchImpl(String(url).replace(/models\/[^:/]+:/, `models/${model}:`), { ...init, body, signal });
+        text = await res.text();
+        mine.finished = true;
+      } finally {
+        mine.ended = Date.now();
+      }
       let data = null;
       try {
         data = JSON.parse(text);
@@ -125,7 +131,7 @@ export function callsToModel(model: CompareModel, thinking: ThinkingLevel, apiKe
       return Response.json(data);
     };
     const info = (): CallInfo | null =>
-      call && { ms: msOf(call), finished: call.ended !== null, finish_reason: call.finish, empty: call.empty };
+      call && { ms: msOf(call), finished: call.finished, finish_reason: call.finish, empty: call.empty };
     return { fetch: send, info };
   }
 
@@ -133,7 +139,7 @@ export function callsToModel(model: CompareModel, thinking: ThinkingLevel, apiKe
     const sorted = calls.map(msOf).sort((a, b) => a - b);
     return {
       calls: calls.length,
-      unfinished: calls.filter((c) => c.ended === null).length,
+      unfinished: calls.filter((c) => !c.finished).length,
       cut_off: calls.filter((c) => c.finish === "MAX_TOKENS").length,
       empty: calls.filter((c) => c.empty).length,
       without_usage: total.withoutUsage,
@@ -204,7 +210,7 @@ export async function runModelComparison(db: ScoringDb, options: CompareOptions)
         query,
         sources: articles.map((a) => ({ id: a.id, title: a.title })),
         // False when the question could not be embedded and the newest stories were used instead.
-        matched_by_meaning: articles.every((a) => typeof a.similarity === "number"),
+        matched_by_meaning: found.articles.every((a) => typeof a.similarity === "number"),
       };
       if (articles.length === 0) return { ...row, status: found.miss ?? "no_match", text: null, error: null, call: null };
       const sender = calls.forRow();
