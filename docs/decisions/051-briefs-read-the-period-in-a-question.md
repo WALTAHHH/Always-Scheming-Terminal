@@ -15,7 +15,7 @@ The story search matches on subject. "This month" in a question changed nothing 
 - Quarters: a company's quarter is reported in the next one, and fiscal years differ.
 - Questions that look ahead ("which games launch this month", "expected in 2026"): the news came before the period.
 - "Today" outside news wording: "the market today" means nowadays.
-- "Before last month" and words like "recently". The prompt already prefers recent stories.
+- "Before last month", lists of three or more months, and words like "recently". The prompt already prefers recent stories.
 - An end, for two periods, "since", or "compared with last year": the search starts at the earliest one and runs to today.
 
 ## Alternatives

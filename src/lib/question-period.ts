@@ -92,7 +92,7 @@ const COMPARES = /\b(to|with|versus|vs\.?|than|against|and|from|over|on)\s+$/i;
 /** The period runs up to now, wherever the word stands: "since last month", "acquired last year have since closed". */
 const UP_TO_NOW = /\bsince\b/i;
 /** A second month or year after the first: "in October and November", "in 2024 and 2025". */
-const AND_ANOTHER = new RegExp(String.raw`^\s*(?:and|or|to|through|-|–|,)\s*(?:(20\d{2})\b|${MONTH}\b${YEAR})`, "i");
+const AND_ANOTHER = new RegExp(String.raw`^\s*(?:,?\s*(?:and|or)|to|through|-|–|,)\s*(?:(20\d{2})\b|${MONTH}\b${YEAR})`, "i");
 
 /** Enough for any question. The rules slow down on very long input, and callers send what they like. */
 const MAX_LENGTH = 2_000;
@@ -107,7 +107,10 @@ export function periodInQuestion(asked: string, now: Date = new Date()): Questio
       if (LIMITS.test(before)) return null;
       const period = read(m, now);
       if (!period || Number.isNaN(period.from.getTime()) || period.from > now) continue;
-      const another = question.slice(m.index + m[0].length).match(AND_ANOTHER);
+      const rest = question.slice(m.index + m[0].length);
+      const another = rest.match(AND_ANOTHER);
+      // Three or more in a list: only the last may carry the year, and a wrong year hides everything asked for.
+      if (another && AND_ANOTHER.test(rest.slice(another[0].length))) return null;
       // "in October and may close next": the verb.
       const second = another?.[2] === "may" && !another[3] ? null : another;
       const other = second && (second[1] ? utc(Number(second[1])) : month(second[2], undefined, second[3], now)?.from);
@@ -116,6 +119,7 @@ export function periodInQuestion(asked: string, now: Date = new Date()): Questio
         // "in October and November 2025": the year is for both, or "in December and January 2026", the one before.
         from = utc(y(other) - (mon(from) > mon(other) ? 1 : 0), mon(from), from.getUTCDate());
       } else if (other && other < from) from = other;
+      if (from > now) continue;
       const to = second || !period.to || period.to > now ? null : period.to;
       found.push({ phrase: (m[0] + (second?.[0] ?? "")).trim(), from, to, at: m.index, compared: COMPARES.test(before) });
     }
