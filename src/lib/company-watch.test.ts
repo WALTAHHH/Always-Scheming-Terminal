@@ -143,4 +143,19 @@ describe("loadWatchReport", () => {
       await expect(loadWatchReport(db({ ...base(good), [table]: bad }), "me", 7, NOW), table).rejects.toThrow("down");
     }
   });
+
+  it("dates a serious story from its first serious report, so a later one is not news again", async () => {
+    const first = item("a", "rblx", { published_at: ago(3) }), later = item("a2", "rblx", { origin_cluster_id: "a" }), mild = item("m", "rblx", { title: "Something else" });
+    const d = db(base({
+      watchlists: ok([{ entity_id: "rblx" }]),
+      entities: ok([entity("rblx")]),
+      content: [ok([first, later, mild]), ok([])],
+      signals: ok([
+        { ...signal(first, "regulatory", 0.7), created_at: ago(3) }, { ...signal(later, "regulatory", 0.9), created_at: ago(0.1) },
+        { ...signal(mild, "layoffs", 0.64), created_at: ago(0.1) },
+      ]),
+    }));
+    const [{ changes }] = (await loadWatchReport(d, "me", 7, NOW)).changed;
+    expect(changes.map((c) => [c.id, c.seriousSince])).toEqual([["sig-a2", ago(3)], ["sig-m", null]]);
+  });
 });

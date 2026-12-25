@@ -20,7 +20,7 @@ const story = { id: "s", title: "A review", url: "https://e.com/s", source: "Src
 const quiet = { id: "n", name: "Nintendo", ticker: null, changes: [], stories: [story] };
 const changed = {
   id: "t", name: "Take-Two", ticker: "TTWO", stories: [],
-  changes: [{ id: "c", kind: "shutdown", title: "A game closes", why: null, url: "https://e.com/c", source: "Src", date: "2026-12-21T10:00:00Z", reports: 4, via: "Zynga" }],
+  changes: [{ id: "c", kind: "shutdown", title: "A game closes", why: null, url: "https://e.com/c", source: "Src", date: "2026-12-21T10:00:00Z", reports: 4, via: "Zynga", seriousSince: null }],
 };
 const report = (over: Partial<WatchReport> = {}): WatchReport => ({
   since: "2026-12-17T06:00:00Z", until: "2026-12-24T06:00:00Z", lastChecked: "2026-12-24T05:00:00Z", stale: false,
@@ -122,5 +122,20 @@ describe("/watch", () => {
     await waitFor(() => expect(screen.getByText("Sent. Thank you.")).toBeTruthy());
     expect(send.mock.calls[1][1].body.get("message")).toBe("FTC sues Roblox");
     expect(box.value).toBe("");
+  });
+
+  it("sends a test of the morning email and says what happened", async () => {
+    const send = vi.fn(async () => Response.json({ sent: false, reason: "nothing" }));
+    vi.stubGlobal("fetch", send);
+    await open(report({ quiet: [quiet] }));
+    fireEvent.click(screen.getByText("Send me a test of the morning email"));
+    await screen.findByText(/None of your companies changed/);
+    expect(send).toHaveBeenCalledWith("/api/admin/watch-email", { method: "POST" });
+    send.mockResolvedValue(Response.json({ sent: true }));
+    fireEvent.click(screen.getByText("Send me a test of the morning email"));
+    await screen.findByText(/^Sent\./);
+    send.mockResolvedValue(Response.json({ sent: false }, { status: 502 }));
+    fireEvent.click(screen.getByText("Send me a test of the morning email"));
+    await screen.findByText(/did not send/);
   });
 });

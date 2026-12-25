@@ -37,3 +37,4 @@ Append-only. One dated line per decision, newest last.
 2026-12-24  Leave watchlist alerts as they are: signals made during ingest send none. See decisions/036.  (answered)
 2026-12-24  Store deals ("$20 off") are not signals: "no one cares about sales". Sales figures still count. See decisions/041.  (answered)
 2026-12-24  The plans page reads as final and live, with no "not on sale yet" notes. There is still no checkout: the buttons ask for a plan and it is set up by email. See decisions/026.  (answered)
+2026-12-25  Build the next-morning email about serious news as a trial sent only to Matt. Offering it to users needs a separate yes. See decisions/045.  (answered)

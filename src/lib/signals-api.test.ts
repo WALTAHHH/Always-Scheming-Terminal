@@ -112,6 +112,14 @@ describe("shapeSignals", () => {
   });
 });
 
+describe("merged signals", () => {
+  it("come only when asked for, so API answers never carry them", () => {
+    const same = () => ["c1", "c2"].map((id, i) => { const r = row(`s${i}`, id, "t", 0.5 + i / 10, 1); r.content!.origin_cluster_id = "root"; return r; });
+    expect(shapeSignals(same())[0]).not.toHaveProperty("merged");
+    expect(shapeSignals(same(), { withMerged: true })[0].merged?.map((m) => m.score).sort()).toEqual([0.5, 0.6]);
+  });
+});
+
 describe("loadStorySizes", () => {
   const db = (reply: (ids: string[]) => unknown) => {
     const reads: string[][] = [];

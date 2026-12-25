@@ -16,6 +16,8 @@ const DAY = 86_400_000;
 export const STALE_AFTER_HOURS = 28;
 /** Product and platform news needs this score. The other kinds always count. */
 export const PRODUCT_MIN_SCORE = 0.65;
+/** A material event with this score is serious: worth an email the next morning (decision 045). */
+export const SERIOUS_MIN_SCORE = 0.65;
 const ALWAYS_MATERIAL = new Set(["acquisition", "fundraising", "earnings", "layoffs", "leadership", "regulatory", "macro"]);
 /** Shutdowns have no signal type yet and arrive as product news. */
 const SHUTDOWN = /\b(shut(s|ting)? down|shutdown|ceas(e|es|ing) operations)\b/i;
@@ -44,6 +46,8 @@ export interface WatchChange {
   reports: number;
   /** The owned company it is about, when the followed one is not tagged itself. */
   via: string | null;
+  /** When AST first held a serious report of it, or null when it is not serious. */
+  seriousSince: string | null;
 }
 
 export interface WatchedCompany {
@@ -245,10 +249,11 @@ export async function loadWatchReport(db: Db, userId: string, days: number, now:
     const ownIds = new Set(own.map((i) => i.id));
     const mine = material.filter((s) => s.content?.id && ownIds.has(s.content.id));
 
-    const signals = shapeSignals(mine, { storySizes }).sort((a, b) => b.investment_relevance_score - a.investment_relevance_score);
+    const signals = shapeSignals(mine, { storySizes, withMerged: true }).sort((a, b) => b.investment_relevance_score - a.investment_relevance_score);
     const changes = signals.map((s): WatchChange => {
       const item = byUrl.get(s.url);
       const tags = (item?.content_tags ?? []).filter((t) => groupOf.get(t.entity_id) === entity.id);
+      const serious = (s.merged ?? []).filter((m) => m.score >= SERIOUS_MIN_SCORE).map((m) => m.created_at);
       const direct = tags.some((t) => t.entity_id === entity.id);
       return {
         id: s.id,
@@ -260,6 +265,7 @@ export async function loadWatchReport(db: Db, userId: string, days: number, now:
         date: s.published_at,
         reports: s.report_count,
         via: direct || !tags.length ? null : (entities.get(tags[0].entity_id)?.canonical_name ?? null),
+        seriousSince: serious.sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null,
       };
     });
     for (const c of comparisons.filter((row) => row.ticker === entity.ticker)) {
@@ -273,6 +279,7 @@ export async function loadWatchReport(db: Db, userId: string, days: number, now:
         date: c.published_at,
         reports: 1,
         via: null,
+        seriousSince: null,
       });
     }
 

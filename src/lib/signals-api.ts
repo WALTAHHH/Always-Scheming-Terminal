@@ -41,6 +41,8 @@ export interface ApiSignal {
    * it when story sizes were loaded, otherwise the signals merged into it.
    */
   report_count: number;
+  /** Every signal merged into this one, itself included. Only with `withMerged`, so never in API answers. */
+  merged?: { created_at: string; score: number }[];
 }
 
 interface RawTag {
@@ -75,6 +77,7 @@ export interface ShapeOptions {
   until?: string | null;
   /** From loadStorySizes: how many stored items report each story. */
   storySizes?: Map<string, number>;
+  withMerged?: boolean;
 }
 
 /** The story an article belongs to: its first report, or itself. */
@@ -116,7 +119,7 @@ export async function loadStorySizes(
  * same first report by origin_cluster_id, or alike titles within 72h; the
  * highest-scoring one is kept) and order newest first by event date.
  */
-export function shapeSignals(rows: RawSignalRow[], { since, until, storySizes }: ShapeOptions = {}): ApiSignal[] {
+export function shapeSignals(rows: RawSignalRow[], { since, until, storySizes, withMerged }: ShapeOptions = {}): ApiSignal[] {
   let mapped = rows.filter((s) => !isStoreDeal(s.content?.title ?? "")).map((s) => ({
     id: s.id,
     content_id: s.content?.id ?? s.id,
@@ -170,7 +173,9 @@ export function shapeSignals(rows: RawSignalRow[], { since, until, storySizes }:
     const reports = [...stories].reduce((sum, id) => sum + (storySizes?.get(id) ?? 0), 0);
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { content_id, story_id, ...rest } = best;
-    return { ...rest, report_count: Math.max(signals.length, reports) };
+    const shaped: ApiSignal = { ...rest, report_count: Math.max(signals.length, reports) };
+    if (withMerged) shaped.merged = signals.map((s) => ({ created_at: s.created_at, score: s.investment_relevance_score }));
+    return shaped;
   });
 
   return sortSignalsByEventDate(merged);
