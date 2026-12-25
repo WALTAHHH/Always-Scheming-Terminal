@@ -16,14 +16,16 @@ Scoring, tagging and briefs all ran on `gemini-2.5-flash-lite`. Google has annou
 ## Decision
 - Scoring and briefs use `gemini-helium` with minimal thinking. Tagging stays on `gemini-2.5-flash-lite`: it is far cheaper, and Helium sometimes passes the 4 s limit there.
 - Model names and the settings each needs live in `src/lib/gemini-models.ts`. Newer models get no `temperature: 0`, which Google advises against for them.
-- A brief's model call gives up after 30 s and is reported as an error. It had no limit.
+- A brief's model call gives up after 20 s and is reported as an error. It had no limit.
+- During ingest, scoring stops at the same time budget as AI tagging (40 s for all sources, 20 s for one). Stories left over wait for the daily extraction.
 
 ## Alternatives
 - Everything on Helium: tags that time out are left for the next sweep.
 - Staying until Google sets a date: a forced switch would come without a test.
 
 ## Consequences
+- Scoring a story takes about 1.4 s instead of 0.5 s (slowest 4.8 s of 88 calls, against limits of 6 s in ingest and 10 s in the daily extraction). A brief's model call takes about 2 s.
 - Cost at today's volume: about $0.50 a month for scoring and 0.3 cents a brief ($1.50 in and $7.50 out per million tokens, read 2026-12-25).
 - The same story can score a little differently on a second run: 32 of 44 were identical, and one crossed the 0.40 line.
 - Signals made before the switch keep their old scores.
-- To go back, set `SCORING_MODEL` or `BRIEF_MODEL` to `FLASH_LITE_2_5`.
+- To go back, set `SCORING_MODEL` or `BRIEF_MODEL` to `FLASH_LITE_2_5`. Briefs then also get `temperature: 0`, which they did not send before.

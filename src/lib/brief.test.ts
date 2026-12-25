@@ -37,6 +37,13 @@ describe("synthesizeBrief", () => {
     const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toContain("models/gemini-helium:");
     expect(JSON.parse(String(init.body)).generationConfig).toEqual({ thinkingConfig: { thinkingLevel: "minimal" } });
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("says to try again when the reply breaks off", async () => {
+    process.env.GOOGLE_AI_API_KEY = "k";
+    const f = vi.fn(async () => new Response('{"candidates": ['));
+    expect(await synthesizeBrief("q", articles, f as unknown as typeof fetch)).toMatchObject({ ok: false, status: 502, error: expect.stringMatching(/Try again/) });
   });
 
   it("returns the model's text on success", async () => {

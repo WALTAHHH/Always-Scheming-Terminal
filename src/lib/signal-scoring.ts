@@ -65,7 +65,7 @@ export async function scoreArticle(
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: generationConfig(SCORING_MODEL, { answerTokens: 400 }),
+        generationConfig: generationConfig(SCORING_MODEL, { short: true }),
       }),
       signal: controller.signal,
     });

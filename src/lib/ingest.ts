@@ -84,8 +84,9 @@ function getSupabase() {
 
 /**
  * Time budgets. The cron route may run 60 s and the single-source routes 30 s.
- * AI tagging stops starting new calls at the deadline so the run can still
- * write its logs; items it skips keep their rule tags.
+ * Signal scoring and AI tagging stop starting new calls at the deadline so the
+ * run can still write its logs. Items not scored wait for the daily
+ * extraction; items not tagged keep their rule tags.
  */
 const ALL_SOURCES_AI_DEADLINE_MS = 40_000;
 const ONE_SOURCE_AI_DEADLINE_MS = 20_000;
@@ -334,6 +335,7 @@ async function ingestSource(source: SourceRow, aiDeadline: number): Promise<Inge
               supabase,
               item: itemForSignal,
               hasResolvedEntity,
+              deadline: aiDeadline,
             });
 
             // Resolve signal company names and update content_tags

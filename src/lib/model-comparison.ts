@@ -27,7 +27,7 @@ export type ThinkingLevel = (typeof THINKING_LEVELS)[number];
 
 const STORIES = 60;
 const CONCURRENCY = 5;
-/** Briefs have no limit of their own, and one stuck call would lose the whole run. */
+/** One stuck call would lose the whole run. Each task also has its own, shorter limit. */
 const CALL_TIMEOUT_MS = 60_000;
 
 /** Questions of the kinds a brief must handle: current, broad, one company, and two AST cannot answer. */
@@ -88,7 +88,7 @@ export function callsToModel(live: string, model: CompareModel, thinking: Thinki
       let body = init?.body;
       if (model !== live) {
         const request = JSON.parse(String(body));
-        request.generationConfig = generationConfig(model, { answerTokens: request.generationConfig?.maxOutputTokens, thinking });
+        request.generationConfig = generationConfig(model, { short: request.generationConfig?.maxOutputTokens !== undefined, thinking });
         body = JSON.stringify(request);
       }
       const limit = AbortSignal.timeout(CALL_TIMEOUT_MS);
@@ -189,7 +189,8 @@ export async function runModelComparison(db: ScoringDb, options: CompareOptions)
   const result = <T>(rows: T[], warning: string | null = null) => ({
     task,
     model,
-    thinking: model === live ? null : thinking,
+    // Not sent to the live model or the one that has no thinking level.
+    thinking: model === live || model === FLASH_LITE_2_5 ? null : thinking,
     before,
     live_model: live,
     warning,

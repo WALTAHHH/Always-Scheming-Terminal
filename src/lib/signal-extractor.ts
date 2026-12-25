@@ -74,6 +74,8 @@ interface ExtractSignalOptions {
     sources?: { source_type: string };
   };
   hasResolvedEntity: boolean;
+  /** After this time (ms), nothing is scored; the item stays queued for the daily extraction. */
+  deadline?: number;
 }
 
 /**
@@ -81,7 +83,7 @@ interface ExtractSignalOptions {
  * Non-throwing — all errors are caught and logged.
  */
 export async function extractSignal(options: ExtractSignalOptions): Promise<string[] | null> {
-  const { supabase, item, hasResolvedEntity } = options;
+  const { supabase, item, hasResolvedEntity, deadline } = options;
   let companies: string[] | null = null;
 
   try {
@@ -91,6 +93,10 @@ export async function extractSignal(options: ExtractSignalOptions): Promise<stri
     // Check gate
     if (!shouldExtractSignal(item, importanceScore, hasResolvedEntity)) {
       return null; // Silent — gate didn't fire
+    }
+    if (deadline !== undefined && Date.now() >= deadline) {
+      console.warn(`[signal-extractor] Out of time; item ${item.id} is left for the daily extraction`);
+      return null;
     }
 
     const apiKey = process.env.GOOGLE_AI_API_KEY;

@@ -139,6 +139,20 @@ describe('extractSignal() with the rubric-v2 scorer', () => {
     warn.mockRestore();
   });
 
+  it('scores nothing past the deadline, and leaves the item for the daily extraction', async () => {
+    const fetchSpy = vi.fn(async () => reply({ listed_impact: 2, scale: 2, certainty: 2, format: 'news' }));
+    vi.stubGlobal('fetch', fetchSpy);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const supabase = stubSupabase();
+    const run = (deadline: number) => extractSignal({ supabase, item: item('Krafton buys studio for $210M'), hasResolvedEntity: true, deadline });
+    await run(Date.now() - 1);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(supabase.stamped).toEqual([]);
+    await run(Date.now() + 60_000);
+    expect(supabase.inserts).toHaveLength(1);
+    warn.mockRestore();
+  });
+
   it('stores nothing below the threshold, including capped commentary', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => reply({ listed_impact: 3, scale: 3, certainty: 1, format: 'news' })));
     const supabase = stubSupabase();

@@ -11,7 +11,7 @@ import { generationConfig, HELIUM } from "./gemini-models";
 import { parseEmbedding } from "./origin-clusters";
 
 export const BRIEF_MODEL = HELIUM;
-const MODEL_TIMEOUT_MS = 30_000;
+const MODEL_TIMEOUT_MS = 20_000;
 
 /**
  * What a brief came to, so an agent need not read the text to know (decision 037).
@@ -102,7 +102,11 @@ export async function synthesizeBrief(
   if (!res.ok) {
     return { ok: false, status: 502, error: `The language model failed (HTTP ${res.status}). Try again in a minute.` };
   }
-  const data = await res.json().catch(() => null);
+  // Undefined when the reply broke off or the time ran out while reading it.
+  const data = await res.json().catch(() => undefined);
+  if (data === undefined) {
+    return { ok: false, status: 502, error: "The language model's answer did not arrive in full. Try again in a minute." };
+  }
   const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
   if (typeof text !== "string" || text.trim() === "") {
     return { ok: false, status: 502, error: "The language model returned no answer. Try rephrasing the question." };

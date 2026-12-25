@@ -9,7 +9,7 @@ import { isIsoDate, unknownParam } from '@/lib/api-params';
 import { answerBrief } from '@/lib/brief';
 
 export const runtime = 'nodejs';
-/** Up to two searches and a 30 s model call. */
+/** Embedding the question, up to three searches and a 20 s model call. */
 export const maxDuration = 60;
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;

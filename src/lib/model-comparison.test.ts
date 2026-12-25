@@ -141,9 +141,11 @@ describe("runModelComparison", () => {
     ];
     const r = await runModelComparison(db({ match }), { ...options, task: "briefs", model: NEW, fetchImpl: f });
     expect(r.rows).toHaveLength(BRIEF_QUESTIONS.length);
+    expect(r.live_model).toBe("gemini-helium");
     expect(r.rows[0]).toMatchObject({ status: "answered", text: "Yes [1].", sources: [{ id: "old" }] });
     expect(String(f.mock.calls[0][0])).toContain(`models/${NEW}:`);
   });
+
   it("marks a brief whose search failed, and keeps the run", async () => {
     const f = answering(reply("ANSWERED\nYes."));
     const r = await runModelComparison(db({ matchError: true }), { ...options, task: "briefs", model: NEW, fetchImpl: f });
@@ -154,8 +156,9 @@ describe("runModelComparison", () => {
 
   it("gives the old model its own settings where a newer one is live", async () => {
     const f = answering(reply(SCORED));
-    await runModelComparison(db({ content: [deal("1")] }), { ...options, task: "scores", model: "gemini-2.5-flash-lite", fetchImpl: f });
-    expect(sent(f).generationConfig).toEqual({ temperature: 0, maxOutputTokens: 2000 });
+    const r = await runModelComparison(db({ content: [deal("1")] }), { ...options, task: "scores", model: "gemini-2.5-flash-lite", fetchImpl: f });
+    expect(r.thinking).toBeNull();
+    expect(sent(f).generationConfig).toEqual({ temperature: 0, maxOutputTokens: 400 });
   });
 
   it("sends the live scoring request as it is", async () => {

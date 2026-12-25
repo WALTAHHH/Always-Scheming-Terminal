@@ -590,7 +590,7 @@ export async function tagItemWithAIDetailed(
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: generationConfig(TAG_MODEL, { answerTokens: 400 }),
+          generationConfig: generationConfig(TAG_MODEL, { short: true }),
         }),
       }
     );
