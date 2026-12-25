@@ -8,7 +8,7 @@ import { AI_CATEGORY_MEANINGS, AI_THEMES, FRONTIER_THEMES, type CustomTaxonomy }
  * dismisses each proposal.
  */
 
-export const SUGGEST_MODEL = "gemini-2.5-flash";
+export const SUGGEST_MODEL = "gemini-3.8-flash";
 export const MAX_UNTAGGED = 200;
 export const MAX_TAGGED_SAMPLE = 100;
 export const MAX_SUGGESTIONS = 8;
