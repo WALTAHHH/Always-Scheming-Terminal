@@ -194,8 +194,16 @@ export interface BriefRetrieval {
   entity?: string;
 }
 
+/** The story search failed twice. Not the same as finding nothing. */
+export class BriefSearchError extends Error {}
+
+const SEARCH_FAILED = "AST's story search did not answer in time. This says nothing about what AST covers. Try again in a minute.";
+
 /**
- * Vector search first (match_content); falls back to the newest items, limited
+ * Vector search first (match_content), tried twice, because a slow first try
+ * loads what the second one needs. If both fail it throws: the newest items
+ * are rarely close to the question, so falling back to them read as "AST has
+ * nothing on this". An empty result falls back to the newest items, limited
  * to the entity's tagged items when an entity is given. An entity with no
  * tagged items returns nothing rather than unrelated news. Articles too far
  * from the question are dropped, so there can be fewer than k, or none.
@@ -207,14 +215,24 @@ async function searchArticles(
 ): Promise<RetrievedArticle[]> {
   const embedded = embedding.length === 1536;
   if (embedded) {
-    const { data, error } = await client.rpc("match_content", {
-      query_embedding: embedding,
-      // Read extra rows: duplicates are dropped below.
-      match_limit: k * 3,
-      date_from: date_from ?? null,
-      entity_value: entity ?? null,
-    });
-    if (!error && data && data.length > 0) {
+    const search = () =>
+      client.rpc("match_content", {
+        query_embedding: embedding,
+        // Read extra rows: duplicates are dropped below.
+        match_limit: k * 3,
+        date_from: date_from ?? null,
+        entity_value: entity ?? null,
+      });
+    let { data, error } = await search();
+    if (error) {
+      console.warn(`[brief] search failed, trying again: ${error.message}`);
+      ({ data, error } = await search());
+    }
+    if (error) {
+      console.error(`[brief] search failed twice: ${error.message}`);
+      throw new BriefSearchError(SEARCH_FAILED);
+    }
+    if (data && data.length > 0) {
       return keepRelevant(client, embedding, dedupeArticles(data as RetrievedArticle[]).slice(0, k));
     }
   }
@@ -262,7 +280,8 @@ export interface BriefFindings {
 /**
  * Finds the articles for a brief. With none, looks again without the date and
  * then without the company, to tell "AST has it, but your filter hid it" from
- * "AST does not cover this". The question is embedded once.
+ * "AST does not cover this". The question is embedded once. Throws
+ * BriefSearchError when the search itself fails.
  */
 export async function findBriefArticles(client: AnyClient, retrieval: BriefRetrieval): Promise<BriefFindings> {
   const { query, date_from, entity } = retrieval;
@@ -291,7 +310,8 @@ export async function findBriefArticles(client: AnyClient, retrieval: BriefRetri
 async function closerWithoutFilters(client: AnyClient, { articles, embedding }: BriefFindings, { date_from, entity }: BriefRetrieval) {
   if ((!date_from && !entity) || embedding.length !== 1536) return [];
   const best = Math.max(...articles.map((a) => a.similarity ?? 1));
-  const wider = await searchArticles(client, embedding, { k: CLOSEST_STORIES });
+  // The answer stands without these, so a failed search only leaves them out.
+  const wider = await searchArticles(client, embedding, { k: CLOSEST_STORIES }).catch(() => []);
   return wider.filter((a) => (a.similarity ?? 0) > best);
 }
 
@@ -312,7 +332,13 @@ export function missText({ miss, closest }: Pick<BriefFindings, "miss" | "closes
 
 /** The whole answer, same over REST and MCP. */
 export async function answerBrief(client: AnyClient, retrieval: BriefRetrieval) {
-  const found = await findBriefArticles(client, retrieval);
+  let found: BriefFindings;
+  try {
+    found = await findBriefArticles(client, retrieval);
+  } catch (err) {
+    if (err instanceof BriefSearchError) return { ok: false as const, status: 503 as const, error: err.message };
+    throw err;
+  }
   const synthesis: BriefSynthesis | { ok: true; status: BriefStatus; text: string } = found.miss
     ? { ok: true, status: found.miss, text: missText(found, retrieval) }
     : await synthesizeBrief(retrieval.query, found.articles);

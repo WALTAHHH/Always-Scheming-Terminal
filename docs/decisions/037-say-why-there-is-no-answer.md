@@ -26,3 +26,6 @@ Since decision 024 a brief with no close sources gave one message for every case
 Ten questions on the live site got the expected status, with two weak spots, both changed:
 - A question with two parts, one of them answered, came back `not_answered`. The model now always opens with one of three words, and `partly_answered` is a status of its own.
 - A question about Ubisoft filtered to Nintendo said only that it was not answered. For `not_answered` with a filter, the search now runs once more without the filters, and stories closer to the question than any source go in `closest`.
+
+## A failed search is not an empty one (2026-12-25)
+In a test of eight brief questions, five that AST covers came back as `no_match` in one run and were answered in the next. A failed search fell back to the newest items, the similarity cutoff then dropped them all, and the brief said AST had nothing. A failed search is now tried once more and then reported as an error (REST 503). The likely cause is a database timeout when several searches run at once; that part is not fixed.

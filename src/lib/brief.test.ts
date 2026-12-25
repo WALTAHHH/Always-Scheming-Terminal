@@ -240,3 +240,44 @@ describe("answerBrief when nothing matches the filters", () => {
     expect(calls).toHaveLength(1);
   });
 });
+
+describe("answerBrief when the search fails", () => {
+  const story = { id: "s", title: "FTC sues Roblox", url: "https://e.com/s", body: null, published_at: "2026-12-22T00:00:00Z", similarity: 0.7 };
+  /** `fails` says which searches fail, counted from 1. */
+  const ask = async (fails: (n: number) => boolean, reply = "ANSWERED\nYes [1].", filters = {}) => {
+    process.env.GOOGLE_AI_API_KEY = "k";
+    let searches = 0;
+    vi.stubGlobal("fetch", async (url: string) =>
+      url.includes("embedContent")
+        ? new Response(JSON.stringify({ embedding: { values: [1, ...Array(1535).fill(0)] } }))
+        : new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: reply }] } }] }))
+    );
+    const client = {
+      rpc: async () => (fails(++searches) ? { data: null, error: { message: "statement timeout" } } : { data: [story], error: null }),
+      from: () => {
+        throw new Error("fell back to the newest items");
+      },
+    };
+    return { result: await answerBrief(client, { query: "FTC Roblox", k: 5, ...filters }), searches };
+  };
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("tries once more, then answers", async () => {
+    const { result, searches } = await ask((n) => n === 1);
+    expect(result).toMatchObject({ ok: true, answer: { status: "answered", sources: [{ id: "s" }] } });
+    expect(searches).toBe(2);
+  });
+
+  it("reports a failure, never that AST has nothing", async () => {
+    const { result, searches } = await ask(() => true);
+    expect(result).toMatchObject({ ok: false, status: 503 });
+    expect(JSON.stringify(result)).toMatch(/did not answer in time/);
+    expect(searches).toBe(2);
+  });
+  it("keeps an answer when only the search for closer stories fails", async () => {
+    const { result, searches } = await ask((n) => n > 1, "NOT_ANSWERED\nNo.", { entity: "Nintendo" });
+    expect(result).toMatchObject({ ok: true, answer: { status: "not_answered", brief: "No.", closest: [] } });
+    expect(searches).toBe(3);
+  });
+});

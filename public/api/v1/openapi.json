@@ -1322,7 +1322,7 @@
             }
           },
           "503": {
-            "description": "Briefs are unavailable (language model not configured)",
+            "description": "Briefs are unavailable: the story search failed, or the language model is not configured. Try again shortly",
             "content": {
               "application/json": {
                 "schema": {

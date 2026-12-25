@@ -6,7 +6,7 @@
  * The live functions are called as they are. Only their fetch is swapped, by
  * one that sends the request to the chosen model and counts time and tokens.
  */
-import { BRIEF_MODEL, findBriefArticles, synthesizeBrief } from "./brief";
+import { BRIEF_MODEL, BriefSearchError, findBriefArticles, synthesizeBrief } from "./brief";
 import { loadCompanyContext, scoreArticle, SCORING_MODEL, type ScoringDb } from "./signal-scoring";
 import { tagItemWithAIDetailed, type CustomTaxonomy } from "./tagger";
 
@@ -204,7 +204,13 @@ export async function runModelComparison(db: ScoringDb, options: CompareOptions)
 
   if (task === "briefs") {
     const rows = await mapLimited(BRIEF_QUESTIONS, async (query) => {
-      const found = await findBriefArticles(db as Parameters<typeof findBriefArticles>[0], { query, k: 8 });
+      const found = await findBriefArticles(db as Parameters<typeof findBriefArticles>[0], { query, k: 8 }).catch((err) => {
+        if (err instanceof BriefSearchError) return err;
+        throw err;
+      });
+      if (found instanceof BriefSearchError) {
+        return { query, sources: [], matched_by_meaning: false, status: null, text: null, error: found.message, call: null };
+      }
       const articles = found.articles.filter((a) => !a.published_at || Date.parse(a.published_at) < Date.parse(before));
       const row = {
         query,
