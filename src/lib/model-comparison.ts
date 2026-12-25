@@ -27,7 +27,7 @@ export type ThinkingLevel = (typeof THINKING_LEVELS)[number];
 
 const STORIES = 60;
 const CONCURRENCY = 5;
-/** One stuck call would lose the whole run. Each task also has its own, shorter limit. */
+/** Ends any call its task has not, so one stuck call cannot lose the whole run. */
 const CALL_TIMEOUT_MS = 60_000;
 
 /** Questions of the kinds a brief must handle: current, broad, one company, and two AST cannot answer. */

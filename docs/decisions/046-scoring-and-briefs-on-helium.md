@@ -17,7 +17,7 @@ Scoring, tagging and briefs all ran on `gemini-2.5-flash-lite`. Google has annou
 - Scoring and briefs use `gemini-helium` with minimal thinking. Tagging stays on `gemini-2.5-flash-lite`: it is far cheaper, and Helium sometimes passes the 4 s limit there.
 - Model names and the settings each needs live in `src/lib/gemini-models.ts`. Newer models get no `temperature: 0`, which Google advises against for them.
 - A brief's model call gives up after 20 s and is reported as an error. It had no limit.
-- During ingest, scoring stops at the same time budget as AI tagging (40 s for all sources, 20 s for one). Stories left over wait for the daily extraction.
+- During ingest, scoring stops after 30 s for all sources and 10 s for one, which leaves AI tagging the last 10 s of its own budget. Stories left over wait for the daily extraction.
 
 ## Alternatives
 - Everything on Helium: tags that time out are left for the next sweep.
