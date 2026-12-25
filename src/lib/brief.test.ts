@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 import { NO_MATCH_BRIEF, answerBrief, synthesizeBrief } from "./brief";
 
 const articles = [{ title: "Roblox raises guidance", body: "..." }];
@@ -90,7 +90,7 @@ describe("briefPrompt", () => {
     expect(p).toContain("Today is 2026-12-19.");
     expect(p).toContain("[1] (published 2026-12-06) GTA VI trailer");
     expect(p).toContain("[2] (published date unknown) Old news");
-    expect(p).toMatch(/use only articles published in that period/);
+    expect(p).toMatch(/use only what happened in it/);
   });
 });
 
@@ -312,5 +312,76 @@ describe("answerBrief when the search fails", () => {
     const { result, searches } = await ask((n) => (n === 1 ? [story] : null), { reply: "NOT_ANSWERED\nNo.", filters: { entity: "Nintendo" } });
     expect(result).toMatchObject({ ok: true, answer: { status: "not_answered", brief: "No.", closest: [] } });
     expect(searches).toBe(2);
+  });
+});
+
+describe("answerBrief when the question names a period", () => {
+  const story = (id: string, date: string, similarity = 0.7) => ({ id, title: `Story ${id}`, url: `https://e.com/${id}`, body: null, published_at: `${date}T00:00:00Z`, similarity });
+  /** Answers each search with the stories published since its date_from, like match_content. */
+  const ask = async (query: string, stories: ReturnType<typeof story>[], { reply = "ANSWERED\nYes [1].", ...filters } = {} as { reply?: string; date_from?: string; entity?: string }) => {
+    process.env.GOOGLE_AI_API_KEY = "k";
+    vi.stubGlobal("fetch", async (url: string) =>
+      Response.json(url.includes("embedContent") ? { embedding: { values: [1, ...Array(1535).fill(0)] } } : { candidates: [{ content: { parts: [{ text: reply }] } }] })
+    );
+    const searches: { date_from: string | null; match_limit: number }[] = [];
+    const client = {
+      rpc: async (_: string, args: { date_from: string | null; match_limit: number }) => {
+        searches.push(args);
+        return { data: stories.filter((s) => !args.date_from || Date.parse(s.published_at) >= Date.parse(args.date_from)), error: null };
+      },
+      from: () => {
+        throw new Error("not read");
+      },
+    };
+    const result = await answerBrief(client, { query, k: 2, ...filters });
+    if (!result.ok) throw new Error(result.error);
+    return { answer: result.answer, searches };
+  };
+
+  beforeEach(() => void vi.useFakeTimers({ now: new Date("2026-12-25T20:00:00Z"), toFake: ["Date"] }));
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const closer = story("september", "2026-09-10", 0.8);
+
+  it("searches from the start of it, and says so", async () => {
+    const { answer, searches } = await ask("Which studios announced layoffs this month?", [closer, story("december", "2026-12-10")]);
+    expect(answer.sources.map((s) => s.id)).toEqual(["december"]);
+    expect(answer.period).toEqual({ phrase: "this month", from: "2026-12-01", to: null });
+    expect(searches.map((s) => s.date_from)).toEqual(["2026-12-01T00:00:00.000Z"]);
+  });
+
+  it("moves up stories from a past period, but not past a much closer later one", async () => {
+    const stories = [story("later", "2026-12-10", 0.9), story("loose", "2026-11-05", 0.4), story("inside", "2026-11-20", 0.6), story("later2", "2026-12-11", 0.6)];
+    const { answer, searches } = await ask("Which deals closed last month?", stories);
+    expect(answer.sources.map((s) => s.id)).toEqual(["later", "inside"]);
+    expect(answer.period).toEqual({ phrase: "last month", from: "2026-11-01", to: "2026-11-30" });
+    expect(searches[0].match_limit).toBe(100);
+  });
+
+  it("keeps the original of a story from the period, not its later reprint", async () => {
+    const reprint = { ...story("reprint", "2026-12-01", 0.72), title: "Story original" };
+    const { answer } = await ask("Which deals closed last month?", [reprint, story("original", "2026-11-30", 0.7)]);
+    expect(answer.sources.map((s) => s.id)).toEqual(["original"]);
+  });
+
+  it("points at earlier stories when the period has none", async () => {
+    const { answer } = await ask("Which studios announced layoffs this month?", [closer]);
+    expect(answer).toMatchObject({ status: "outside_dates", sources: [], closest: [{ id: "september" }] });
+    expect(answer.brief).toMatch(/nothing on this since 2026-12-01, which is how it read "this month".*Ask again without "this month"/);
+  });
+
+  it("points at closer stories outside the period when the sources do not answer", async () => {
+    const { answer } = await ask("Which studios announced layoffs this month?", [closer, story("december", "2026-12-10")], { reply: "NOT_ANSWERED\nNo." });
+    expect(answer.closest.map((s) => s.id)).toEqual(["september"]);
+    expect(answer.brief).toMatch(/Without "this month", AST has closer stories: .*Ask again without it/);
+  });
+
+  it("follows date_from instead when it is given", async () => {
+    const { answer, searches } = await ask("Which studios announced layoffs this month?", [closer], { date_from: "2026-09-01" });
+    expect(answer).toMatchObject({ status: "answered", sources: [{ id: "september" }], period: null });
+    expect(searches.map((s) => s.date_from)).toEqual(["2026-09-01"]);
   });
 });

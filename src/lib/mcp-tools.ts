@@ -65,7 +65,7 @@ export const MCP_TOOLS = {
     summary:
       "Get a synthesized brief answering a natural-language question about gaming industry news, with numbered citations into the source items it used.",
     detail:
-      " Retrieval-augmented over AST's item database. Best for questions like 'What happened with Roblox in the last 30 days?' or 'Summarize recent M&A activity.' Read status first: answered; partly_answered (the brief says what is missing); not_answered (the sources are close but do not answer it; closest lists closer stories your filter hid, if any); outside_dates or outside_company (your filter hid the stories in closest, so ask again without it); no_match (AST does not cover it, so use another source). Not available to the public demo key.",
+      " Retrieval-augmented over AST's item database. Best for questions like 'What happened with Roblox in the last 30 days?' or 'Summarize recent M&A activity.' A period in the question ('this month', 'since October') starts the search there unless you give date_from; period in the answer says which dates were used. Read status first: answered; partly_answered (the brief says what is missing); not_answered (the sources are close but do not answer it; closest lists closer stories your filter hid, if any); outside_dates or outside_company (your filter, or the period your question names, hid the stories in closest, so ask again without it); no_match (AST does not cover it, so use another source). Not available to the public demo key.",
   },
   ast_get_saved_filters: {
     title: "Saved filters",
