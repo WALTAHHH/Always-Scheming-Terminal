@@ -1110,7 +1110,7 @@
     "/brief": {
       "post": {
         "summary": "Answer a question from recent gaming news",
-        "description": "Retrieval-augmented brief: finds the most relevant recent AST items for the question and writes a 2 to 3 paragraph answer that cites them as [1], [2]. The public demo key cannot call this endpoint. Read `status` first: only `answered` and `partly_answered` mean the brief answers the question. Items only loosely related to the question are left out, so there can be fewer sources than `limit`. When a date or company filter hid the stories, `closest` lists up to 3 of them.",
+        "description": "Retrieval-augmented brief: finds the most relevant recent AST items for the question and writes a 2 to 3 paragraph answer that cites them as [1], [2]. The public demo key cannot call this endpoint. Read `status` first: only `answered` and `partly_answered` mean the brief answers the question. Items only loosely related to the question are left out, so there can be fewer sources than `limit`. When a date or company filter hid the stories, `closest` lists up to 3 of them. A period in the question (`this month`, `since October`) limits the search to it, unless `date_from` is given.",
         "operationId": "create_brief",
         "security": [
           {
@@ -1165,6 +1165,7 @@
                     "brief",
                     "sources",
                     "closest",
+                    "period",
                     "model"
                   ],
                   "properties": {
@@ -1178,7 +1179,7 @@
                         "outside_company",
                         "no_match"
                       ],
-                      "description": "answered: the sources answer the question. partly_answered: they answer part of it, and the brief says what is missing. not_answered: the sources are close but do not answer it; `closest` lists closer stories a filter hid, if any. outside_dates: nothing since date_from, but `closest` lists earlier stories. outside_company: nothing tagged with `entity`, but `closest` lists stories without that filter. no_match: AST has nothing close to the question."
+                      "description": "answered: the sources answer the question. partly_answered: they answer part of it, and the brief says what is missing. not_answered: the sources are close but do not answer it; `closest` lists closer stories a filter hid, if any. outside_dates: nothing since date_from, or since the period the question names began, but `closest` lists earlier stories. outside_company: nothing tagged with `entity`, but `closest` lists stories without that filter. no_match: AST has nothing close to the question."
                     },
                     "brief": {
                       "type": "string",
@@ -1270,6 +1271,32 @@
                               "null"
                             ]
                           }
+                        }
+                      }
+                    },
+                    "period": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "The dates read from the question. Null when it names none that AST reads, or when date_from was given.",
+                      "properties": {
+                        "phrase": {
+                          "type": "string",
+                          "description": "The words they were read from",
+                          "example": "last month"
+                        },
+                        "from": {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        "to": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date",
+                          "description": "Last day of a period that is over; stories from after it are used only when it has too few. Null when the period runs to today."
                         }
                       }
                     },

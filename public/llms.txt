@@ -26,7 +26,7 @@ Limits: 60 requests a minute per key and 50 briefs a day per account. Without a 
 - Entities: `GET /api/v1/entities`, key needed. Gaming companies with tickers, segments and aliases. One company by name or alias, with known owners: `GET /api/v1/entities?alias=TTWO`, no key needed
 - Sources: `GET /api/v1/sources`, key needed. The news sources AST ingests
 - Saved filters: `GET /api/v1/saved-filters`, key needed. The feed filter sets the key's owner saved in the web app (read-only). Run one with `GET /api/v1/saved-filters/{id or name}/items`: the newest items it matches, the same ones the owner sees in their feed
-- Brief: `POST /api/v1/brief` with JSON `{"query": "..."}`, key needed. Answers a question in plain language from recent gaming news (retrieval-augmented generation), with the source items it used and a `status`: `answered`, `partly_answered`, `not_answered`, `outside_dates` or `outside_company` (a filter hid the stories listed in `closest`), or `no_match`
+- Brief: `POST /api/v1/brief` with JSON `{"query": "..."}`, key needed. Answers a question in plain language from recent gaming news (retrieval-augmented generation), with the source items it used and a `status`: `answered`, `partly_answered`, `not_answered`, `outside_dates` or `outside_company` (a filter hid the stories listed in `closest`), or `no_match`. A period in the question ("this month", "since October") limits the search to it unless you send `date_from`; `period` in the answer says which dates were used
 
 ## MCP
 
