@@ -1,8 +1,19 @@
-import { AI_CATEGORY_MEANINGS, ALL_CATEGORIES, KNOWN_THEMES, tagItemWithAIDetailed, type CustomTaxonomy, type AITagResult } from "./tagger";
+import {
+  AI_CATEGORY_MEANINGS,
+  ALL_CATEGORIES,
+  BUILTIN_THEME_MEANINGS,
+  KNOWN_THEMES,
+  SIGNAL_CATEGORIES,
+  tagItemWithAIDetailed,
+  type AITagResult,
+  type BuiltinTagChange,
+  type CustomTaxonomy,
+} from "./tagger";
 import {
   MEANING_MAX,
   MEANING_MIN,
   normalizeSlug,
+  type BuiltinTagView,
   type CustomTag,
   type CustomTagDimension,
 } from "./custom-tags-shared";
@@ -16,11 +27,49 @@ export * from "./custom-tags-shared";
  * Only themes and categories can be added: platforms are a fixed list.
  */
 
-/** Built-in values per dimension. A custom tag may not reuse one. */
+/** Built-in values per dimension, by code name. A custom tag may not reuse one. */
 export const BUILTIN_TAGS: Record<CustomTagDimension, readonly string[]> = {
   theme: KNOWN_THEMES,
   category: [...new Set([...ALL_CATEGORIES, ...Object.keys(AI_CATEGORY_MEANINGS)])],
 };
+
+/**
+ * Built-in tags that can be reworded but not renamed or turned off: code reads
+ * their names. Signal extraction reads the signal categories; importance
+ * scoring (importance.ts CATEGORY_WEIGHTS) also weighs opinion and podcast.
+ */
+export const LOCKED_BUILTINS: Record<CustomTagDimension, readonly string[]> = {
+  theme: [],
+  category: [...SIGNAL_CATEGORIES, "opinion", "podcast"],
+};
+
+/** The built-in wording of a built-in tag, "" when it has none. */
+export function builtinMeaning(dimension: CustomTagDimension, code: string): string {
+  return (dimension === "theme" ? BUILTIN_THEME_MEANINGS[code] : AI_CATEGORY_MEANINGS[code]) ?? "";
+}
+
+/**
+ * Every built-in tag with an admin's changes applied: name now, meaning,
+ * on or off, and the custom_tags row (if any) that holds the changes.
+ */
+export function builtinViews(rows: CustomTag[]): Omit<BuiltinTagView, "items">[] {
+  const out: Omit<BuiltinTagView, "items">[] = [];
+  for (const dimension of ["theme", "category"] as const) {
+    for (const code of BUILTIN_TAGS[dimension]) {
+      const row = rows.find((r) => r.dimension === dimension && r.builtin === code);
+      out.push({
+        dimension,
+        builtin: code,
+        slug: row?.slug ?? code,
+        meaning: row?.meaning ?? builtinMeaning(dimension, code),
+        status: row?.status === "off" ? "off" : "active",
+        locked: LOCKED_BUILTINS[dimension].includes(code),
+        id: row?.id ?? null,
+      });
+    }
+  }
+  return out;
+}
 
 /**
  * Why a tag cannot be saved under this name, or null when it can. `existing`
@@ -30,16 +79,24 @@ export const BUILTIN_TAGS: Record<CustomTagDimension, readonly string[]> = {
 export function tagNameProblem(
   dimension: CustomTagDimension,
   slug: string,
-  existing: Pick<CustomTag, "id" | "dimension" | "slug" | "status">[],
-  ignoreId?: string
+  existing: Pick<CustomTag, "id" | "dimension" | "slug" | "status" | "builtin">[],
+  ignoreId?: string,
+  /** The code name when the tag being named is a built-in one: it may keep or go back to that name. */
+  ownBuiltin?: string
 ): string | null {
   if (slug.length < 2) return "Name needs at least 2 letters or digits";
   if (slug !== normalizeSlug(slug)) return "Use lowercase letters, digits and single dashes";
-  if (BUILTIN_TAGS[dimension].includes(slug)) return `"${slug}" is already a built-in ${dimension}`;
+  // Code names stay reserved even after a rename, because the keyword rules still produce them.
+  if (BUILTIN_TAGS[dimension].includes(slug) && slug !== ownBuiltin) return `"${slug}" is already a built-in ${dimension}`;
   const clash = existing.find(
-    (t) => t.dimension === dimension && t.slug === slug && t.status === "active" && t.id !== ignoreId
+    (t) =>
+      t.dimension === dimension &&
+      t.slug === slug &&
+      (t.status === "active" || t.status === "off") &&
+      t.id !== ignoreId &&
+      !(ownBuiltin && t.builtin === ownBuiltin)
   );
-  if (clash) return `"${slug}" is already an added ${dimension}`;
+  if (clash) return clash.builtin ? `"${slug}" is already a built-in ${dimension}` : `"${slug}" is already an added ${dimension}`;
   return null;
 }
 
@@ -51,15 +108,51 @@ export function meaningProblem(meaning: unknown): string | null {
   return null;
 }
 
-/** The active tags as the tagger reads them: slug -> meaning per dimension. */
+/**
+ * The tags as the tagger reads them: added tags as slug -> meaning per
+ * dimension, and changes to built-in ones keyed by code name. A built-in row
+ * keeps the built-in wording unless the admin changed it.
+ */
 export function toTaxonomy(tags: CustomTag[]): CustomTaxonomy {
   const out: CustomTaxonomy = { themes: {}, categories: {} };
   for (const t of tags) {
+    if (t.builtin) {
+      const change: BuiltinTagChange = {
+        slug: t.slug,
+        meaning: t.meaning !== builtinMeaning(t.dimension, t.builtin) ? t.meaning : null,
+        off: t.status === "off",
+      };
+      out.builtins ??= {};
+      (out.builtins[t.dimension] ??= {})[t.builtin] = change;
+      continue;
+    }
     if (t.status !== "active") continue;
     if (t.dimension === "theme") out.themes[t.slug] = t.meaning;
     else out.categories[t.slug] = t.meaning;
   }
   return out;
+}
+
+/** Built-in code names no item carries any more (renamed or turned off), per dimension. */
+export function hiddenBuiltins(custom: CustomTaxonomy): { theme: string[]; category: string[] } {
+  const pick = (m: Record<string, BuiltinTagChange> = {}) =>
+    Object.entries(m).filter(([code, c]) => c.off || c.slug !== code).map(([code]) => code);
+  return { theme: pick(custom.builtins?.theme), category: pick(custom.builtins?.category) };
+}
+
+/**
+ * Theme names for the API theme check: `extra` are names to accept beyond the
+ * built-in list (added themes, built-ins under a new name), `hidden` are
+ * built-in names no item carries any more (renamed or turned off).
+ */
+export function themeNames(custom: CustomTaxonomy): { extra: string[]; hidden: string[] } {
+  const extra = Object.keys(custom.themes);
+  const hidden: string[] = [];
+  for (const [code, change] of Object.entries(custom.builtins?.theme ?? {})) {
+    if (change.off || change.slug !== code) hidden.push(code);
+    if (!change.off && change.slug !== code) extra.push(change.slug);
+  }
+  return { extra, hidden };
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -75,7 +168,7 @@ export function isMissingTable(error: { code?: string; message?: string } | null
 export async function loadCustomTags(db: Db): Promise<{ tags: CustomTag[]; missing: boolean; error?: string }> {
   const { data, error } = await db
     .from("custom_tags")
-    .select("id, dimension, slug, meaning, status, created_at")
+    .select("*")
     .order("created_at", { ascending: true });
   if (error) {
     if (isMissingTable(error)) return { tags: [], missing: true };

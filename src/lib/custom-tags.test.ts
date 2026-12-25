@@ -8,6 +8,9 @@ import {
   normalizeSlug,
   tagNameProblem,
   toTaxonomy,
+  themeNames,
+  hiddenBuiltins,
+  builtinViews,
   applyTaxonomyToItems,
   type CustomTag,
 } from "./custom-tags";
@@ -139,5 +142,45 @@ describe("applyTaxonomyToItems", () => {
     const db = fakeDb({});
     expect(await applyTaxonomyToItems(db, [], "theme", "x", { themes: {}, categories: {} })).toEqual({ attempted: 0, tagged: 0, failed: 0 });
     expect(db.calls).toEqual([]);
+  });
+});
+
+describe("built-in tag changes (decision 043)", () => {
+  const ai = tag({ id: "b1", slug: "machine-learning", meaning: "AI and ML in games", builtin: "ai" });
+  const chain = tag({ id: "b2", slug: "blockchain", meaning: "blockchain, NFTs, crypto and web3 games", status: "off", builtin: "blockchain" });
+
+  it("become renames, rewordings and turned-off tags for the tagger, not added tags", () => {
+    const t = toTaxonomy([ai, chain, tag({})]);
+    expect(t.themes).toEqual({ "dev-tools": expect.any(String) });
+    expect(t.builtins?.theme).toEqual({
+      ai: { slug: "machine-learning", meaning: "AI and ML in games", off: false },
+      // Still the built-in wording, so the prompt keeps it as it was.
+      blockchain: { slug: "blockchain", meaning: null, off: true },
+    });
+  });
+
+  it("give the API the names to accept and the built-in names to refuse", () => {
+    expect(themeNames(toTaxonomy([ai, chain, tag({})]))).toEqual({ extra: ["dev-tools", "machine-learning"], hidden: ["ai", "blockchain"] });
+    const reworded = tag({ id: "b3", dimension: "category", slug: "release", meaning: "a launch or a date", builtin: "release" });
+    expect(hiddenBuiltins(toTaxonomy([ai, chain, reworded]))).toEqual({ theme: ["ai", "blockchain"], category: [] });
+  });
+
+  it("show every built-in tag with its current name, wording and lock", () => {
+    const views = builtinViews([ai, chain]);
+    expect(views.find((v) => v.builtin === "ai")).toMatchObject({ slug: "machine-learning", status: "active", id: "b1", locked: false });
+    expect(views.find((v) => v.builtin === "blockchain")).toMatchObject({ status: "off" });
+    expect(views.find((v) => v.builtin === "sales")).toMatchObject({ dimension: "category", slug: "sales", locked: true, id: null });
+    expect(views.every((v) => v.meaning.length >= 5)).toBe(true);
+  });
+
+  it("a built-in tag may keep or go back to its code name, but not take another tag's", () => {
+    const rows = [ai, tag({})];
+    expect(tagNameProblem("theme", "ai", rows, "b1", "ai")).toBeNull();
+    expect(tagNameProblem("theme", "machine-learning", rows, "b1", "ai")).toBeNull();
+    expect(tagNameProblem("theme", "dev-tools", rows, "b1", "ai")).toMatch(/added theme/);
+    expect(tagNameProblem("theme", "esports", rows, "b1", "ai")).toMatch(/built-in/);
+    // An added tag may not take a built-in's new name or its code name.
+    expect(tagNameProblem("theme", "machine-learning", rows)).toMatch(/built-in/);
+    expect(tagNameProblem("theme", "ai", rows)).toMatch(/built-in/);
   });
 });

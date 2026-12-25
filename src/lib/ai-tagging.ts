@@ -1,4 +1,4 @@
-import { tagItem, tagItemWithAIDetailed, type AITagResult } from "./tagger";
+import { tagItem, tagItemWithAIDetailed, type AITagResult, type CustomTaxonomy } from "./tagger";
 import { scoreItem } from "./importance";
 import { companyTagsToResolve } from "./entity-tag-link";
 import { resolveCompanyNamesToEntityIds } from "./entity-resolver";
@@ -251,6 +251,8 @@ export async function sweepUntaggedItems(
     deadline?: number;
     concurrency?: number;
     tagger?: AITagger;
+    /** Admin > Tags changes, so the keyword rules use renamed built-in tags (decision 043). */
+    custom?: CustomTaxonomy;
     now?: number;
     /** Random source for picking which untagged items to retry (tests pass their own). */
     random?: () => number;
@@ -301,7 +303,7 @@ export async function sweepUntaggedItems(
     if (ai === PAST_DEADLINE) return;
     result.attempted++;
     const stored = asItemTags(row.tags);
-    const rules = tagItem(row.title, row.body, row.sources?.source_type ?? "news");
+    const rules = tagItem(row.title, row.body, row.sources?.source_type ?? "news", opts.custom);
     const base: ItemTags = {
       category: [...new Set([...stored.category, ...rules.category])],
       platform: [...new Set([...stored.platform, ...rules.platform])],

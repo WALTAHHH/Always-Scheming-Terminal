@@ -19,6 +19,8 @@ export { EMPTY_FILTERS } from "@/lib/feed-filters";
 interface FilterBarProps {
   sources: { name: string }[];
   tagCounts: Record<string, Record<string, number>>;
+  /** Built-in tag names an admin renamed or turned off: left out of the fixed lists (decision 043). */
+  hiddenTags?: { theme: string[]; category: string[] };
   onFilterChange: (filters: FilterState) => void;
   /**
    * The feed's current filters. When given, the drawer shows and edits these
@@ -110,6 +112,7 @@ function FilterSection({
 export function FilterBar({
   sources,
   tagCounts,
+  hiddenTags,
   onFilterChange,
   filters: controlledFilters,
   open: controlledOpen,
@@ -200,8 +203,8 @@ export function FilterBar({
   // The fixed lists always show; any other value items carry (frontier
   // themes from the AI tagger, tags added in Admin > Tags) shows once an item
   // has it.
-  const withSeen = (fixed: readonly string[], dim: string): TagOption[] =>
-    [...new Set([...fixed, ...Object.keys(tagCounts[dim] || {})])].map((value) => ({
+  const withSeen = (fixed: readonly string[], dim: "theme" | "category"): TagOption[] =>
+    [...new Set([...fixed.filter((v) => !hiddenTags?.[dim]?.includes(v)), ...Object.keys(tagCounts[dim] || {})])].map((value) => ({
       value,
       count: tagCounts[dim]?.[value] || 0,
     }));

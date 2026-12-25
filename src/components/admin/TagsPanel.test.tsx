@@ -2,7 +2,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import TagsPanel from "./TagsPanel";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -17,10 +17,21 @@ const suggestion = {
   items: ["Blender add-on", "Houdini plugin", "Substance update", "ZBrush brush pack"].map((title, i) => ({ id: `i${i}`, title })),
 };
 
-function serve({ tags = [added], missing = false }: { tags?: unknown[]; missing?: boolean } = {}) {
+const builtin = (over: Record<string, unknown>) => ({
+  dimension: "theme", builtin: "esports", slug: "esports", meaning: "competitive gaming, tournaments and leagues",
+  status: "active", locked: false, id: null, items: 30, ...over,
+});
+const builtins = [
+  builtin({}),
+  builtin({ builtin: "ai", slug: "machine-learning", meaning: "AI in games", id: "b1", items: 200 }),
+  builtin({ builtin: "blockchain", slug: "blockchain", meaning: "web3 games", id: "b2", status: "off", items: 0 }),
+  builtin({ dimension: "category", builtin: "earnings", slug: "earnings", meaning: "financial results", locked: true, items: 50 }),
+];
+
+function serve({ tags = [added], missing = false, editable = true }: { tags?: unknown[]; missing?: boolean; editable?: boolean } = {}) {
   const f = vi.fn(async (url: string, init?: RequestInit) => {
     if (String(url).includes("tag-suggestions")) return Response.json({ suggestions: [suggestion], considered: { untagged: 90, tagged: 100 } });
-    if (!init?.method || init.method === "GET") return Response.json({ tags, missing });
+    if (!init?.method || init.method === "GET") return Response.json({ tags, builtins: missing ? [] : builtins, builtinsEditable: editable, missing });
     if (init.method === "POST") return Response.json({ tag: {}, applied: { attempted: 4, tagged: 3, failed: 0 } }, { status: 201 });
     return Response.json({ ok: true });
   });
@@ -63,16 +74,17 @@ describe("TagsPanel", () => {
     const writes = serve();
     render(<TagsPanel />);
     await screen.findByText("Tools for developers");
-    fireEvent.click(screen.getByRole("button", { name: "Rename or edit" }));
+    const row = screen.getByText("Tools for developers").closest("li")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Rename or edit" }));
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "creator tools" } });
     expect(screen.getByText(/Renames it to creator-tools on all 12 items/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(writes("PATCH")).toHaveLength(1));
     expect(JSON.parse(String((writes("PATCH")[0][1] as RequestInit).body))).toEqual({ id: "t1", slug: "creator-tools", meaning: "Tools for developers" });
 
-    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    fireEvent.click(await within(screen.getByText("Tools for developers").closest("li")!).findByRole("button", { name: "Remove" }));
     expect(writes("DELETE")).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: "Remove from 12 items" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove: take off 12 items" }));
     await waitFor(() => expect(writes("DELETE")).toHaveLength(1));
     expect(String(writes("DELETE")[0][0])).toContain("?id=t1");
   });
@@ -84,5 +96,67 @@ describe("TagsPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Suggest tags" }));
     const add = (await screen.findByRole("button", { name: "Add tag" })) as HTMLButtonElement;
     expect(add.disabled).toBe(true);
+  });
+
+  it("lists built-in tags with counts, renamed ones with their code name, turned-off ones last", async () => {
+    serve();
+    render(<TagsPanel />);
+    await screen.findByText("AI in games");
+    const rows = screen.getAllByTestId("tag-row").map((r) => r.textContent ?? "");
+    expect(rows[0]).toMatch(/^dev-tools · added · 12 items/);
+    expect(rows.find((r) => r.startsWith("machine-learning"))).toMatch(/built-in \(was ai\) · 200 items/);
+    expect(rows.find((r) => r.startsWith("esports"))).toMatch(/built-in · 30 items/);
+    expect(rows.indexOf(rows.find((r) => r.startsWith("blockchain"))!)).toBe(3);
+    expect(rows.find((r) => r.startsWith("blockchain"))).toMatch(/· off/);
+    expect(rows.find((r) => r.startsWith("earnings"))).toMatch(/name used by signals or scores/);
+  });
+
+  it("renames a built-in tag by its code name, turns one off after a second click, and turns one back on", async () => {
+    const writes = serve();
+    render(<TagsPanel />);
+    const esports = (await screen.findByText("competitive gaming, tournaments and leagues")).closest("li")!;
+    fireEvent.click(within(esports).getByRole("button", { name: "Rename or edit" }));
+    fireEvent.change(within(esports).getByLabelText("Name"), { target: { value: "Competitive gaming" } });
+    fireEvent.click(within(esports).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(writes("PATCH")).toHaveLength(1));
+    expect(JSON.parse(String((writes("PATCH")[0][1] as RequestInit).body))).toEqual({
+      dimension: "theme", builtin: "esports", slug: "competitive-gaming", meaning: "competitive gaming, tournaments and leagues",
+    });
+
+    const ml = screen.getByText("AI in games").closest("li")!;
+    fireEvent.click(within(ml).getByRole("button", { name: "Turn off" }));
+    expect(writes("PATCH")).toHaveLength(1);
+    fireEvent.click(within(ml).getByRole("button", { name: "Turn off: take off 200 items" }));
+    await waitFor(() => expect(writes("PATCH")).toHaveLength(2));
+    expect(JSON.parse(String((writes("PATCH")[1][1] as RequestInit).body))).toEqual({ id: "b1", status: "off" });
+
+    fireEvent.click(within(screen.getByText("web3 games").closest("li")!).getByRole("button", { name: "Turn on" }));
+    await waitFor(() => expect(writes("PATCH")).toHaveLength(3));
+    expect(JSON.parse(String((writes("PATCH")[2][1] as RequestInit).body))).toEqual({ id: "b2", status: "active" });
+  });
+
+  it("lets a signal category be reworded only", async () => {
+    const writes = serve();
+    render(<TagsPanel />);
+    const earnings = (await screen.findByText("financial results")).closest("li")!;
+    expect(within(earnings).queryByRole("button", { name: "Turn off" })).toBeNull();
+    fireEvent.click(within(earnings).getByRole("button", { name: "Edit meaning" }));
+    expect((within(earnings).getByLabelText("Name") as HTMLInputElement).disabled).toBe(true);
+    fireEvent.change(within(earnings).getByLabelText(/Meaning/), { target: { value: "quarterly or yearly results" } });
+    fireEvent.click(within(earnings).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(writes("PATCH")).toHaveLength(1));
+    expect(JSON.parse(String((writes("PATCH")[0][1] as RequestInit).body))).toEqual({
+      dimension: "category", builtin: "earnings", meaning: "quarterly or yearly results",
+    });
+  });
+
+  it("before migration 045, built-in tags show but only added tags can be edited", async () => {
+    serve({ editable: false });
+    render(<TagsPanel />);
+    await screen.findByText(/Run migration 045/);
+    const esports = screen.getByText("competitive gaming, tournaments and leagues").closest("li")!;
+    expect((within(esports).getByRole("button", { name: "Rename or edit" }) as HTMLButtonElement).disabled).toBe(true);
+    const devTools = screen.getByText("Tools for developers").closest("li")!;
+    expect((within(devTools).getByRole("button", { name: "Rename or edit" }) as HTMLButtonElement).disabled).toBe(false);
   });
 });

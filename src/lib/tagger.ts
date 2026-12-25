@@ -240,6 +240,13 @@ export const ALL_PLATFORMS = Object.keys(PLATFORM_RULES);
 export const ALL_THEMES = Object.keys(THEME_RULES);
 
 /**
+ * Categories the daily signal extraction acts on (signal-extractor.ts). Admin
+ * > Tags can reword them but not rename or turn them off, because code reads
+ * these names (decision 043).
+ */
+export const SIGNAL_CATEGORIES = ["earnings", "m-and-a", "fundraising", "layoffs", "leadership", "shutdown", "regulatory", "sales"];
+
+/**
  * Frontier themes where games meet emerging tech, for the Field Notes
  * newsletter. Only the AI tagger assigns them, from what the article is about,
  * never from a keyword match: "world model" in a procedural-art piece is not
@@ -289,7 +296,8 @@ export interface TagResult {
 export function tagItem(
   title: string,
   content: string | null,
-  sourceType: string
+  sourceType: string,
+  custom?: CustomTaxonomy
 ): TagResult {
   const text = `${title} ${content || ""}`;
 
@@ -341,12 +349,13 @@ export function tagItem(
   // Company: no longer tagged here; entity resolution now happens in ingest.ts
   // after items are inserted, via entity-resolver.ts
 
-  return {
+  // Built-in tags an admin renamed or turned off (Admin > Tags, decision 043).
+  return applyBuiltinChanges({
     category: [...categories],
     platform: [...platforms],
     theme: [...themes],
     company: [], // Empty - entity resolution now happens async in ingest pipeline
-  };
+  }, custom);
 }
 
 
@@ -391,13 +400,80 @@ export const AI_CATEGORY_MEANINGS: Record<string, string> = {
 };
 
 /**
+ * Starting meanings for the plain built-in themes, shown in Admin > Tags when
+ * an admin edits one. The prompt lists these themes by name only, unless an
+ * admin rewords one (then the new meaning goes in the prompt).
+ */
+export const BUILTIN_THEME_MEANINGS: Record<string, string> = {
+  ai: "artificial intelligence and machine learning in games or the games business",
+  ugc: "user-generated content, modding and creator platforms",
+  "live-services": "games run as an ongoing service: seasons, battle passes, live operations",
+  "cloud-gaming": "playing games streamed from the cloud",
+  "vr-ar": "virtual, augmented or mixed reality",
+  blockchain: "blockchain, NFTs, crypto and web3 games",
+  esports: "competitive gaming, tournaments and leagues",
+  indie: "independent and small studios and their games",
+  "mobile-first": "games or companies built for phones first",
+  "free-to-play": "free-to-play games and their business model",
+  premium: "games sold for an upfront price",
+  subscription: "game subscription services and their business",
+  ...FRONTIER_THEMES,
+};
+
+/** An admin's change to one built-in tag (Admin > Tags, decision 043). */
+export interface BuiltinTagChange {
+  /** The name items carry now (the code name unless renamed). */
+  slug: string;
+  /** The admin's wording, or null to keep the built-in one. */
+  meaning: string | null;
+  /** Turned off: no rule or AI call gives it any more. */
+  off: boolean;
+}
+
+/**
  * Themes and categories an admin added in Admin > Tags (custom_tags table,
- * decision 040), slug -> one-line meaning. Callers load them with
+ * decision 040), slug -> one-line meaning, and changes to built-in ones keyed
+ * by their code name (decision 043). Callers load them with
  * getActiveTaxonomy() in custom-tags.ts.
  */
 export interface CustomTaxonomy {
   themes: Record<string, string>;
   categories: Record<string, string>;
+  builtins?: { theme?: Record<string, BuiltinTagChange>; category?: Record<string, BuiltinTagChange> };
+}
+
+type BuiltinDimension = "theme" | "category";
+
+/** The name a built-in tag carries now, or null when an admin turned it off. */
+export function builtinName(dimension: BuiltinDimension, code: string, custom?: CustomTaxonomy): string | null {
+  const change = custom?.builtins?.[dimension]?.[code];
+  if (!change) return code;
+  return change.off ? null : change.slug;
+}
+
+/** Built-in values as they are now: renamed ones under their new name, turned-off ones gone. */
+export function liveBuiltins(dimension: BuiltinDimension, codes: readonly string[], custom?: CustomTaxonomy): string[] {
+  return codes.map((c) => builtinName(dimension, c, custom)).filter((c): c is string => c !== null);
+}
+
+/** Maps rule-tagger output (code names) to the names admins chose; drops turned-off tags. */
+export function applyBuiltinChanges<T extends { theme: string[]; category: string[] }>(tags: T, custom?: CustomTaxonomy): T {
+  if (!custom?.builtins) return tags;
+  return {
+    ...tags,
+    theme: [...new Set(liveBuiltins("theme", tags.theme, custom))],
+    category: [...new Set(liveBuiltins("category", tags.category, custom))],
+  };
+}
+
+/** code name -> meaning, renamed and reworded as an admin set them, turned-off ones left out. */
+function liveMeanings(dimension: BuiltinDimension, base: Record<string, string>, custom?: CustomTaxonomy): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [code, meaning] of Object.entries(base)) {
+    const name = builtinName(dimension, code, custom);
+    if (name) out[name] = custom?.builtins?.[dimension]?.[code]?.meaning ?? meaning;
+  }
+  return out;
 }
 
 /** The AI tagging prompt. Frontier themes, platforms and categories come with what they mean. */
@@ -409,15 +485,22 @@ export function buildAITagPrompt(title: string, excerpt: string, custom?: Custom
   const customThemes = Object.keys(custom?.themes ?? {}).length
     ? `Editor-added themes (use one only when the article is mainly about it):\n${meanings(custom!.themes)}\n`
     : "";
+  // Plain built-in themes go in by name; one an admin reworded goes in with its meaning.
+  const plain = AI_THEMES.filter((t) => !(t in FRONTIER_THEMES));
+  const reworded = plain.filter((t) => custom?.builtins?.theme?.[t]?.meaning && builtinName("theme", t, custom));
+  const plainThemes = liveBuiltins("theme", plain.filter((t) => !reworded.includes(t)), custom);
+  const rewordedThemes = reworded.length
+    ? `${meanings(Object.fromEntries(reworded.map((t) => [builtinName("theme", t, custom)!, custom!.builtins!.theme![t].meaning!])))}\n`
+    : "";
   return `Extract gaming industry tags from this article. Return JSON only, no markdown.
 Format: {"companies":["Company Name"],"themes":["theme-slug"],"platforms":["platform"],"categories":["category"]}
-Valid themes: ${AI_THEMES.filter((t) => !(t in FRONTIER_THEMES)).join(", ")}
-Frontier themes (use one only when the article is mainly about it, not when a word merely appears):
-${meanings(FRONTIER_THEMES)}
+Valid themes: ${plainThemes.join(", ")}
+${rewordedThemes}Frontier themes (use one only when the article is mainly about it, not when a word merely appears):
+${meanings(liveMeanings("theme", FRONTIER_THEMES, custom))}
 ${customThemes}Platforms (each the article's games, products or business are on):
 ${meanings(AI_PLATFORM_MEANINGS)}
 Categories (the kind of story, when one fits):
-${meanings({ ...AI_CATEGORY_MEANINGS, ...(custom?.categories ?? {}) })}
+${meanings({ ...liveMeanings("category", AI_CATEGORY_MEANINGS, custom), ...(custom?.categories ?? {}) })}
 Only include what's clearly mentioned or clearly what the article is about. Empty arrays if none found.
 
 Title: ${title}
@@ -522,12 +605,12 @@ export async function tagItemWithAIDetailed(
     return {
       company: Array.isArray(parsed.companies) ? withoutRegulators(parsed.companies) : [],
       theme: custom
-        ? keepKnown(parsed.themes, [...AI_THEMES, ...Object.keys(custom.themes)])
+        ? keepKnown(parsed.themes, [...liveBuiltins("theme", AI_THEMES, custom), ...Object.keys(custom.themes)])
         : keepKnownAIThemes(parsed.themes),
       platform: keepKnown(parsed.platforms, Object.keys(AI_PLATFORM_MEANINGS)),
       category: withoutDealSales(
         title,
-        keepKnown(parsed.categories, [...Object.keys(AI_CATEGORY_MEANINGS), ...Object.keys(custom?.categories ?? {})])
+        keepKnown(parsed.categories, [...liveBuiltins("category", Object.keys(AI_CATEGORY_MEANINGS), custom), ...Object.keys(custom?.categories ?? {})])
       ),
       error: null,
     };

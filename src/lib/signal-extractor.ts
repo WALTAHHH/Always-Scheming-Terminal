@@ -9,6 +9,7 @@
  * Signal extraction MUST NOT break ingestion — all errors are caught and logged.
  */
 
+import { SIGNAL_CATEGORIES } from "./tagger";
 import { scoreItem } from "./importance";
 import { loadCompanyContext, rawOutput, scoreArticle, SCORING_MODEL, SIGNAL_MIN_SCORE } from "./signal-scoring";
 import type { Database } from "./database.types";
@@ -39,7 +40,7 @@ export function shouldExtractSignal(
   hasResolvedEntity: boolean
 ): boolean {
   const categories = item.tags.category || [];
-  const highValueCategories = ["earnings", "m-and-a", "fundraising", "layoffs", "leadership", "shutdown", "regulatory", "sales"];
+  const highValueCategories = SIGNAL_CATEGORIES;
 
   // Path 1: High importance + high value category
   if (importanceScore >= 0.4 && categories.some((cat) => highValueCategories.includes(cat))) {
