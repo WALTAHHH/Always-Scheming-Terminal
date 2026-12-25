@@ -8,7 +8,7 @@ import { escapeIlike } from "./company-lookup";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyClient = { from: (table: string) => any };
 
-const FIELDS = "id, canonical_name, entity_type, ticker, exchange, segment, market_cap_b, is_public";
+const FIELDS = "id, canonical_name, entity_type, ticker, exchange, segment, market_cap_b, market_cap_as_of, is_public";
 
 export type EntityList = { ok: true; rows: Array<Record<string, unknown>> } | { ok: false; error: string };
 

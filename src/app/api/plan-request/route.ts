@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 const PLACES: Record<string, string> = { "AST pricing page": "Plans page", "AST company page": "Company page" };
 
 /**
- * POST { plan, billing, from }: a signed-in person asks for a plan (decision 047).
+ * POST { plan, billing, from }: a signed-in person asks for a plan (decision 048).
  * Emails the owner at PLAN_REQUEST_TO, then a receipt to the account's own address, never to one
  * from the request. Each email goes out once a day for the same request.
  */

@@ -1,4 +1,4 @@
-# 047: Plan requests are emailed by AST, with a receipt
+# 048: Plan requests are emailed by AST, with a receipt
 
 Date: 2026-12-25. Matt asked for the plan request email to match AST's other emails, chose to send the person a receipt too, and ruled out paying Formspree for styling.
 
