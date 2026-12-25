@@ -48,7 +48,7 @@ export const PLANS: Plan[] = [
     cta: "I want Pro",
     features: [
       "Everything in Free",
-      "Every earnings change we publish (five companies so far)",
+      "Every earnings change we publish",
       "Your agent: the full archive",
       `${BRIEFS_PER_DAY} cited briefs a day`,
       "Your agent runs your saved filters",
@@ -75,7 +75,7 @@ export const PLANS: Plan[] = [
 export const ROWS: [string, string, string, string][] = [
   ["Feed, signals, companies", "Yes", "Yes", "Yes"],
   ["Watchlist and weekly digest", "Yes", "Yes", "Yes"],
-  ["Earnings changes, five companies so far", "One each", "All", "All"],
+  ["Earnings changes", "One per report", "All", "All"],
   ["Agent access (MCP and REST)", "Yes", "Yes", "Yes"],
   ["How far back your agent sees", `${RECENT_DAYS} days`, "All", "All"],
   ["Briefs a day", String(FREE_BRIEFS_PER_DAY), String(BRIEFS_PER_DAY), String(API_BRIEFS_PER_DAY)],
