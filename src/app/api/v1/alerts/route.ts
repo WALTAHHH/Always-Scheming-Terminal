@@ -74,7 +74,7 @@ export async function GET(request: NextRequest) {
   let query = (supabase as any)
     .from("alert_events")
     .select(
-      `id, signal_id, watchlist_id, entity_id, signal_type, score,
+      `id, signal_id, watchlist_id, entity_id, signal_type, score, source, segment,
        created_at, read_at, email_sent_at,
        signal:signals (
          id, summary, signal_type, investment_relevance_score, created_at,

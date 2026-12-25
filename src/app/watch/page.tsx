@@ -19,7 +19,7 @@ export default async function WatchPage({ searchParams }: { searchParams: Promis
 
   // Not awaited: the page shows at once, and the other period is ready before anyone asks for it.
   const load = (period: WatchDays): Promise<WatchReport | null> =>
-    loadWatchReport(createServerClient(), admin.userId, period).catch((e) => {
+    loadWatchReport(createServerClient(), admin.userId, period, Date.now(), { withSegments: true }).catch((e) => {
       console.error("[watch]", e);
       return null;
     });

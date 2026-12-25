@@ -159,3 +159,73 @@ describe("loadWatchReport", () => {
     expect(changes.map((c) => [c.id, c.seriousSince])).toEqual([["sig-a2", ago(3)], ["sig-m", null]]);
   });
 });
+
+describe("segment news", () => {
+  /** Answers each read by its table, and by the filter that tells the segment reads apart. */
+  function segmentDb({ follows = ["rblx"], prefs = { segments: ["Mobile-First / F2P Specialists"], watchlist_min_score: null } as object | null, fail = "" } = {}) {
+    const about = (id: string, entities: string[], over: object = {}, score = 0.7) => ({
+      ...signal(item(id, entities), "layoffs", score),
+      content: { ...item(id, entities, over), content_tags: entities.map((entity_id) => ({ dimension: "company", entity_id, value: entity_id })) },
+    });
+    const calls: unknown[][] = [];
+    const answer = (table: string, ops: unknown[][]): Result => {
+      if (table === fail) return { data: null, error: { message: "down" } };
+      const has = (...want: string[]) => ops.some((op) => want.every((w, i) => op[i] === w));
+      if (table === "watchlists") return ok(follows.map((entity_id) => ({ entity_id })));
+      if (table === "sources") return healthy;
+      if (table === "user_preferences") return ok(prefs ? [prefs] : []);
+      if (table === "entity_ownership") return ok([{ owner_id: "rblx", owned_id: "studio" }]);
+      if (table === "entities") return has("in", "segment")
+        ? ok(["rblx", "studio", "king", "zynga"].map((id) => ({ ...entity(id), segment: "Mobile-First / F2P" })))
+        : ok([entity("rblx"), entity("studio")]);
+      if (table === "content") return has("in", "id") ? ok([{ id: "new", sources: { name: "Src" } }]) : ok([]);
+      if (table === "signals" && has("gte")) return ok([
+        about("old", ["king"], { published_at: ago(8) }), about("late", ["zynga"], { published_at: ago(3), title: "Farm game maker cuts staff" }), about("new", ["king", "other"], { title: "Candy studio lays off hundreds" }),
+        about("mine", ["rblx", "king"], { title: "Joint venture winds down" }), about("owned", ["studio"]), about("elsewhere", ["other"]),
+      ]);
+      return ok([]);
+    };
+    return {
+      calls,
+      from(table: string) {
+        const ops: unknown[][] = [];
+        const q: object = new Proxy({}, {
+          get: (_, name: string) =>
+            name === "then"
+              ? (done: (v: unknown) => void) => done(answer(table, ops))
+              : (...args: unknown[]) => { ops.push([name, ...args]); calls.push([table, name, ...args]); return q; },
+        });
+        return q;
+      },
+    };
+  }
+  const load = (d: unknown, withSegments = true) => loadWatchReport(d, "me", 7, NOW, { withSegments });
+
+  it("lists events in followed segments, newest first, leaving out companies already covered", async () => {
+    const d = segmentDb();
+    const { segments } = await load(d);
+    expect(segments.map((e) => [e.change.id, e.companies, e.segment, e.change.source])).toEqual([
+      ["sig-new", ["KING"], "Mobile-First / F2P Specialists", "Src"], ["sig-late", ["ZYNGA"], "Mobile-First / F2P Specialists", null],
+    ]);
+    expect(d.calls).toContainEqual(["user_preferences", "eq", "user_id", "me"]);
+    expect(d.calls).toContainEqual(["entities", "in", "segment", ["Mobile-First / F2P"]]);
+    expect(d.calls).toContainEqual(["signals", "gte", "investment_relevance_score", 0.65]);
+  });
+
+  it("uses the reader's own alert setting, and works without any followed company", async () => {
+    const d = segmentDb({ follows: [], prefs: { segments: ["Mobile-First / F2P Specialists"], watchlist_min_score: 0.4 } });
+    expect((await load(d)).segments.map((e) => e.change.id)).toContain("sig-mine");
+    expect(d.calls).toContainEqual(["signals", "gte", "investment_relevance_score", 0.4]);
+  });
+
+  it("is empty without followed segments, and not read unless asked for", async () => {
+    expect((await load(segmentDb({ prefs: null }))).segments).toEqual([]);
+    const d = segmentDb();
+    expect((await load(d, false)).segments).toEqual([]);
+    expect(d.calls.some(([table]) => table === "user_preferences")).toBe(false);
+  });
+
+  it("fails rather than look empty when its reads fail", async () => {
+    await expect(load(segmentDb({ fail: "user_preferences" }))).rejects.toThrow("down");
+  });
+});
