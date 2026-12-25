@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Suspense, use, useEffect, useState } from "react";
 import { openCompanyDrawer } from "@/components/CompanyDrawer";
 import { SIGNAL_CHIP_BASE, getSignalChip } from "@/lib/chip-styles";
-import type { WatchChange, WatchedCompany, WatchReport, WatchStory } from "@/lib/company-watch";
+import type { SegmentEvent, WatchChange, WatchedCompany, WatchReport, WatchStory } from "@/lib/company-watch";
 import { MissedStory } from "./MissedStory";
 import { TestEmail } from "./TestEmail";
 
@@ -30,7 +30,7 @@ function LocalTime({ iso }: { iso: string }) {
   return <time dateTime={iso}>{text}</time>;
 }
 
-function Name({ company }: { company: WatchedCompany }) {
+function Name({ company }: { company: { name: string } }) {
   return (
     <button type="button" onClick={() => openCompanyDrawer(company.name)} className={`text-left font-semibold ${LINK}`}>
       {company.name}
@@ -123,6 +123,46 @@ function QuietRow({ company }: { company: WatchedCompany }) {
   );
 }
 
+const SEGMENT_EVENTS_SHOWN = 10;
+
+function SegmentRow({ event: { change, companies, segment } }: { event: SegmentEvent }) {
+  const { label, className } = chip(change.kind);
+  return (
+    <li className="border-t border-ast-border px-4 py-3 first:border-t-0">
+      <p className="mb-1 flex flex-wrap gap-x-2.5 text-[13px]">
+        {companies.map((name) => <Name key={name} company={{ name }} />)}
+        <span className="text-ast-muted">{segment}</span>
+      </p>
+      <StoryLink url={change.url ?? ""} className="text-sm leading-snug text-ast-text hover:text-ast-accent">{change.title}</StoryLink>
+      <p className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-ast-muted">
+        <span className={className}>{label}</span>
+        {change.source && <span>{change.source}</span>}
+        {change.reports > 1 && <span>{change.reports} reports</span>}
+        {change.date && <span>{day(change.date)}</span>}
+      </p>
+    </li>
+  );
+}
+
+function Segments({ events }: { events: SegmentEvent[] }) {
+  const more = events.slice(SEGMENT_EVENTS_SHOWN);
+  return (
+    <section aria-labelledby="segments" className="mt-7">
+      <h2 id="segments" className="text-[13px] font-semibold text-ast-accent">In segments you follow</h2>
+      <p className="mb-2.5 mt-1 text-xs text-ast-muted">High-scoring news about companies you don’t follow yourself. The bell may alert you to these too.</p>
+      <div className={CARD}>
+        <ul>{events.slice(0, SEGMENT_EVENTS_SHOWN).map((e) => <SegmentRow key={e.change.id} event={e} />)}</ul>
+        {more.length > 0 && (
+          <details className="border-t border-ast-border">
+            <summary className={SUMMARY}>{more.length} more</summary>
+            <ul className="border-t border-ast-border">{more.map((e) => <SegmentRow key={e.change.id} event={e} />)}</ul>
+          </details>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export type WatchDays = 7 | 30;
 type Loading = Promise<WatchReport | null>;
 const PERIODS: readonly WatchDays[] = [7, 30];
@@ -210,7 +250,7 @@ function Heading({ loading }: { loading: Loading }) {
 function Body({ loading }: { loading: Loading }) {
   const report = use(loading);
   if (!report) return null;
-  const { changed, quiet, stale, lastChecked } = report;
+  const { changed, quiet, segments, stale, lastChecked } = report;
   return (
     <>
       {stale && (
@@ -233,11 +273,15 @@ function Body({ loading }: { loading: Loading }) {
         </section>
       )}
 
-      {changed.length + quiet.length === 0 ? (
+      {changed.length + quiet.length === 0 && (
         <p className="mt-4 text-sm text-ast-muted">
           Follow companies in <Link href="/companies" className={LINK}>Markets</Link> and they show here.
         </p>
-      ) : (
+      )}
+
+      {segments.length > 0 && <Segments events={segments} />}
+
+      {changed.length + quiet.length + segments.length > 0 && (
         <div className="mt-8 flex flex-col items-start gap-2 border-t border-ast-border pt-4 [&>form]:w-full"><MissedStory /><TestEmail /></div>
       )}
     </>

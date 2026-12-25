@@ -24,7 +24,7 @@ const changed = {
 };
 const report = (over: Partial<WatchReport> = {}): WatchReport => ({
   since: "2026-12-17T06:00:00Z", until: "2026-12-24T06:00:00Z", lastChecked: "2026-12-24T05:00:00Z", stale: false,
-  sources: { total: 53, failing: 0 }, changed: [], quiet: [], ...over,
+  sources: { total: 53, failing: 0 }, changed: [], quiet: [], segments: [], ...over,
 });
 async function open(answer: WatchReport | Error, days?: string) {
   requireAdmin.mockResolvedValue({ userId: "me" });
@@ -48,7 +48,7 @@ describe("/watch", () => {
 
   it("reads both periods of the signed-in admin's own list, and opens on the one in the address", async () => {
     await open(report());
-    expect(loadWatchReport.mock.calls).toEqual([["db", "me", 7], ["db", "me", 30]]);
+    expect(loadWatchReport.mock.calls).toEqual([7, 30].map((days) => ["db", "me", days, expect.any(Number), { withSegments: true }]));
     expect(screen.getByText("You don’t follow any companies yet")).toBeTruthy();
     expect(screen.getByText("7 days").getAttribute("aria-pressed")).toBe("true");
     cleanup();
@@ -137,5 +137,23 @@ describe("/watch", () => {
     send.mockResolvedValue(Response.json({ sent: false }, { status: 502 }));
     fireEvent.click(screen.getByText("Send me a test of the morning email"));
     await screen.findByText(/did not send/);
+  });
+
+  it("lists segment news apart from the followed companies, ten at a time", async () => {
+    const event = (n: number) => ({
+      change: { ...changed.changes[0], id: `e${n}`, title: `Event ${n}`, url: `https://e.com/${n}`, via: null }, companies: ["Roblox"], segment: "Big Platforms",
+    });
+    await open(report({ quiet: [quiet], segments: Array.from({ length: 12 }, (_, i) => event(i + 1)) }));
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Nothing material for your 1 company");
+    const section = screen.getByRole("region", { name: "In segments you follow" });
+    expect(section.textContent).toContain("Big Platforms");
+    expect(screen.getByText("Event 1").getAttribute("href")).toBe("https://e.com/1");
+    expect(screen.getByText("Event 10").closest("details")).toBeNull();
+    expect(screen.getByText("Event 11").closest("details")!.textContent).toContain("2 more");
+    fireEvent.click(screen.getAllByText("Roblox")[0]);
+    expect(openCompanyDrawer).toHaveBeenCalledWith("Roblox");
+    cleanup();
+    await open(report({ quiet: [quiet] }));
+    expect(screen.queryByText("In segments you follow")).toBeNull();
   });
 });

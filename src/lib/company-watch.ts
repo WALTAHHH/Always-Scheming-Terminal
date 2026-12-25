@@ -7,8 +7,10 @@
  */
 import { groupByStory } from "@/lib/cluster";
 import type { FeedItem } from "@/lib/database.types";
+import { DEFAULT_WATCHLIST_MIN_SCORE } from "@/lib/alerts";
 import { isMissingTable } from "@/lib/earnings-comparisons";
 import { isMissingOwnershipTable } from "@/lib/ownership-server";
+import { displayIdForEntitySegment, entitySegmentsForUser } from "@/lib/segments";
 import { loadStorySizes, shapeSignals, SIGNAL_SELECT, type RawSignalRow } from "@/lib/signals-api";
 
 const DAY = 86_400_000;
@@ -59,6 +61,13 @@ export interface WatchedCompany {
   stories: WatchStory[];
 }
 
+/** An event about a company the reader does not follow, in a segment they do. */
+export interface SegmentEvent {
+  change: WatchChange;
+  companies: string[];
+  segment: string;
+}
+
 export interface WatchReport {
   since: string;
   until: string;
@@ -69,6 +78,8 @@ export interface WatchReport {
   sources: { total: number; failing: number };
   changed: WatchedCompany[];
   quiet: WatchedCompany[];
+  /** Newest first. Only with `withSegments`. */
+  segments: SegmentEvent[];
 }
 
 interface Entity {
@@ -106,6 +117,15 @@ function chunks<T>(list: T[]): T[][] {
 interface Control {
   owner_id: string;
   owned_id: string;
+}
+
+async function allPages<T>(what: string, read: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
+  const all: T[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const page = rows<T>(what, await read(from, from + PAGE - 1));
+    all.push(...page);
+    if (page.length < PAGE) return all;
+  }
 }
 
 /** Every current controlling stake: a small table, read whole so that depth costs no extra trips. */
@@ -182,6 +202,72 @@ async function loadSignals(db: Db, contentIds: string[]): Promise<RawSignalRow[]
   return reads.flatMap((r) => rows<RawSignalRow>("signals", r));
 }
 
+/**
+ * What the bell alerts on because of a followed segment: any signal scoring at
+ * least the reader's own alert setting, except about companies already covered.
+ */
+async function loadSegmentEvents(db: Db, userId: string, since: string, covered: Map<string, string>): Promise<SegmentEvent[]> {
+  const [prefs] = rows<{ segments: string[] | null; watchlist_min_score: number | null }>(
+    "preferences",
+    await db.from("user_preferences").select("segments, watchlist_min_score").eq("user_id", userId).limit(1)
+  );
+  const followed = [...entitySegmentsForUser(prefs?.segments)];
+  if (!followed.length) return [];
+
+  const [entityRows, signals] = await Promise.all([
+    allPages<{ id: string; canonical_name: string; segment: string }>("segment companies", (from, to) =>
+      db.from("entities").select("id, canonical_name, segment").in("segment", followed).order("id").range(from, to)
+    ),
+    // AST holds a signal only after its story is out, so this misses nothing published since.
+    allPages<RawSignalRow>("segment signals", (from, to) =>
+      db
+        .from("signals")
+        .select(SIGNAL_SELECT)
+        .gte("investment_relevance_score", prefs.watchlist_min_score ?? DEFAULT_WATCHLIST_MIN_SCORE)
+        .gte("created_at", since)
+        .order("id")
+        .range(from, to)
+    ),
+  ]);
+  const entities = new Map(entityRows.map((e) => [e.id, e]));
+  const companyIds = (s: RawSignalRow) => (s.content?.content_tags ?? []).flatMap((t) => (t.dimension === "company" && t.entity_id) || []);
+  const wanted = signals.filter((s) => {
+    const ids = companyIds(s);
+    const published = s.content?.published_at ?? s.created_at;
+    return Date.parse(published) >= Date.parse(since) && ids.some((id) => entities.has(id)) && !ids.some((id) => covered.has(id));
+  });
+
+  const contentIds = wanted.flatMap((s) => s.content?.id ?? []);
+  const [storySizes, sourceReads] = await Promise.all([
+    loadStorySizes(db, wanted),
+    Promise.all(chunks(contentIds).map((ids) => db.from("content").select("id, sources(name)").in("id", ids))),
+  ]);
+  const sourceOf = new Map(
+    sourceReads.flatMap((r) => rows<{ id: string; sources: { name: string } | null }>("segment sources", r)).map((c) => [c.id, c.sources?.name ?? null])
+  );
+  const rowOf = new Map(wanted.map((s) => [s.id, s]));
+  return shapeSignals(wanted, { storySizes }).map((s) => {
+    const row = rowOf.get(s.id)!;
+    const about = [...new Set(companyIds(row))].flatMap((id) => entities.get(id) ?? []);
+    return {
+      change: {
+        id: s.id,
+        kind: changeKind(s),
+        title: s.summary,
+        why: s.reasoning,
+        url: s.url,
+        source: sourceOf.get(row.content?.id ?? "") ?? null,
+        date: s.published_at,
+        reports: s.report_count,
+        via: null,
+        seriousSince: null,
+      },
+      companies: about.map((e) => e.canonical_name),
+      segment: displayIdForEntitySegment(about[0].segment) ?? about[0].segment,
+    };
+  });
+}
+
 interface ComparisonRow {
   id: string;
   ticker: string;
@@ -203,7 +289,7 @@ async function loadComparisons(db: Db, tickers: string[], since: string): Promis
 }
 
 /** Throws when a read fails, so a failure can never look like a quiet week. */
-export async function loadWatchReport(db: Db, userId: string, days: number, now: number = Date.now()): Promise<WatchReport> {
+export async function loadWatchReport(db: Db, userId: string, days: number, now: number = Date.now(), { withSegments = false } = {}): Promise<WatchReport> {
   const since = new Date(now - days * DAY).toISOString();
   const [watchlist, sourceRows, controls] = await Promise.all([
     db.from("watchlists").select("entity_id").eq("user_id", userId),
@@ -222,12 +308,15 @@ export async function loadWatchReport(db: Db, userId: string, days: number, now:
     sources: { total: sources.length, failing: sources.filter((s) => (s.consecutive_errors ?? 0) > 0).length },
     changed: [],
     quiet: [],
+    segments: [],
   };
-  if (!watchedIds.length) return report;
-
   const groupOf = groupCompanies(watchedIds, controls);
+  const segmentEvents = withSegments ? loadSegmentEvents(db, userId, since, groupOf) : Promise.resolve([]);
+  if (!watchedIds.length) return { ...report, segments: await segmentEvents };
+
   const entityIds = [...groupOf.keys()];
-  const [entityReads, items] = await Promise.all([
+  const [segments, entityReads, items] = await Promise.all([
+    segmentEvents,
     Promise.all(chunks(entityIds).map((ids) => db.from("entities").select("id, canonical_name, ticker").in("id", ids))),
     loadItems(db, entityIds, since),
   ]);
@@ -299,5 +388,5 @@ export async function loadWatchReport(db: Db, userId: string, days: number, now:
 
   ranked.sort((a, b) => b.top - a.top || a.company.name.localeCompare(b.company.name));
   for (const { company } of ranked) (company.changes.length ? report.changed : report.quiet).push(company);
-  return report;
+  return { ...report, segments };
 }

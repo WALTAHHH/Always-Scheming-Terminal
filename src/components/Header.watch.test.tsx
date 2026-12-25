@@ -25,3 +25,18 @@ describe("the bell's link to company watch", () => {
     if (links) expect(found[0].getAttribute("href")).toBe("/watch");
   });
 });
+
+describe("an alert in the bell", () => {
+  it.each([
+    [{ source: "segment", segment: "Major Asian Publishers" }, "Roblox (RBLX) · in Major Asian Publishers, a segment you follow ↗"],
+    [{ source: "segment", segment: null }, "Roblox (RBLX) · in a segment you follow ↗"],
+    [{ source: "watchlist", segment: null }, "Roblox (RBLX) · a company you follow ↗"],
+  ])("says why it was sent: %o", async (why, line) => {
+    const alert = { id: "a", signal: { summary: "Brands leave" }, entity: { canonical_name: "Roblox", ticker: "RBLX" }, ...why };
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ unread: 1, alerts: [alert] })));
+    render(<Header />);
+    fireEvent.click(screen.getByLabelText(/^Alerts/));
+    await waitFor(() => expect(screen.getByText("Brands leave")).toBeTruthy());
+    expect(screen.getByText(line)).toBeTruthy();
+  });
+});

@@ -29,6 +29,9 @@ interface AlertRow {
   id: string;
   created_at?: string | null;
   read_at?: string | null;
+  /** Why it was sent: "segment", with the segment's name, or a followed company. */
+  source?: string | null;
+  segment?: string | null;
   signal?: AlertSignal | AlertSignal[] | null;
   entity?: AlertEntity | AlertEntity[] | null;
 }
@@ -39,7 +42,7 @@ function firstOf<T>(value: T | T[] | null | undefined): T | null {
   return value ?? null;
 }
 
-function describeAlert(alert: AlertRow): { summary: string; url: string | null; entity: string | null } {
+function describeAlert(alert: AlertRow): { summary: string; url: string | null; entity: string | null; reason: string } {
   const signal = firstOf(alert.signal);
   const content = firstOf(signal?.content);
   const entity = firstOf(alert.entity);
@@ -52,6 +55,12 @@ function describeAlert(alert: AlertRow): { summary: string; url: string | null; 
     summary: signal?.summary || content?.title || "New signal alert",
     url: content?.url ?? null,
     entity: entityLabel,
+    reason:
+      alert.source !== "segment"
+        ? "a company you follow"
+        : alert.segment
+          ? `in ${alert.segment}, a segment you follow`
+          : "in a segment you follow",
   };
 }
 
@@ -323,7 +332,7 @@ export function Header() {
                           <p className="px-3 py-3 text-xs text-ast-muted">No unread alerts.</p>
                         ) : (
                           alerts.map((alert) => {
-                            const { summary, entity } = describeAlert(alert);
+                            const { summary, entity, reason } = describeAlert(alert);
                             return (
                               <button
                                 key={alert.id}
@@ -337,7 +346,7 @@ export function Header() {
                                     {summary}
                                   </span>
                                   <span className="block text-[10px] text-ast-muted mt-0.5">
-                                    {entity ? `${entity} · ` : ""}open ↗
+                                    {entity ? `${entity} · ` : ""}{reason} ↗
                                   </span>
                                 </span>
                               </button>
