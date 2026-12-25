@@ -9,7 +9,7 @@ const m = vi.hoisted(() => ({
   entities: [] as Array<Record<string, string>>,
 }));
 
-vi.mock("@/lib/api-auth", () => ({ requireApiKey: async () => ({ ok: true, keyId: "k", owner: m.owner }) }));
+vi.mock("@/lib/api-auth", () => ({ requireApiKey: async () => ({ ok: true, keyId: "k", owner: m.owner, limits: { recentOnly: m.owner === "public" } }) }));
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
     from: (table: string) => {

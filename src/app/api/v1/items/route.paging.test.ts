@@ -53,7 +53,7 @@ function splitAnd(s: string): string[] {
   return out;
 }
 
-vi.mock("@/lib/api-auth", () => ({ requireApiKey: async () => ({ ok: true, keyId: "k", owner: "o" }) }));
+vi.mock("@/lib/api-auth", () => ({ requireApiKey: async () => ({ ok: true, keyId: "k", owner: "o", limits: { recentOnly: false } }) }));
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
     from: () => {

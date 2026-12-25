@@ -4,9 +4,9 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { countMcpMessage } from "@/lib/analytics-server";
-import { requireMcpAccess } from "@/lib/api-auth";
+import { requireMcpAccess, type ApiAccess } from "@/lib/api-auth";
 import { isDemoKeyOwner } from "@/lib/api-keys-shared";
-import { BRIEF_LIMIT_ERROR, RECENT_ONLY_NOTICE, countBrief, hiddenRange, recentOnlyNotice, recentStart } from "@/lib/api-limits";
+import { RECENT_ONLY_NOTICE, SAVED_FILTERS_ERROR, briefLimitError, countBrief, hiddenRange, recentOnlyNotice, recentStart } from "@/lib/api-limits";
 import { answerBrief } from "@/lib/brief";
 import { isIsoDate } from "@/lib/api-params";
 import { listEntities } from "@/lib/entity-list";
@@ -96,10 +96,10 @@ function describeTool(name: Parameters<typeof toolInfo>[0]) {
 
 // ── Build MCP server with tools ───────────────────────────────────────────────
 
-function buildMcpServer(key: { keyId: string; owner: string }) {
+function buildMcpServer(key: ApiAccess) {
   const keyOwner = key.owner;
-  // The public demo key reads recent stories and signals only.
-  const recentOnly = isDemoKeyOwner(keyOwner);
+  // The public demo key, and a plan with that limit, read recent stories and signals only.
+  const { recentOnly } = key.limits;
   const notice = recentOnly ? RECENT_ONLY_NOTICE : undefined;
   /** The notice for signals, counting the older ones among the rows read. */
   const signalsNotice = (rows: RawSignalRow[], asked?: string) => {
@@ -208,7 +208,7 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
         if (min_importance != null) q = q.gte("importance_score", min_importance);
         return q;
       };
-      // What the demo key cannot see: counted for the notice, never returned.
+      // What a recent-only caller cannot see: counted for the notice, never returned.
       const hidden = recentOnly ? hiddenRange(askedFrom) : null;
       const [{ data, error }, older] = await Promise.all([
         filtered(
@@ -338,7 +338,7 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
       // Same rule as /api/v1/brief: the public demo key covers the free read
       // tools, not briefs, which spend on embeddings and Gemini.
       if (isDemoKeyOwner(keyOwner)) return errorResult(DEMO_KEY_BRIEF_ERROR);
-      if (!(await countBrief(key)).ok) return errorResult(BRIEF_LIMIT_ERROR);
+      if (!(await countBrief(key)).ok) return errorResult(briefLimitError(key.limits));
       const sb = makeSupabase();
       const result = await answerBrief(sb, { query, k: Math.min(limit, 20), date_from, entity });
       return result.ok ? textResult(result.answer) : errorResult(result.error);
@@ -357,6 +357,7 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
       if (!ownerUserId) {
         return textResult({ saved_filters: [], note: NO_ACCOUNT_NOTE });
       }
+      if (!key.limits.savedFilters) return errorResult(SAVED_FILTERS_ERROR);
       const saved = await listSavedFilters(makeSupabase(), ownerUserId);
       return textResult({
         saved_filters: saved,
@@ -379,6 +380,7 @@ function buildMcpServer(key: { keyId: string; owner: string }) {
     },
     async ({ filter, limit = 20, date_from, date_to }) => {
       if (!ownerUserId) return errorResult(NO_ACCOUNT_NOTE);
+      if (!key.limits.savedFilters) return errorResult(SAVED_FILTERS_ERROR);
       const sb = makeSupabase();
       const saved = await findSavedFilter(sb, ownerUserId, filter);
       if (!saved) {

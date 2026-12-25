@@ -1,21 +1,16 @@
-import { SELF_SERVE_RATE_LIMIT_RPM } from "@/lib/api-keys";
 import { RECENT_DAYS } from "@/lib/api-keys-shared";
-import { BRIEFS_PER_DAY, VISITOR_REQUESTS_PER_MINUTE } from "@/lib/api-limits";
+import { PLAN_LIMITS, type PlanId } from "@/lib/plan-limits";
 
 /**
  * What the /pricing page says (decision 026). The copy is final, but plans
- * are set up by hand, and today every account has the same agent limits
- * (decision 020). The one thing that follows the plan is earnings changes
- * (decision 031). Pro's numbers are read from the enforced limits; Free's and
- * API's are planned.
+ * are set up by hand. Agent limits are read from the ones the API enforces
+ * (decision 049); Free's start when FREE_LIMITS_ON is switched on. Earnings
+ * changes follow the plan too (decision 031).
  */
-const FREE_BRIEFS_PER_DAY = 3;
-const FREE_REQUESTS_PER_DAY = 100;
-const API_BRIEFS_PER_DAY = 250;
-const API_REQUESTS_PER_MINUTE = 300;
+const { free: FREE, pro: PRO, api: API } = PLAN_LIMITS;
 
 export interface Plan {
-  id: "free" | "pro" | "api";
+  id: PlanId;
   name: string;
   pitch: string;
   monthly: number;
@@ -37,7 +32,7 @@ export const PLANS: Plan[] = [
       "Company pages, watchlist and markets, with one earnings change per report",
       "Weekly email digest",
       `Your agent: the last ${RECENT_DAYS} days`,
-      `${FREE_BRIEFS_PER_DAY} briefs and ${FREE_REQUESTS_PER_DAY} requests a day`,
+      `${FREE.briefsPerDay} briefs and ${FREE.requestsPerDay} requests a day`,
     ],
   },
   {
@@ -51,9 +46,9 @@ export const PLANS: Plan[] = [
       "Everything in Free",
       "Every earnings change we publish",
       "Your agent: the full archive",
-      `${BRIEFS_PER_DAY} cited briefs a day`,
+      `${PRO.briefsPerDay} cited briefs a day`,
       "Your agent runs your saved filters",
-      `${SELF_SERVE_RATE_LIMIT_RPM} requests a minute`,
+      `${PRO.requestsPerMinute} requests a minute`,
     ],
   },
   {
@@ -66,8 +61,8 @@ export const PLANS: Plan[] = [
     features: [
       "Everything in Pro",
       "Use signals and scores in your own product",
-      `${API_BRIEFS_PER_DAY} briefs a day`,
-      `${API_REQUESTS_PER_MINUTE} requests a minute`,
+      `${API.briefsPerDay} briefs a day`,
+      `${API.requestsPerMinute} requests a minute`,
       "Email support",
     ],
   },
@@ -79,9 +74,9 @@ export const ROWS: [string, string, string, string][] = [
   ["Earnings changes", "One per report", "All", "All"],
   ["Agent access (MCP and REST)", "Yes", "Yes", "Yes"],
   ["How far back your agent sees", `${RECENT_DAYS} days`, "All", "All"],
-  ["Briefs a day", String(FREE_BRIEFS_PER_DAY), String(BRIEFS_PER_DAY), String(API_BRIEFS_PER_DAY)],
-  ["Requests a day", String(FREE_REQUESTS_PER_DAY), "No cap", "No cap"],
-  ["Requests a minute", String(VISITOR_REQUESTS_PER_MINUTE), String(SELF_SERVE_RATE_LIMIT_RPM), String(API_REQUESTS_PER_MINUTE)],
+  ["Briefs a day", String(FREE.briefsPerDay), String(PRO.briefsPerDay), String(API.briefsPerDay)],
+  ["Requests a day", String(FREE.requestsPerDay), "No cap", "No cap"],
+  ["Requests a minute", String(FREE.requestsPerMinute), String(PRO.requestsPerMinute), String(API.requestsPerMinute)],
   ["Saved filters for your agent", "No", "Yes", "Yes"],
   ["Use in your own product", "No", "No", "Yes"],
 ];

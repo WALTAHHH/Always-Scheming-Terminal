@@ -10,24 +10,28 @@ import { createHmac } from "crypto";
 import { NextResponse } from "next/server";
 import { userIdFromKeyOwner } from "./api-keys";
 import { RECENT_DAYS } from "./api-keys-shared";
+import { FREE_LIMITS_ON, PLAN_LIMITS, type PlanLimits } from "./plan-limits";
 import { getClientIP, rateLimit } from "./rate-limit";
 import { createServerClient } from "./supabase";
 
 /** Requests a minute for one visitor with no key or with the shared demo key. */
 export const VISITOR_REQUESTS_PER_MINUTE = 20;
-/** Briefs a day (UTC) for one account, across all its keys. */
-export const BRIEFS_PER_DAY = 50;
+/** Briefs a day (UTC) for one account on Pro, across all its keys. Other plans: PLAN_LIMITS. */
+export const BRIEFS_PER_DAY = PLAN_LIMITS.pro.briefsPerDay;
 
 const MINUTE = 60;
 const DAY = 24 * 60 * 60;
 
-export const RECENT_ONLY_NOTICE = `Limited to the last ${RECENT_DAYS} days. Use your own API key for older stories and signals.`;
+/** What lifts the recent-only limit: any key of your own, until Free accounts have it too. */
+const LIFTS_LIMIT = FREE_LIMITS_ON ? "a key from a Pro account" : "your own API key";
+
+export const RECENT_ONLY_NOTICE = `Limited to the last ${RECENT_DAYS} days. Use ${LIFTS_LIMIT} for older stories and signals.`;
 
 /** The notice, with how many older stories match when that is known. `atLeast`: more may exist than were read. */
 export function recentOnlyNotice(hidden: number, atLeast = false): string {
   if (hidden < 1) return RECENT_ONLY_NOTICE;
   const count = `${atLeast ? "At least " : ""}${hidden} older ${hidden === 1 ? "one matches" : "ones match"}`;
-  return `Limited to the last ${RECENT_DAYS} days. ${count} too: use your own API key to read ${hidden === 1 ? "it" : "them"}.`;
+  return `Limited to the last ${RECENT_DAYS} days. ${count} too: use ${LIFTS_LIMIT} to read ${hidden === 1 ? "it" : "them"}.`;
 }
 
 export type LimitResult = { ok: true } | { ok: false; retryAfter: number };
@@ -57,9 +61,14 @@ function secondsUntil(time: number): number {
   return Math.max(1, Math.ceil((time - Date.now()) / 1000));
 }
 
-/** One key's own requests a minute (api_keys.rate_limit_rpm). */
+/** One key's own requests a minute. */
 export function countKeyRequest(keyId: string, perMinute: number): Promise<LimitResult> {
   return countUse(`key:${keyId}`, MINUTE, perMinute);
+}
+
+/** An account's requests in a UTC day, across its keys and connected apps. */
+export function countAccountDay(userId: string, perDay: number): Promise<LimitResult> {
+  return countUse(`day:${userId}`, DAY, perDay);
 }
 
 /**
@@ -79,11 +88,15 @@ export function countVisitorRequest(request: Request): Promise<LimitResult> {
  * Briefs cost a model call. Counted by account, so a new key does not reset
  * the day; a key an admin made has no account and counts by itself.
  */
-export function countBrief(key: { keyId: string; owner: string }): Promise<LimitResult> {
-  return countUse(`brief:${userIdFromKeyOwner(key.owner) ?? key.keyId}`, DAY, BRIEFS_PER_DAY);
+export function countBrief(key: { keyId: string; owner: string; limits: Pick<PlanLimits, "briefsPerDay"> }): Promise<LimitResult> {
+  return countUse(`brief:${userIdFromKeyOwner(key.owner) ?? key.keyId}`, DAY, key.limits.briefsPerDay);
 }
 
-export const BRIEF_LIMIT_ERROR = `This account has used its ${BRIEFS_PER_DAY} briefs for today. The count resets at 00:00 UTC. News items and signals still work.`;
+export function briefLimitError(limits: Pick<PlanLimits, "briefsPerDay">): string {
+  return `This account has used its ${limits.briefsPerDay} briefs for today. The count resets at 00:00 UTC. News items and signals still work.`;
+}
+
+export const SAVED_FILTERS_ERROR = "Agents can use saved filters from a Pro account. In the feed they work on every plan.";
 
 export function tooManyRequests(error: string, retryAfter: number): NextResponse {
   return NextResponse.json({ error }, { status: 429, headers: { "Retry-After": String(retryAfter) } });

@@ -6,6 +6,7 @@ vi.mock("./supabase", () => ({ createServerClient: () => ({ rpc: m.rpc }) }));
 
 import { RECENT_DAYS } from "./api-keys-shared";
 import { SELF_SERVE_RATE_LIMIT_RPM } from "./api-keys";
+import { FREE_LIMITS_ON, PLAN_LIMITS } from "./plan-limits";
 import { BRIEFS_PER_DAY, VISITOR_REQUESTS_PER_MINUTE, countBrief, countKeyRequest, recentStart } from "./api-limits";
 
 beforeEach(() => {
@@ -24,11 +25,12 @@ describe("api limits", () => {
   it("counts briefs by account across its keys, and by key when there is no account", async () => {
     m.rpc.mockResolvedValue({ data: [{ allowed: true, reset_at: "2026-12-22T00:00:00Z" }], error: null });
     const user = "11111111-1111-1111-1111-111111111111";
-    await countBrief({ keyId: "a", owner: `user:${user}` });
-    await countBrief({ keyId: "b", owner: `user:${user}` });
-    await countBrief({ keyId: "c", owner: "admin made" });
+    await countBrief({ keyId: "a", owner: `user:${user}`, limits: PLAN_LIMITS.pro });
+    await countBrief({ keyId: "b", owner: `user:${user}`, limits: PLAN_LIMITS.api });
+    await countBrief({ keyId: "c", owner: "admin made", limits: PLAN_LIMITS.pro });
     expect(m.rpc.mock.calls.map((c) => c[1].p_bucket)).toEqual([`brief:${user}`, `brief:${user}`, "brief:c"]);
     expect(m.rpc.mock.calls[0][1]).toMatchObject({ p_window_seconds: 86400, p_limit: BRIEFS_PER_DAY });
+    expect(m.rpc.mock.calls[1][1].p_limit).toBe(PLAN_LIMITS.api.briefsPerDay);
   });
 
   it("starts at the cutoff unless the caller asks for a later date", () => {
@@ -47,6 +49,8 @@ describe("api limits", () => {
       expect(text).toContain(`${SELF_SERVE_RATE_LIMIT_RPM} requests a minute per key and ${BRIEFS_PER_DAY} briefs a day per account`);
       expect(text).toContain(`${VISITOR_REQUESTS_PER_MINUTE} requests a minute`);
       expect(text).toContain(`last ${RECENT_DAYS} days`);
+      // Free's own cap is public once it applies, and not before.
+      expect(text.includes(`${PLAN_LIMITS.free.requestsPerDay} requests a day`)).toBe(FREE_LIMITS_ON);
     }
   });
 });

@@ -3,7 +3,6 @@ import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { withApiAnalytics } from "@/lib/analytics-server";
 import { requireApiKey } from "@/lib/api-auth";
-import { isDemoKeyOwner } from "@/lib/api-keys-shared";
 import { hiddenRange, recentOnlyNotice, recentStart } from "@/lib/api-limits";
 import { parseIsoDate, parseLimit, parseScore, parseSignalType } from "@/lib/api-params";
 import { resolveCompany, unknownCompanyParam } from "@/lib/company-lookup";
@@ -61,7 +60,7 @@ async function handleGet(request: Request) {
   const minImportance = importanceParam.value;
   const cursor = cursorParam.value;
   const theme = themeParam.value;
-  const recentOnly = isDemoKeyOwner(auth.owner);
+  const recentOnly = auth.limits.recentOnly;
   const dateFrom = recentOnly ? recentStart(fromParam.value) : fromParam.value;
   const dateTo = toParam.value;
 

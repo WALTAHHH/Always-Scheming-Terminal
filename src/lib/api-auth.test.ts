@@ -6,7 +6,16 @@ const m = vi.hoisted(() => ({ hashes: new Set<string>(), lookedUp: [] as string[
   rpc: [] as Array<{ p_bucket: string; p_window_seconds: number; p_limit: number }>,
   allowed: true,
   userId: null as string | null,
+  plan: "pro" as "free" | "pro" | "api",
+  rpm: 60,
+  /** Buckets that are used up. */
+  full: null as RegExp | null,
 }));
+
+vi.mock("./entitlements", async () => {
+  const { PLAN_LIMITS } = await import("./plan-limits");
+  return { accountLimits: async () => PLAN_LIMITS[m.plan] };
+});
 
 vi.mock("./current-user", () => ({
   currentUserId: async () => {
@@ -19,7 +28,7 @@ vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
     rpc: async (_name: string, args: (typeof m.rpc)[number]) => {
       m.rpc.push(args);
-      return { data: [{ allowed: m.allowed, reset_at: new Date(Date.now() + 30_000).toISOString() }], error: null };
+      return { data: [{ allowed: m.allowed && !m.full?.test(args.p_bucket), reset_at: new Date(Date.now() + 30_000).toISOString() }], error: null };
     },
     from: () => {
       let hash = "";
@@ -39,7 +48,7 @@ vi.mock("@supabase/supabase-js", () => ({
         },
         single: async () =>
           m.hashes.has(hash)
-            ? { data: { id: "k1", owner: m.owner, scopes: [], rate_limit_rpm: 60 }, error: null }
+            ? { data: { id: "k1", owner: m.owner, scopes: [], rate_limit_rpm: m.rpm }, error: null }
             : { data: null, error: { code: "PGRST116" } },
         then: (resolve: (v: unknown) => void) => resolve({ data: null, error: null }),
       };
@@ -49,6 +58,7 @@ vi.mock("@supabase/supabase-js", () => ({
 }));
 
 import { requireApiKey, requireSignalAccess } from "./api-auth";
+import { PLAN_LIMITS, type PlanLimits } from "./plan-limits";
 import { withApiAnalytics } from "./analytics-server";
 import { NextResponse } from "next/server";
 
@@ -64,6 +74,9 @@ beforeEach(() => {
   m.rpc = [];
   m.allowed = true;
   m.userId = null;
+  m.plan = "pro";
+  m.rpm = 60;
+  m.full = null;
 });
 
 describe("requireApiKey", () => {
@@ -139,6 +152,56 @@ describe("request limits", () => {
     expect(((await requireSignalAccess(from("1.1.1.1", "Bearer ast_bad"))) as NextResponse).status).toBe(401);
     m.allowed = false;
     expect(((await requireSignalAccess(from("1.1.1.1"))) as NextResponse).status).toBe(429);
+  });
+});
+
+describe("limits by plan", () => {
+  const USER = "11111111-1111-1111-1111-111111111111";
+  const counts = () => m.rpc.map((r) => [r.p_bucket, r.p_window_seconds, r.p_limit]);
+  const minute = (perMinute: number) => ["key:k1", 60, perMinute];
+  const limitsOf = async () => ((await call("Bearer ast_good")) as { limits: PlanLimits }).limits;
+  beforeEach(() => {
+    m.owner = `user:${USER}`;
+  });
+
+  it("gives a key its account's plan, and caps the day on Free only", async () => {
+    for (const [plan, expected] of [
+      ["pro", [minute(60)]],
+      ["api", [minute(300)]],
+      ["free", [minute(20), [`day:${USER}`, 86400, 100]]],
+    ] as const) {
+      m.plan = plan;
+      m.rpc = [];
+      expect(await limitsOf()).toEqual(PLAN_LIMITS[plan]);
+      expect(counts(), plan).toEqual(expected);
+    }
+  });
+
+  it("stops a Free account at its day's cap, and does not count refused calls towards it", async () => {
+    m.plan = "free";
+    m.full = /^day:/;
+    const res = (await call("Bearer ast_good")) as NextResponse;
+    expect(res.status).toBe(429);
+    expect((await res.json()).error).toMatch(/100 requests for today/);
+    m.full = /^key:/;
+    m.rpc = [];
+    expect(((await call("Bearer ast_good")) as NextResponse).status).toBe(429);
+    expect(counts()).toEqual([minute(20)]);
+  });
+
+  it("keeps a number an admin set on the key, on any plan or none", async () => {
+    m.rpm = 120;
+    m.plan = "api";
+    expect(await limitsOf()).toEqual({ ...PLAN_LIMITS.api, requestsPerMinute: 120 });
+    m.owner = "Partner feed";
+    m.plan = "free";
+    expect(await limitsOf()).toEqual({ ...PLAN_LIMITS.pro, requestsPerMinute: 120 });
+  });
+
+  it("shows a recent-only plan recent signals", async () => {
+    m.plan = "free";
+    const request = new Request("http://x/api/v1/signals", { headers: { authorization: "Bearer ast_good" } });
+    expect(await requireSignalAccess(request)).toEqual({ ok: true, recentOnly: true });
   });
 });
 

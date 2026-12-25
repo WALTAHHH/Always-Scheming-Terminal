@@ -7,6 +7,8 @@ const m = vi.hoisted(() => ({
   allowance: { ok: true } as { ok: true } | { ok: false; retryAfter: number },
   counted: [] as unknown[],
   keyLookups: 0,
+  plan: "pro" as "free" | "pro" | "api",
+  dayAllowed: true,
 }));
 
 vi.mock("./mcp-oauth", async (original) => ({
@@ -24,11 +26,19 @@ vi.mock("./mcp-connections", async (original) => ({
 }));
 vi.mock("./api-limits", async (original) => ({
   ...(await original<typeof import("./api-limits")>()),
+  countAccountDay: async (...args: unknown[]) => {
+    m.counted.push(["day", ...args]);
+    return m.dayAllowed ? { ok: true } : { ok: false, retryAfter: 3600 };
+  },
   countKeyRequest: async (...args: unknown[]) => {
     m.counted.push(args);
     return m.allowance;
   },
 }));
+vi.mock("./entitlements", async () => {
+  const { PLAN_LIMITS } = await import("./plan-limits");
+  return { accountLimits: async () => PLAN_LIMITS[m.plan] };
+});
 vi.mock("./current-user", () => ({ currentUserId: async () => null }));
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => {
@@ -41,6 +51,7 @@ vi.mock("@supabase/supabase-js", () => ({
 }));
 
 import { requireApiKey, requireMcpAccess } from "./api-auth";
+import { PLAN_LIMITS } from "./plan-limits";
 
 const TOKEN = "ast_at_" + "c".repeat(64);
 const POINTER = 'resource_metadata="https://terminal.always-scheming.com/.well-known/oauth-protected-resource/api/mcp"';
@@ -54,14 +65,28 @@ beforeEach(() => {
   m.allowance = { ok: true };
   m.counted = [];
   m.keyLookups = 0;
+  m.plan = "pro";
+  m.dayAllowed = true;
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 describe("requireMcpAccess", () => {
   it("lets a connection act as its account, counted by account", async () => {
-    expect(await requireMcpAccess(request(`bearer ${TOKEN}`))).toEqual({ ok: true, keyId: "c1", owner: "user:u1" });
+    expect(await requireMcpAccess(request(`bearer ${TOKEN}`))).toEqual({ ok: true, keyId: "c1", owner: "user:u1", limits: PLAN_LIMITS.pro });
     expect(m.counted).toEqual([["mcp:u1", 60]]);
     expect(m.keyLookups).toBe(0);
+  });
+
+  it("counts a connection by its account's plan, with a day's cap on Free only", async () => {
+    m.plan = "api";
+    await requireMcpAccess(request(`Bearer ${TOKEN}`));
+    m.plan = "free";
+    await requireMcpAccess(request(`Bearer ${TOKEN}`));
+    expect(m.counted).toEqual([["mcp:u1", 300], ["mcp:u1", 20], ["day", "u1", 100]]);
+    m.dayAllowed = false;
+    const res = (await requireMcpAccess(request(`Bearer ${TOKEN}`))) as Response;
+    expect([res.status, res.headers.get("retry-after")]).toEqual([429, "3600"]);
+    expect((await res.json()).error).toMatch(/100 requests for today/);
   });
 
   it("answers an ended connection with a 401 that points at sign-in", async () => {

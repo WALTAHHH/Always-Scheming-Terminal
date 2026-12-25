@@ -4,7 +4,7 @@ import type { Database } from '@/lib/database.types';
 import { withApiAnalytics } from '@/lib/analytics-server';
 import { requireApiKey } from '@/lib/api-auth';
 import { isDemoKeyOwner } from '@/lib/api-keys-shared';
-import { BRIEF_LIMIT_ERROR, countBrief, tooManyRequests } from '@/lib/api-limits';
+import { briefLimitError, countBrief, tooManyRequests } from '@/lib/api-limits';
 import { isIsoDate, unknownParam } from '@/lib/api-params';
 import { answerBrief } from '@/lib/brief';
 
@@ -55,7 +55,7 @@ async function handlePost(request: Request) {
 
   // Counted once the request is valid and before anything is spent.
   const allowance = await countBrief(auth);
-  if (!allowance.ok) return tooManyRequests(BRIEF_LIMIT_ERROR, allowance.retryAfter);
+  if (!allowance.ok) return tooManyRequests(briefLimitError(auth.limits), allowance.retryAfter);
 
   const supabase = createClient<Database>(supabaseUrl, supabaseKey);
   const k = Math.min(limit, 20);

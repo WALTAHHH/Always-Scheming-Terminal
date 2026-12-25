@@ -3,17 +3,22 @@ import type { Database } from "./database.types";
 import { NextResponse, after } from "next/server";
 import { createHash } from "crypto";
 import { noteApiCaller } from "./analytics-server";
-import { SELF_SERVE_RATE_LIMIT_RPM, ownerForUser } from "./api-keys";
+import { SELF_SERVE_RATE_LIMIT_RPM, ownerForUser, userIdFromKeyOwner } from "./api-keys";
 import { isDemoKeyOwner } from "./api-keys-shared";
-import { VISITOR_REQUESTS_PER_MINUTE, countKeyRequest, countVisitorRequest, tooManyRequests } from "./api-limits";
+import { VISITOR_REQUESTS_PER_MINUTE, countAccountDay, countKeyRequest, countVisitorRequest, tooManyRequests } from "./api-limits";
 import { currentUserId } from "./current-user";
+import { accountLimits } from "./entitlements";
 import { checkAccessToken, isAccessToken } from "./mcp-connections";
 import { MCP_SIGN_IN_STAGE, RESOURCE_METADATA_URL } from "./mcp-oauth";
+import { PLAN_LIMITS, type PlanLimits } from "./plan-limits";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 
 type ApiKeyRow = { id: string; owner: string; scopes: string[]; rate_limit_rpm: number };
+
+/** A caller let in. `limits` is what its account's plan allows (decision 049). */
+export type ApiAccess = { ok: true; keyId: string; owner: string; limits: PlanLimits };
 
 const SITE = "https://terminal.always-scheming.com";
 
@@ -40,15 +45,50 @@ export function unauthorized(error: string, code: "invalid_request" | "invalid_t
 
 const VISITOR_ERROR = `Without your own key you can make ${VISITOR_REQUESTS_PER_MINUTE} requests a minute. Wait for the Retry-After seconds, then go on.`;
 
+/** The demo key, shared by everyone: recent stories only, and no briefs. */
+const DEMO_LIMITS: PlanLimits = {
+  requestsPerMinute: VISITOR_REQUESTS_PER_MINUTE,
+  requestsPerDay: null,
+  briefsPerDay: 0,
+  recentOnly: true,
+  savedFilters: false,
+};
+
+/**
+ * What a key may do: its account's plan, except that a requests-a-minute
+ * number an admin set on the key itself wins. A key an admin made has no
+ * account; it gets Pro's limits with its own number.
+ */
+async function limitsForKey(apiKey: ApiKeyRow): Promise<PlanLimits> {
+  if (isDemoKeyOwner(apiKey.owner)) return DEMO_LIMITS;
+  const userId = userIdFromKeyOwner(apiKey.owner);
+  if (!userId) return { ...PLAN_LIMITS.pro, requestsPerMinute: apiKey.rate_limit_rpm };
+  const limits = await accountLimits(userId);
+  const setByHand = apiKey.rate_limit_rpm !== SELF_SERVE_RATE_LIMIT_RPM;
+  return setByHand ? { ...limits, requestsPerMinute: apiKey.rate_limit_rpm } : limits;
+}
+
+/** The 429 for an account past its plan's requests for the day, or null when it may go on. */
+async function overDailyLimit(userId: string | null, limits: PlanLimits): Promise<NextResponse | null> {
+  if (!userId || limits.requestsPerDay === null) return null;
+  const day = await countAccountDay(userId, limits.requestsPerDay);
+  if (day.ok) return null;
+  return tooManyRequests(
+    `This account has used its ${limits.requestsPerDay} requests for today. The count resets at 00:00 UTC.`,
+    day.retryAfter
+  );
+}
+
 /**
  * Validate Bearer token from Authorization header against api_keys table.
- * Returns { ok: true, keyId, owner } on success, or a NextResponse 401/429/503 on failure.
- * Each call counts against the key's requests a minute; the shared demo key
- * counts per visitor instead (decision 020).
+ * Returns { ok: true, keyId, owner, limits } on success, or a NextResponse 401/429/503 on failure.
+ * Each call counts against the key's requests a minute and its account's
+ * requests a day, if its plan has a cap; the shared demo key counts per
+ * visitor instead (decision 020).
  */
 export async function requireApiKey(
   request: Request
-): Promise<{ ok: true; keyId: string; owner: string } | NextResponse> {
+): Promise<ApiAccess | NextResponse> {
   // The scheme is case-insensitive (RFC 7235), so "bearer" works too.
   const match = /^bearer\s+(\S+)\s*$/i.exec(request.headers.get("authorization") ?? "");
   if (!match) {
@@ -80,15 +120,19 @@ export async function requireApiKey(
   }
 
   const demo = isDemoKeyOwner(apiKey.owner);
-  const limit = demo ? await countVisitorRequest(request) : await countKeyRequest(apiKey.id, apiKey.rate_limit_rpm);
+  const limits = await limitsForKey(apiKey);
+  const limit = demo ? await countVisitorRequest(request) : await countKeyRequest(apiKey.id, limits.requestsPerMinute);
   if (!limit.ok) {
     return tooManyRequests(
       demo
         ? `${VISITOR_ERROR} Your own key allows more.`
-        : `This key allows ${apiKey.rate_limit_rpm} requests a minute. Wait for the Retry-After seconds, then go on.`,
+        : `This key allows ${limits.requestsPerMinute} requests a minute. Wait for the Retry-After seconds, then go on.`,
       limit.retryAfter
     );
   }
+
+  const dayRefusal = await overDailyLimit(userIdFromKeyOwner(apiKey.owner), limits);
+  if (dayRefusal) return dayRefusal;
 
   // Record last_used_at after the response is sent. A bare un-awaited
   // promise was dropped when the serverless function froze, so the column
@@ -113,7 +157,7 @@ export async function requireApiKey(
   }
 
   noteApiCaller(request, { keyId: apiKey.id, owner: apiKey.owner });
-  return { ok: true, keyId: apiKey.id, owner: apiKey.owner };
+  return { ok: true, keyId: apiKey.id, owner: apiKey.owner, limits };
 }
 
 /**
@@ -123,7 +167,7 @@ export async function requireApiKey(
  */
 export async function requireMcpAccess(
   request: Request
-): Promise<{ ok: true; keyId: string; owner: string } | NextResponse> {
+): Promise<ApiAccess | NextResponse> {
   const token = /^bearer\s+(\S+)\s*$/i.exec(request.headers.get("authorization") ?? "")?.[1];
   if (MCP_SIGN_IN_STAGE === "off" || !token || !isAccessToken(token)) {
     const auth = await requireApiKey(request);
@@ -141,14 +185,17 @@ export async function requireMcpAccess(
     return withSignInPointer(unauthorized("This connection has expired or was disconnected.", "invalid_token"));
   }
   // Counted by account, so connecting again does not add to the allowance.
-  const limit = await countKeyRequest(`mcp:${connection.userId}`, SELF_SERVE_RATE_LIMIT_RPM);
+  const limits = await accountLimits(connection.userId);
+  const limit = await countKeyRequest(`mcp:${connection.userId}`, limits.requestsPerMinute);
   if (!limit.ok) {
     return tooManyRequests(
-      `Connected apps allow ${SELF_SERVE_RATE_LIMIT_RPM} requests a minute. Wait for the Retry-After seconds, then go on.`,
+      `Connected apps allow ${limits.requestsPerMinute} requests a minute. Wait for the Retry-After seconds, then go on.`,
       limit.retryAfter
     );
   }
-  return { ok: true, keyId: connection.connectionId, owner: ownerForUser(connection.userId) };
+  const dayRefusal = await overDailyLimit(connection.userId, limits);
+  if (dayRefusal) return dayRefusal;
+  return { ok: true, keyId: connection.connectionId, owner: ownerForUser(connection.userId), limits };
 }
 
 /** Tells an app where sign-in is described (RFC 9728). Claude and ChatGPT start from this. */
@@ -163,14 +210,14 @@ function withSignInPointer(response: NextResponse): NextResponse {
 /**
  * Who may read signals, and how far back. A key is checked like anywhere else.
  * Without one, a signed-in reader (the web app's signals panel) sees all of
- * them; anyone else, and the demo key, sees recent ones only.
+ * them; anyone else, the demo key, and a plan with that limit see recent ones only.
  */
 export async function requireSignalAccess(
   request: Request
 ): Promise<{ ok: true; recentOnly: boolean } | NextResponse> {
   if (request.headers.has("authorization")) {
     const auth = await requireApiKey(request);
-    return auth instanceof NextResponse ? auth : { ok: true, recentOnly: isDemoKeyOwner(auth.owner) };
+    return auth instanceof NextResponse ? auth : { ok: true, recentOnly: auth.limits.recentOnly };
   }
   // A failed session check means signed out, never full access.
   if (await currentUserId().catch(() => null)) return { ok: true, recentOnly: false };

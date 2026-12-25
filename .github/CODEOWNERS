@@ -12,6 +12,8 @@
 /src/lib/api-limits.ts        @WALTAHHH
 /src/lib/api-keys-shared.ts   @WALTAHHH
 /src/lib/cron-auth.ts         @WALTAHHH
+/src/lib/entitlements.ts      @WALTAHHH
+/src/lib/plan-limits.ts       @WALTAHHH
 /src/lib/mcp-oauth.ts         @WALTAHHH
 /src/lib/mcp-authorize.ts     @WALTAHHH
 /src/lib/mcp-connections.ts   @WALTAHHH
