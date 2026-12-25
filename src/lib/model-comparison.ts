@@ -6,29 +6,28 @@
  * The live functions are called as they are. Only their fetch is swapped, by
  * one that sends the request to the chosen model and counts time and tokens.
  */
-import { BRIEF_MODEL, findBriefArticles, synthesizeBrief } from "./brief";
+import { BRIEF_MODEL, BriefSearchError, findBriefArticles, synthesizeBrief } from "./brief";
+import { FLASH_LITE_2_5, generationConfig, HELIUM } from "./gemini-models";
 import { loadCompanyContext, scoreArticle, SCORING_MODEL, type ScoringDb } from "./signal-scoring";
-import { tagItemWithAIDetailed, type CustomTaxonomy } from "./tagger";
+import { TAG_MODEL, tagItemWithAIDetailed, type CustomTaxonomy } from "./tagger";
 
-export const LIVE_MODEL = SCORING_MODEL;
 export const COMPARE_MODELS = [
-  LIVE_MODEL,
+  FLASH_LITE_2_5,
   "gemini-3.1-flash-lite",
   "gemini-3.5-flash-lite",
   "gemini-3.8-flash",
-  "gemini-helium",
+  HELIUM,
 ] as const;
 export type CompareModel = (typeof COMPARE_MODELS)[number];
 export const COMPARE_TASKS = ["scores", "tags", "briefs"] as const;
 export type CompareTask = (typeof COMPARE_TASKS)[number];
+export const LIVE_MODELS: Record<CompareTask, string> = { scores: SCORING_MODEL, tags: TAG_MODEL, briefs: BRIEF_MODEL };
 export const THINKING_LEVELS = ["minimal", "low"] as const;
 export type ThinkingLevel = (typeof THINKING_LEVELS)[number];
 
 const STORIES = 60;
 const CONCURRENCY = 5;
-/** Room for thinking, which newer models count against the answer's limit. */
-const NEWER_MODEL_OUTPUT_TOKENS = 2_000;
-/** Briefs have no limit of their own, and one stuck call would lose the whole run. */
+/** Ends any call its task has not, so one stuck call cannot lose the whole run. */
 const CALL_TIMEOUT_MS = 60_000;
 
 /** Questions of the kinds a brief must handle: current, broad, one company, and two AST cannot answer. */
@@ -72,12 +71,11 @@ export interface Usage {
 }
 
 /**
- * Sends the live requests to `model` and records each call. The live model's
- * request goes out unchanged. A newer model's `generationConfig` is replaced:
- * a thinking level and a higher output limit, and no `temperature: 0`, which
- * Google advises against for them, so their answers can vary between runs.
+ * Sends the live requests to `model` and records each call. When `model` is
+ * the live one for the task, the request goes out unchanged; otherwise it gets
+ * the settings that model needs (gemini-models.ts).
  */
-export function callsToModel(model: CompareModel, thinking: ThinkingLevel, apiKey: string, fetchImpl: typeof fetch = fetch) {
+export function callsToModel(live: string, model: CompareModel, thinking: ThinkingLevel, apiKey: string, fetchImpl: typeof fetch = fetch) {
   const calls: { started: number; ended: number | null; finished: boolean; finish: string | null; empty: boolean }[] = [];
   const total = { input: 0, output: 0, withoutUsage: 0 };
   let firstError: string | null = null;
@@ -88,13 +86,9 @@ export function callsToModel(model: CompareModel, thinking: ThinkingLevel, apiKe
     let call: (typeof calls)[number] | null = null;
     const send: typeof fetch = async (url, init) => {
       let body = init?.body;
-      if (model !== LIVE_MODEL) {
+      if (model !== live) {
         const request = JSON.parse(String(body));
-        const hadLimit = request.generationConfig?.maxOutputTokens !== undefined;
-        request.generationConfig = {
-          thinkingConfig: { thinkingLevel: thinking },
-          ...(hadLimit ? { maxOutputTokens: NEWER_MODEL_OUTPUT_TOKENS } : {}),
-        };
+        request.generationConfig = generationConfig(model, { short: request.generationConfig?.maxOutputTokens !== undefined, thinking });
         body = JSON.stringify(request);
       }
       const limit = AbortSignal.timeout(CALL_TIMEOUT_MS);
@@ -190,13 +184,15 @@ export interface CompareOptions {
 
 export async function runModelComparison(db: ScoringDb, options: CompareOptions) {
   const { task, model, thinking, before, apiKey, custom, fetchImpl } = options;
-  const calls = callsToModel(model, thinking, apiKey, fetchImpl);
+  const live = LIVE_MODELS[task];
+  const calls = callsToModel(live, model, thinking, apiKey, fetchImpl);
   const result = <T>(rows: T[], warning: string | null = null) => ({
     task,
     model,
-    thinking: model === LIVE_MODEL ? null : thinking,
+    // Not sent to the live model or the one that has no thinking level.
+    thinking: model === live || model === FLASH_LITE_2_5 ? null : thinking,
     before,
-    live_model: task === "briefs" ? BRIEF_MODEL : LIVE_MODEL,
+    live_model: live,
     warning,
     usage: calls.usage(),
     rows,
@@ -204,13 +200,17 @@ export async function runModelComparison(db: ScoringDb, options: CompareOptions)
 
   if (task === "briefs") {
     const rows = await mapLimited(BRIEF_QUESTIONS, async (query) => {
-      const found = await findBriefArticles(db as Parameters<typeof findBriefArticles>[0], { query, k: 8 });
+      const found = await findBriefArticles(db as Parameters<typeof findBriefArticles>[0], { query, k: 8 }).catch((err) => {
+        if (err instanceof BriefSearchError) return err;
+        throw err;
+      });
+      if (found instanceof BriefSearchError) {
+        return { query, sources: [], status: null, text: null, error: found.message, call: null };
+      }
       const articles = found.articles.filter((a) => !a.published_at || Date.parse(a.published_at) < Date.parse(before));
       const row = {
         query,
         sources: articles.map((a) => ({ id: a.id, title: a.title })),
-        // False when the question could not be embedded and the newest stories were used instead.
-        matched_by_meaning: found.articles.every((a) => typeof a.similarity === "number"),
       };
       if (articles.length === 0) return { ...row, status: found.miss ?? "no_match", text: null, error: null, call: null };
       const sender = calls.forRow();

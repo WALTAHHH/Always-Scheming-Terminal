@@ -7,6 +7,7 @@
  * the Gemini call, company context from resolved company tags, and the
  * threshold below which no signal is stored. Decision 010 explains the choices.
  */
+import { generationConfig, HELIUM } from "./gemini-models";
 import {
   buildSignalPrompt,
   parseScoredSignal,
@@ -25,7 +26,7 @@ export const SCORING_VERSION = "rubric-v2";
  */
 export const SIGNAL_MIN_SCORE = 0.4;
 
-export const SCORING_MODEL = "gemini-2.5-flash-lite";
+export const SCORING_MODEL = HELIUM;
 const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${SCORING_MODEL}:generateContent`;
 
 /** Minimal query surface, so tests can pass a stub. */
@@ -64,7 +65,7 @@ export async function scoreArticle(
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0, maxOutputTokens: 400 },
+        generationConfig: generationConfig(SCORING_MODEL, { short: true }),
       }),
       signal: controller.signal,
     });

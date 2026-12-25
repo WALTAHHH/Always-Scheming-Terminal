@@ -1,3 +1,4 @@
+import { FLASH_LITE_2_5, generationConfig } from "./gemini-models";
 import { isStoreDeal } from './store-deal';
 import { createWordBoundaryRegex } from './utils';
 
@@ -359,6 +360,7 @@ export function tagItem(
 }
 
 
+export const TAG_MODEL = FLASH_LITE_2_5;
 const AI_TIMEOUT_MS = 4000;
 
 /**
@@ -582,13 +584,13 @@ export async function tagItemWithAIDetailed(
 
   const call = async (): Promise<AITagResult> => {
     const response = await fetchImpl(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${apiKey}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${TAG_MODEL}:generateContent?key=${apiKey}`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0, maxOutputTokens: 400 },
+          generationConfig: generationConfig(TAG_MODEL, { short: true }),
         }),
       }
     );

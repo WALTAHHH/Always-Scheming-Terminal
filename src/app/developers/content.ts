@@ -179,7 +179,7 @@ export const ERRORS: { status: string; meaning: string }[] = [
   { status: "404", meaning: "Nothing with that id or name, or no such endpoint." },
   { status: "429", meaning: "Too many requests or briefs. The Retry-After header says how many seconds to wait." },
   { status: "500", meaning: "Something failed on our side. Try again later." },
-  { status: "502, 503", meaning: "The language model behind briefs failed or is unavailable. You get an error, never a made-up answer." },
+  { status: "502, 503", meaning: "The language model or the story search behind briefs failed or is unavailable. You get an error, never a made-up answer." },
 ];
 
 function maxLimit(path: "/signals" | "/items"): number {

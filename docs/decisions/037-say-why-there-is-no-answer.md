@@ -20,9 +20,12 @@ Since decision 024 a brief with no close sources gave one message for every case
 ## Consequences
 - An empty brief costs one or two more searches, no more model calls. It still counts toward the 50 a day.
 - `not_answered` depends on the model following the instruction. If it does not, the status is `answered` and the text still says what is missing.
-- When the question cannot be embedded, there is no second search.
+- When the question cannot be embedded, the brief is an error (since 2026-12-25, below).
 
 ## After the first live test (2026-12-24)
 Ten questions on the live site got the expected status, with two weak spots, both changed:
 - A question with two parts, one of them answered, came back `not_answered`. The model now always opens with one of three words, and `partly_answered` is a status of its own.
 - A question about Ubisoft filtered to Nintendo said only that it was not answered. For `not_answered` with a filter, the search now runs once more without the filters, and stories closer to the question than any source go in `closest`.
+
+## A failed search is not an empty one (2026-12-25)
+In a test of eight brief questions, five that AST covers came back as `no_match` in one run and were answered in the next. A failed search fell back to the newest items, the similarity cutoff then dropped them all, and the brief said AST had nothing. A failed search is now tried once more and then reported as an error (REST 503). So is a question that cannot be embedded, and nothing falls back to the newest items any more. The likely cause is a database timeout when several searches run at once; that part is not fixed.

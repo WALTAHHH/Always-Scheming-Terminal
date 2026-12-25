@@ -38,6 +38,7 @@ Append-only. One dated line per decision, newest last.
 2026-12-24  Store deals ("$20 off") are not signals: "no one cares about sales". Sales figures still count. See decisions/041.  (answered)
 2026-12-24  The plans page reads as final and live, with no "not on sale yet" notes. There is still no checkout: the buttons ask for a plan and it is set up by email. See decisions/026.  (answered)
 2026-12-25  Build the next-morning email about serious news as a trial sent only to Matt. Offering it to users needs a separate yes. See decisions/045.  (answered)
+2026-12-25  Scoring and briefs move to Google's Helium model, about $0.50 a month; tagging stays on the current one. See decisions/046.  (answered)
 2026-12-25  Plan requests are emailed in AST's own style, to Matt and as a receipt to the person who asked. No paid Formspree plan. See decisions/048.  (answered)
 2026-12-25  By the time AST stops being invite only, people pay on their own through a checkout, without waiting for an email.  (answered)
 2026-12-25  Company watch also shows news from followed segments, in its own section, and the bell says why each alert was sent. The morning email stays on followed companies. See decisions/050.  (answered)
