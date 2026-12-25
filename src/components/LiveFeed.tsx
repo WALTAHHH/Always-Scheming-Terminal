@@ -29,6 +29,8 @@ interface LiveFeedProps {
   initialItems: FeedItem[];
   initialHasMore: boolean;
   sources: { name: string }[];
+  /** Built-in tag names the filter should not list (renamed or turned off in Admin > Tags). */
+  hiddenTags?: { theme: string[]; category: string[] };
 }
 
 const POLL_INTERVAL = 60_000;
@@ -146,7 +148,7 @@ function useIsMobile() {
   return isMobile;
 }
 
-export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProps) {
+export function LiveFeed({ initialItems, initialHasMore, sources, hiddenTags }: LiveFeedProps) {
   const [items, setItems] = useState<FeedItem[]>(initialItems);
   const [hasMore, setHasMore] = useState(initialHasMore);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -562,6 +564,7 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
         <Feed
           items={items}
           sources={sources}
+          hiddenTags={hiddenTags}
           hasMore={hasMore}
           loadingMore={loadingMore}
           loadMoreError={loadMoreError}
@@ -586,7 +589,7 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
         />
       ),
     },
-  ], [items, sources, hasMore, loadingMore, loadMore, requestedFilter, filters, segmentsDefaultApplied, interestsDefaultApplied, handleFiltersChange, dismissSegmentsDefault, dismissInterestsDefault]);
+  ], [items, sources, hiddenTags, hasMore, loadingMore, loadMore, requestedFilter, filters, segmentsDefaultApplied, interestsDefaultApplied, handleFiltersChange, dismissSegmentsDefault, dismissInterestsDefault]);
 
   // Mobile view
   if (isMobile) {
@@ -625,6 +628,7 @@ export function LiveFeed({ initialItems, initialHasMore, sources }: LiveFeedProp
             <Feed
               items={items}
               sources={sources}
+              hiddenTags={hiddenTags}
               hasMore={hasMore}
               loadingMore={loadingMore}
               loadMoreError={loadMoreError}

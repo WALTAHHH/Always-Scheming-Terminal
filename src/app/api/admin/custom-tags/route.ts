@@ -3,6 +3,10 @@ import { requireAdmin } from "@/lib/admin-auth";
 import { createServerClient } from "@/lib/supabase";
 import {
   applyTaxonomyToItems,
+  builtinMeaning,
+  builtinViews,
+  BUILTIN_TAGS,
+  LOCKED_BUILTINS,
   clearTaxonomyCache,
   getActiveTaxonomy,
   isCustomTagDimension,
@@ -12,28 +16,52 @@ import {
   normalizeSlug,
   tagNameProblem,
   MAX_APPLY_ITEMS,
+  type CustomTag,
+  type CustomTagDimension,
 } from "@/lib/custom-tags";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 /**
- * Tags added in Admin > Tags (decision 040). Admin only.
- * GET: every added and dismissed tag, with how many items carry each.
+ * Tags added in Admin > Tags (decision 040), and changes to built-in tags
+ * (decision 043). Admin only.
+ * GET: every added and dismissed tag and every built-in tag, with how many
+ *   items carry each. `builtinsEditable` is false until migration 045 runs.
  * POST { dimension, slug, meaning, item_ids? }: add a tag (reusing a dismissed
  *   row of the same name), then re-tag item_ids so they can get it now.
  * POST { action: "dismiss", dimension, slug, meaning }: remember a rejected
  *   suggestion so it is not proposed again.
- * PATCH { id, slug?, meaning? }: rename (every item follows) or reword.
- * DELETE ?id=: remove the tag from every item and forget it.
+ * PATCH { id, slug?, meaning?, status? }: rename (every item follows),
+ *   reword, or turn a built-in tag off or back on. A built-in tag with no row
+ *   yet is named by { dimension, builtin } instead of id. Signal categories
+ *   can only be reworded.
+ * DELETE ?id=: remove an added tag from every item and forget it; for a
+ *   built-in tag, take it off every item and turn it off.
  */
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MISSING = "The tags table is missing. Run migration 044.";
+const MISSING_045 = "Editing built-in tags needs migration 045.";
+const LOCKED = "Signals are built from this category, so it can be reworded but not renamed or turned off.";
+
+/** Postgres "undefined column": the builtin column, before 045 runs. */
+const isMissingColumn = (error: { code?: string } | null | undefined) => error?.code === "42703";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function countItems(db: any, dimension: string, slug: string): Promise<number> {
+  const { count } = await db
+    .from("content_tags")
+    .select("content_id", { count: "exact", head: true })
+    .eq("dimension", dimension)
+    .eq("value", slug);
+  return count ?? 0;
+}
 
 function failed(error: { code?: string; message: string }) {
   if (isMissingTable(error)) return bad(MISSING, 503);
+  if (isMissingColumn(error)) return bad(MISSING_045, 503);
   if (error.code === "23505") return bad("That name is already used", 409);
   console.error("[custom-tags]", error.message);
   return bad("The database refused that", 500);
@@ -44,20 +72,21 @@ export async function GET() {
   if (auth instanceof NextResponse) return auth;
   const db = createServerClient();
   const { tags, missing, error } = await loadCustomTags(db);
-  if (missing) return NextResponse.json({ tags: [], missing: true });
+  if (missing) return NextResponse.json({ tags: [], builtins: [], missing: true, builtinsEditable: false });
   if (error) return bad("Could not read the added tags", 500);
-  const counts = await Promise.all(
-    tags.map(async (t) => {
-      if (t.status !== "active") return 0;
-      const { count } = await db
-        .from("content_tags")
-        .select("content_id", { count: "exact", head: true })
-        .eq("dimension", t.dimension)
-        .eq("value", t.slug);
-      return count ?? 0;
-    })
-  );
-  return NextResponse.json({ tags: tags.map((t, i) => ({ ...t, items: counts[i] })), missing: false });
+  const added = tags.filter((t) => !t.builtin);
+  const builtins = builtinViews(tags);
+  const [addedCounts, builtinCounts, probe] = await Promise.all([
+    Promise.all(added.map((t) => (t.status === "active" ? countItems(db, t.dimension, t.slug) : 0))),
+    Promise.all(builtins.map((b) => (b.status === "active" ? countItems(db, b.dimension, b.slug) : 0))),
+    db.from("custom_tags").select("builtin").limit(1),
+  ]);
+  return NextResponse.json({
+    tags: added.map((t, i) => ({ ...t, items: addedCounts[i] })),
+    builtins: builtins.map((b, i) => ({ ...b, items: builtinCounts[i] })),
+    builtinsEditable: !isMissingColumn(probe.error),
+    missing: false,
+  });
 }
 
 export async function POST(req: NextRequest) {
@@ -111,39 +140,84 @@ export async function PATCH(req: NextRequest) {
   const auth = await requireAdmin();
   if (auth instanceof NextResponse) return auth;
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
-  const id = typeof body?.id === "string" ? body.id : "";
-  if (!id) return bad("id is required");
+  if (!body) return bad("Send JSON");
   const db = createServerClient();
   const { tags, missing, error } = await loadCustomTags(db);
   if (missing) return bad(MISSING, 503);
   if (error) return bad("Could not read the added tags", 500);
-  const tag = tags.find((t) => t.id === id);
-  if (!tag) return bad("No such tag", 404);
 
-  let renamed = 0;
-  if (body!.meaning !== undefined) {
-    const meaningErr = meaningProblem(body!.meaning);
+  // Which tag: a row by id, or a built-in tag by code name (its row is made on first change).
+  const found = await findTag(db, tags, body);
+  if (found instanceof NextResponse) return found;
+  const tag = found;
+  const id = tag.id;
+  const code = tag.builtin ?? undefined;
+  const locked = code !== undefined && LOCKED_BUILTINS[tag.dimension].includes(code);
+
+  if (body.meaning !== undefined) {
+    const meaningErr = meaningProblem(body.meaning);
     if (meaningErr) return bad(meaningErr);
   }
-  if (body!.slug !== undefined) {
-    const slug = typeof body!.slug === "string" ? body!.slug.trim() : "";
-    if (slug !== tag.slug) {
-      const nameErr = tagNameProblem(tag.dimension, slug, tags, id);
-      if (nameErr) return bad(nameErr);
-      const { data, error: rpcError } = await db.rpc("admin_rename_custom_tag", { p_id: id, p_slug: slug });
-      if (rpcError) return failed(rpcError);
-      renamed = (data as { items?: number } | null)?.items ?? 0;
-    }
+  const slug = body.slug === undefined ? tag.slug : typeof body.slug === "string" ? body.slug.trim() : "";
+  if (slug !== tag.slug) {
+    if (locked) return bad(LOCKED);
+    const nameErr = tagNameProblem(tag.dimension, slug, tags, id, code);
+    if (nameErr) return bad(nameErr);
   }
-  if (body!.meaning !== undefined) {
+  const status = body.status;
+  if (status !== undefined && status !== "active" && status !== "off") return bad("status must be active or off");
+  if (status === "off" && !code) return bad("Remove an added tag instead of turning it off");
+  if (status === "off" && locked) return bad(LOCKED);
+
+  let renamed = 0;
+  if (slug !== tag.slug) {
+    const { data, error: rpcError } = await db.rpc("admin_rename_custom_tag", { p_id: id, p_slug: slug });
+    if (rpcError) return failed(rpcError);
+    renamed = (data as { items?: number } | null)?.items ?? 0;
+  }
+  const update: Record<string, string> = {};
+  if (body.meaning !== undefined) update.meaning = (body.meaning as string).trim();
+  if (status === "active" && tag.status === "off") update.status = "active";
+  if (Object.keys(update).length > 0) {
     const { error: updError } = await db
       .from("custom_tags")
-      .update({ meaning: (body!.meaning as string).trim(), updated_at: new Date().toISOString() })
+      .update({ ...update, updated_at: new Date().toISOString() })
       .eq("id", id);
     if (updError) return failed(updError);
   }
+  let removed = 0;
+  if (status === "off" && tag.status !== "off") {
+    const { data, error: rpcError } = await db.rpc("admin_remove_custom_tag", { p_id: id });
+    if (rpcError) return failed(rpcError);
+    removed = (data as { items?: number } | null)?.items ?? 0;
+  }
   clearTaxonomyCache();
-  return NextResponse.json({ ok: true, renamed });
+  return NextResponse.json({ ok: true, id, renamed, removed });
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function findTag(db: any, tags: CustomTag[], body: Record<string, unknown>): Promise<CustomTag | NextResponse> {
+  if (typeof body.id === "string" && body.id) {
+    return tags.find((t) => t.id === body.id) ?? bad("No such tag", 404);
+  }
+  if (typeof body.builtin === "string") {
+    const { dimension, builtin } = body;
+    if (!isCustomTagDimension(dimension) || !BUILTIN_TAGS[dimension].includes(builtin)) return bad("No such built-in tag", 404);
+    return tags.find((t) => t.dimension === dimension && t.builtin === builtin) ?? createBuiltinRow(db, dimension, builtin);
+  }
+  return bad("id is required");
+}
+
+/** The row that holds an admin's changes to a built-in tag, made with its code name and wording. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function createBuiltinRow(db: any, dimension: CustomTagDimension, code: string): Promise<CustomTag | NextResponse> {
+  const { data, error } = await db
+    .from("custom_tags")
+    .insert({ dimension, slug: code, meaning: builtinMeaning(dimension, code), builtin: code, status: "active" })
+    .select("*")
+    .single();
+  if (error) return failed(error);
+  return data as CustomTag;
 }
 
 export async function DELETE(req: NextRequest) {
@@ -152,7 +226,13 @@ export async function DELETE(req: NextRequest) {
   const id = req.nextUrl.searchParams.get("id");
   if (!id) return bad("id is required");
   if (!UUID.test(id)) return bad("No such tag", 404);
-  const { data, error } = await createServerClient().rpc("admin_remove_custom_tag", { p_id: id });
+  const db = createServerClient();
+  const { tags } = await loadCustomTags(db);
+  const tag = tags.find((t) => t.id === id);
+  if (tag?.builtin && LOCKED_BUILTINS[tag.dimension].includes(tag.builtin)) {
+    return bad(LOCKED);
+  }
+  const { data, error } = await db.rpc("admin_remove_custom_tag", { p_id: id });
   if (error) {
     if (/not found/.test(error.message)) return bad("No such tag", 404);
     return failed(error);

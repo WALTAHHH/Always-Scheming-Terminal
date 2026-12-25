@@ -4,20 +4,69 @@
  * Admin > Tags (decision 040). "Suggest tags" asks Gemini for new themes or
  * categories from recent items that have no tags or only loose ones. Each
  * proposal can be renamed, reworded, moved between theme and category, then
- * added or dismissed. Added tags can be renamed (every item follows),
- * reworded or removed later.
+ * added or dismissed. "All tags" lists every theme and category, built-in
+ * and added, with how many items carry it: each can be renamed (every item
+ * follows) or reworded; added tags can be removed and built-in ones turned
+ * off (decision 043). Signal categories can only be reworded.
  */
 
 import { useCallback, useEffect, useState } from "react";
 import AdminCard from "@/components/admin/AdminCard";
 import { BTN_DANGER, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL, TEXT_INPUT } from "@/components/ui/styles";
-import { normalizeSlug, type CustomTag, type CustomTagDimension } from "@/lib/custom-tags-shared";
+import { normalizeSlug, type BuiltinTagView, type CustomTag, type CustomTagDimension } from "@/lib/custom-tags-shared";
 import type { TagSuggestion } from "@/lib/tag-suggestions";
 
 const TAGS_API = "/api/admin/custom-tags";
 const SUGGEST_API = "/api/admin/tag-suggestions";
 
 type AddedTag = CustomTag & { items: number };
+type BuiltinTag = BuiltinTagView;
+
+/** One line in "All tags": a built-in tag or an added one. */
+interface TagLine {
+  key: string;
+  kind: "built-in" | "added";
+  dimension: CustomTagDimension;
+  slug: string;
+  meaning: string;
+  status: "active" | "off";
+  items: number;
+  locked: boolean;
+  /** Who the server should change: a row id, or a built-in tag by code name. */
+  target: { id: string } | { dimension: CustomTagDimension; builtin: string };
+  /** The code name, when it was renamed. */
+  codeName?: string;
+}
+
+function toLines(builtins: BuiltinTag[], added: AddedTag[]): TagLine[] {
+  return [
+    ...builtins.map((b): TagLine => ({
+      key: `b:${b.dimension}:${b.builtin}`,
+      kind: "built-in",
+      dimension: b.dimension,
+      slug: b.slug,
+      meaning: b.meaning,
+      status: b.status,
+      items: b.items,
+      locked: b.locked,
+      target: b.id ? { id: b.id } : { dimension: b.dimension, builtin: b.builtin },
+      codeName: b.slug !== b.builtin ? b.builtin : undefined,
+    })),
+    ...added
+      .filter((t) => t.status === "active")
+      .map((t): TagLine => ({
+        key: `a:${t.id}`,
+        kind: "added",
+        dimension: t.dimension,
+        slug: t.slug,
+        meaning: t.meaning,
+        status: "active",
+        items: t.items,
+        locked: false,
+        target: { id: t.id },
+      })),
+  ].sort((a, b) => (a.status === b.status ? a.slug.localeCompare(b.slug) : a.status === "active" ? -1 : 1));
+}
 
 async function send<T = Record<string, unknown>>(url: string, init: RequestInit): Promise<T> {
   const res = await fetch(url, { headers: { "Content-Type": "application/json" }, ...init });
@@ -120,13 +169,14 @@ function SuggestionCard({ s, index, disabled, onDone }: { s: TagSuggestion; inde
   );
 }
 
-function AddedTagRow({ tag, onChanged }: { tag: AddedTag; onChanged: () => void }) {
+function TagRow({ tag, canEdit, onChanged }: { tag: TagLine; canEdit: boolean; onChanged: () => void }) {
   const [editing, setEditing] = useState(false);
   const [slug, setSlug] = useState(tag.slug);
   const [meaning, setMeaning] = useState(tag.meaning);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const domId = tag.key.replace(/[^a-z0-9-]/gi, "-");
 
   async function act(work: () => Promise<unknown>) {
     setBusy(true);
@@ -143,26 +193,39 @@ function AddedTagRow({ tag, onChanged }: { tag: AddedTag; onChanged: () => void 
     }
   }
 
-  const save = () =>
-    act(() => send(TAGS_API, { method: "PATCH", body: JSON.stringify({ id: tag.id, slug: normalizeSlug(slug), meaning }) }));
-  const remove = () => act(() => send(`${TAGS_API}?id=${encodeURIComponent(tag.id)}`, { method: "DELETE" }));
+  const patch = (body: Record<string, unknown>) =>
+    act(() => send(TAGS_API, { method: "PATCH", body: JSON.stringify({ ...tag.target, ...body }) }));
+  const save = () => patch(tag.locked ? { meaning } : { slug: normalizeSlug(slug), meaning });
+  const remove = () =>
+    tag.kind === "added" && "id" in tag.target
+      ? act(() => send(`${TAGS_API}?id=${encodeURIComponent((tag.target as { id: string }).id)}`, { method: "DELETE" }))
+      : patch({ status: "off" });
+  const off = tag.status === "off";
 
   return (
-    <li className="py-3 border-b border-ast-border last:border-b-0 space-y-2" data-testid="added-tag">
+    <li className={`py-3 border-b border-ast-border last:border-b-0 space-y-2 ${off ? "opacity-60" : ""}`} data-testid="tag-row">
       {editing ? (
         <div className="space-y-2">
           <div>
-            <label htmlFor={`tag-name-${tag.id}`} className={FIELD_LABEL}>Name</label>
-            <input id={`tag-name-${tag.id}`} value={slug} onChange={(e) => setSlug(e.target.value)} className={TEXT_INPUT} />
-            {normalizeSlug(slug) !== tag.slug ? (
+            <label htmlFor={`tag-name-${domId}`} className={FIELD_LABEL}>Name</label>
+            <input
+              id={`tag-name-${domId}`}
+              value={slug}
+              onChange={(e) => setSlug(e.target.value)}
+              className={TEXT_INPUT}
+              disabled={tag.locked}
+            />
+            {tag.locked ? (
+              <p className="mt-1 text-[11px] font-mono text-ast-muted">Signals are built from this category, so its name stays.</p>
+            ) : normalizeSlug(slug) !== tag.slug ? (
               <p className="mt-1 text-[11px] font-mono text-ast-muted">
                 Renames it to {normalizeSlug(slug) || "…"} on all {tag.items} items.
               </p>
             ) : null}
           </div>
           <div>
-            <label htmlFor={`tag-meaning-${tag.id}`} className={FIELD_LABEL}>Meaning</label>
-            <textarea id={`tag-meaning-${tag.id}`} value={meaning} onChange={(e) => setMeaning(e.target.value)} rows={3} className={TEXT_INPUT} />
+            <label htmlFor={`tag-meaning-${domId}`} className={FIELD_LABEL}>Meaning (the tagger reads this)</label>
+            <textarea id={`tag-meaning-${domId}`} value={meaning} onChange={(e) => setMeaning(e.target.value)} rows={3} className={TEXT_INPUT} />
           </div>
           <div className="flex gap-2">
             <button type="button" className={BTN_PRIMARY} disabled={busy || !normalizeSlug(slug)} onClick={save}>
@@ -175,23 +238,41 @@ function AddedTagRow({ tag, onChanged }: { tag: AddedTag; onChanged: () => void 
         </div>
       ) : (
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
+          <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
             <p className="text-sm font-mono text-ast-text">
-              {tag.slug} <span className="text-[11px] text-ast-muted">· {tag.dimension} · {tag.items} items</span>
+              {tag.slug}{" "}
+              <span className="text-[11px] text-ast-muted">
+                · {tag.kind}
+                {tag.codeName ? ` (was ${tag.codeName})` : ""}
+                {off ? " · off" : ` · ${tag.items} items`}
+                {tag.locked ? " · used for signals" : ""}
+              </span>
             </p>
             <p className="text-xs text-ast-muted">{tag.meaning}</p>
           </div>
-          <div className="flex gap-2">
-            <button type="button" className={BTN_SECONDARY} onClick={() => setEditing(true)}>Rename or edit</button>
-            {confirming ? (
-              <>
-                <button type="button" className={BTN_DANGER} disabled={busy} onClick={remove}>
-                  {busy ? "Removing…" : `Remove from ${tag.items} items`}
-                </button>
-                <button type="button" className={BTN_SECONDARY} disabled={busy} onClick={() => setConfirming(false)}>Keep</button>
-              </>
+          <div className="flex flex-wrap gap-2">
+            {off ? (
+              <button type="button" className={BTN_SECONDARY} disabled={!canEdit || busy} onClick={() => patch({ status: "active" })}>
+                {busy ? "Turning on…" : "Turn on"}
+              </button>
             ) : (
-              <button type="button" className={BTN_DANGER} onClick={() => setConfirming(true)}>Remove</button>
+              <>
+                <button type="button" className={BTN_SECONDARY} disabled={!canEdit} onClick={() => setEditing(true)}>
+                  {tag.locked ? "Edit meaning" : "Rename or edit"}
+                </button>
+                {tag.locked ? null : confirming ? (
+                  <>
+                    <button type="button" className={BTN_DANGER} disabled={busy} onClick={remove}>
+                      {busy ? "Working…" : `${tag.kind === "added" ? "Remove" : "Turn off"}: take off ${tag.items} items`}
+                    </button>
+                    <button type="button" className={BTN_SECONDARY} disabled={busy} onClick={() => setConfirming(false)}>Keep</button>
+                  </>
+                ) : (
+                  <button type="button" className={BTN_DANGER} disabled={!canEdit} onClick={() => setConfirming(true)}>
+                    {tag.kind === "added" ? "Remove" : "Turn off"}
+                  </button>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -203,6 +284,8 @@ function AddedTagRow({ tag, onChanged }: { tag: AddedTag; onChanged: () => void 
 
 export default function TagsPanel() {
   const [tags, setTags] = useState<AddedTag[]>([]);
+  const [builtins, setBuiltins] = useState<BuiltinTag[]>([]);
+  const [builtinsEditable, setBuiltinsEditable] = useState(true);
   const [missing, setMissing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<TagSuggestion[] | null>(null);
@@ -212,8 +295,10 @@ export default function TagsPanel() {
 
   const load = useCallback(async () => {
     try {
-      const data = await send<{ tags: AddedTag[]; missing: boolean }>(TAGS_API, { method: "GET" });
+      const data = await send<{ tags: AddedTag[]; builtins?: BuiltinTag[]; builtinsEditable?: boolean; missing: boolean }>(TAGS_API, { method: "GET" });
       setTags(data.tags);
+      setBuiltins(data.builtins ?? []);
+      setBuiltinsEditable(data.builtinsEditable ?? false);
       setMissing(data.missing);
       setLoadError(null);
     } catch (e: unknown) {
@@ -239,8 +324,8 @@ export default function TagsPanel() {
     }
   }
 
-  const active = tags.filter((t) => t.status === "active");
   const dismissed = tags.filter((t) => t.status === "dismissed");
+  const lines = toLines(builtins, tags);
 
   return (
     <div className="space-y-6">
@@ -277,17 +362,31 @@ export default function TagsPanel() {
         </div>
       </AdminCard>
 
-      <AdminCard title="Added tags" action={<span className="text-xs font-mono text-ast-muted tabular-nums">{active.length}</span>}>
+      <AdminCard title="All tags" action={<span className="text-xs font-mono text-ast-muted tabular-nums">{lines.filter((l) => l.status === "active").length}</span>}>
         {loadError ? <p role="alert" className="text-xs font-mono text-red-400">{loadError}</p> : null}
-        {active.length === 0 ? (
-          <p className="text-xs text-ast-muted">None yet. Built-in tags are set in code and are not listed here.</p>
-        ) : (
-          <ul>
-            {active.map((t) => (
-              <AddedTagRow key={t.id} tag={t} onChanged={load} />
-            ))}
-          </ul>
-        )}
+        <p className="text-xs text-ast-muted mb-3">
+          Renaming changes the tag on every item. Turning a built-in tag off takes it off every item and stops the tagger giving it; its keyword rules stay in code.
+        </p>
+        {!missing && !builtinsEditable ? (
+          <p role="status" className="text-xs font-mono text-amber-400 border border-amber-400/40 rounded p-3 mb-3">
+            Run migration 045 to edit built-in tags. Added tags can be edited now.
+          </p>
+        ) : null}
+        {(["theme", "category"] as const).map((dim) => {
+          const group = lines.filter((l) => l.dimension === dim);
+          return (
+            <section key={dim} className="mb-4 last:mb-0">
+              <h3 className="text-[11px] font-mono uppercase tracking-wide text-ast-muted mb-1">
+                {dim === "theme" ? "Themes (what it is about)" : "Categories (kind of story)"} · {group.length}
+              </h3>
+              <ul>
+                {group.map((l) => (
+                  <TagRow key={l.key} tag={l} canEdit={!missing && (l.kind === "added" || builtinsEditable)} onChanged={load} />
+                ))}
+              </ul>
+            </section>
+          );
+        })}
         {dismissed.length > 0 ? (
           <details className="mt-4 text-xs font-mono text-ast-muted">
             <summary className="cursor-pointer">Dismissed ({dismissed.length})</summary>

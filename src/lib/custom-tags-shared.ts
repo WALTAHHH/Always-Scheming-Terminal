@@ -11,8 +11,27 @@ export interface CustomTag {
   dimension: CustomTagDimension;
   slug: string;
   meaning: string;
-  status: "active" | "dismissed";
+  /** active: in use. dismissed: a turned-down suggestion. off: a built-in tag turned off. */
+  status: "active" | "dismissed" | "off";
+  /** The code name of the built-in tag this row changes (migration 045), or null for an added tag. */
+  builtin?: string | null;
   created_at?: string;
+}
+
+/** One built-in tag as Admin > Tags shows it. */
+export interface BuiltinTagView {
+  dimension: CustomTagDimension;
+  /** Its name in code. */
+  builtin: string;
+  /** The name items carry now. */
+  slug: string;
+  meaning: string;
+  status: "active" | "off";
+  /** Signal categories: can be reworded, not renamed or turned off. */
+  locked: boolean;
+  /** The custom_tags row holding the admin's changes, if any. */
+  id: string | null;
+  items: number;
 }
 
 export const SLUG_MAX = 40;
