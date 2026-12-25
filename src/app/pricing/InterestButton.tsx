@@ -10,7 +10,11 @@ const FOCUS =
 
 type Status = "idle" | "sending" | "sent" | "failed";
 
-/** Records that the signed-in person wants a plan, through the feedback form. It takes no payment. */
+/**
+ * Asks for a plan for the signed-in person. /api/plan-request emails the owner
+ * and sends a receipt; if it can't, the feedback form carries the request. It
+ * takes no payment.
+ */
 export default function InterestButton({
   plan,
   label,
@@ -35,19 +39,28 @@ export default function InterestButton({
       const email = data.session?.user.email;
       // Without an address nobody could be told, so this is a failure.
       if (!email) throw new Error("No signed-in email");
-      const body = new FormData();
-      body.append("_subject", `AST plan interest: ${plan}`);
-      body.append("_source", from);
-      body.append("email", email);
-      body.append("message", `Wants the ${plan} plan, ${billing}.`);
-      const res = await fetch(FORMSPREE_ENDPOINT, { method: "POST", body, headers: { Accept: "application/json" } });
-      if (!res.ok) throw new Error(`Formspree answered ${res.status}`);
+      const asked = await fetch("/api/plan-request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ plan, billing, from }),
+      }).catch(() => null);
+      if (!asked?.ok) await sendToFeedbackForm(email);
       setSentEmail(email);
       setStatus("sent");
       track("plan_interest", { plan, billing, from });
     } catch {
       setStatus("failed");
     }
+  }
+
+  async function sendToFeedbackForm(email: string) {
+    const body = new FormData();
+    body.append("_subject", `AST plan interest: ${plan}`);
+    body.append("_source", from);
+    body.append("email", email);
+    body.append("message", `Wants the ${plan} plan, ${billing}.`);
+    const res = await fetch(FORMSPREE_ENDPOINT, { method: "POST", body, headers: { Accept: "application/json" } });
+    if (!res.ok) throw new Error(`Formspree answered ${res.status}`);
   }
 
   return (
