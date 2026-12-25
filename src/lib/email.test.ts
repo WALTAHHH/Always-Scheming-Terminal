@@ -182,6 +182,15 @@ describe('redactEmail', () => {
 });
 
 describe('sendEmail', () => {
+  it('passes an idempotency key on only when given one', async () => {
+    const fetchImpl = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => new Response('{}'));
+    const opts = { config: { apiKey: 'k', from: 'f' }, fetchImpl: fetchImpl as unknown as typeof fetch };
+    const mail = { to: 'test@example.com', subject: 's', html: 'h' };
+    await sendEmail({ ...mail, idempotencyKey: 'day-1' }, opts);
+    await sendEmail(mail, opts);
+    expect(fetchImpl.mock.calls.map(([, init]) => (init.headers as Record<string, string>)['Idempotency-Key'])).toEqual(['day-1', undefined]);
+  });
+
   const mockFetch = vi.fn();
   const originalFetch = global.fetch;
 

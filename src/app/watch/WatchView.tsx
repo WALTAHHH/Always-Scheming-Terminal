@@ -6,6 +6,7 @@ import { openCompanyDrawer } from "@/components/CompanyDrawer";
 import { SIGNAL_CHIP_BASE, getSignalChip } from "@/lib/chip-styles";
 import type { WatchChange, WatchedCompany, WatchReport, WatchStory } from "@/lib/company-watch";
 import { MissedStory } from "./MissedStory";
+import { TestEmail } from "./TestEmail";
 
 const FOCUS = "rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-ast-accent";
 const LINK = `text-ast-accent hover:underline ${FOCUS}`;
@@ -237,7 +238,7 @@ function Body({ loading }: { loading: Loading }) {
           Follow companies in <Link href="/companies" className={LINK}>Markets</Link> and they show here.
         </p>
       ) : (
-        <div className="mt-8 border-t border-ast-border pt-4"><MissedStory /></div>
+        <div className="mt-8 flex flex-col items-start gap-2 border-t border-ast-border pt-4 [&>form]:w-full"><MissedStory /><TestEmail /></div>
       )}
     </>
   );

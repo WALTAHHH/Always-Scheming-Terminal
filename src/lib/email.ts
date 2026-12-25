@@ -153,6 +153,8 @@ export interface SendEmailInput {
   text?: string;
   headers?: Record<string, string>;
   replyTo?: string;
+  /** Resend sends only one email for each key within 24 hours, so a repeated run is harmless. */
+  idempotencyKey?: string;
 }
 
 export interface SendEmailResult {
@@ -199,6 +201,7 @@ export async function sendEmail(
       headers: {
         Authorization: `Bearer ${config.apiKey}`,
         "Content-Type": "application/json",
+        ...(input.idempotencyKey ? { "Idempotency-Key": input.idempotencyKey } : {}),
       },
       body: JSON.stringify({
         from: config.from,
@@ -308,7 +311,7 @@ export interface DigestRenderInput {
   siteUrl?: string;
 }
 
-function escapeHtml(s: string): string {
+export function escapeHtml(s: string): string {
   return s.replace(
     /[&<>"']/g,
     (c) =>
@@ -554,7 +557,7 @@ export function renderDigestText(input: DigestRenderInput): string {
  * followed by close system monospace fallbacks (ui-monospace, SFMono-Regular,
  * Menlo, Consolas) that render nearly identically when the download is blocked.
  */
-const MONO_STACK =
+export const MONO_STACK =
   "'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace";
 
 /** Headline character clamp (spec R2.5) — word boundary + `…`. */
@@ -738,7 +741,7 @@ export function digestHeroTitle(updateCount: number, companyCount: number): stri
  * but the email never ships an insecure `href`, so `http:` article URLs fall
  * back to plain text exactly like a `javascript:` one.
  */
-function safeDigestHtmlUrl(url: unknown): string | null {
+export function safeDigestHtmlUrl(url: unknown): string | null {
   const safe = safeDigestUrl(url);
   if (!safe) return null;
   try {
@@ -848,7 +851,7 @@ export function renderDigestPreheader(alerts: DigestAlert[]): string {
 }
 
 /** `<style>` block: mso resets, mobile tweaks and the light-mode overrides. */
-const DIGEST_STYLE = `<style>
+export const DIGEST_STYLE = `<style>
 body,table,td,a{-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;}
 table,td{mso-table-lspace:0pt;mso-table-rspace:0pt;}
 /* Neutralise client auto-detected links (Apple Mail date/address/phone
