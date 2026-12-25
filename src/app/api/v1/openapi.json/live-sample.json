@@ -168,7 +168,8 @@
       "ir_url": null,
       "sec_url": null,
       "segment": "Platform Holders & Big Tech",
-      "market_cap_b": 25,
+      "market_cap_b": 54.93,
+      "market_cap_as_of": "2026-12-24T08:10:00+00:00",
       "entity_aliases": [
         {
           "alias": "Roblox",
@@ -192,6 +193,7 @@
       "sec_url": null,
       "segment": "Investment / Holding",
       "market_cap_b": null,
+      "market_cap_as_of": null,
       "entity_aliases": [
         {
           "alias": "Access Industries",

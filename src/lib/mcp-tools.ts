@@ -30,7 +30,7 @@ export const MCP_TOOLS = {
     summary:
       "One gaming company's profile, known owners and holdings, and recent signals in one call",
     detail:
-      ". The profile has ticker, exchange, segment, description, aliases and an approximate, undated market cap. Ownership can be incomplete. News stories are not included: call ast_get_items for those. Accepts a name, alias or ticker.",
+      ". The profile has ticker, exchange, segment, description, aliases and, for listed companies, the market cap in billions of USD with the time it was read (market_cap_as_of, refreshed daily). Ownership can be incomplete. News stories are not included: call ast_get_items for those. Accepts a name, alias or ticker.",
   },
   ast_get_signals: {
     title: "Investment signals",
@@ -58,7 +58,7 @@ export const MCP_TOOLS = {
     summary:
       "List the gaming companies AST tracks",
     detail:
-      ": canonical name, ticker, exchange, segment, market cap (billions USD) and whether it is public. Use ast_get_company for one company in depth.",
+      ": canonical name, ticker, exchange, segment, market cap (billions USD) with the time it was read, and whether it is public. Use ast_get_company for one company in depth.",
   },
   ast_brief: {
     title: "Research brief",

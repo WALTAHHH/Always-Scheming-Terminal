@@ -314,6 +314,7 @@ export type Database = {
           sec_url: string | null
           segment: string | null
           market_cap_b: number | null
+          market_cap_as_of: string | null
           ticker: string | null
           exchange: string | null
           is_public: boolean | null
@@ -329,6 +330,7 @@ export type Database = {
           sec_url?: string | null
           segment?: string | null
           market_cap_b?: number | null
+          market_cap_as_of?: string | null
           ticker?: string | null
           exchange?: string | null
           is_public?: boolean | null
@@ -344,6 +346,7 @@ export type Database = {
           sec_url?: string | null
           segment?: string | null
           market_cap_b?: number | null
+          market_cap_as_of?: string | null
           ticker?: string | null
           exchange?: string | null
           is_public?: boolean | null
