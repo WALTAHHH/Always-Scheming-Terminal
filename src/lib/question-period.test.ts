@@ -24,6 +24,12 @@ describe("periodInQuestion", () => {
     ["Is Nintendo's revenue up from last year?", "2025-01-01", null, "last year"],
     ["Did sales grow over last year?", "2025-01-01", null, "last year"],
     ["Deals in October and November", "2026-10-01", null, "in October and November"],
+    ["Layoffs in October and November 2025", "2025-10-01", null, "in October and November 2025"],
+    ["Layoffs in October-December 2025", "2025-10-01", null, "in October-December 2025"],
+    ["Layoffs in December and January 2026", "2025-12-01", null, "in December and January 2026"],
+    ["Layoffs in October, November and December", "2026-10-01", null, "in October, November"],
+    ["What closed in October and may close next?", "2026-10-01", "2026-11-01", "in October"],
+    ["What did Sony say on December 3 about pricing?", "2026-12-03", "2026-12-04", "on December 3"],
     ["Layoffs in 2025 and 2024", "2024-01-01", null, "in 2025 and 2024"],
     ["Which studios acquired last year have since closed?", "2025-01-01", null, "last year"],
     ["What has changed since Microsoft bought Activision in 2023?", "2023-01-01", null, "in 2023"],
@@ -60,6 +66,13 @@ describe("periodInQuestion", () => {
     expect(read("Deals in the past month", new Date("2026-03-31T09:00:00Z"))?.[0]).toBe("2026-02-28");
   });
 
+  it("stays quick on very long input", () => {
+    const spaces = " ".repeat(100_000);
+    const started = performance.now();
+    for (const q of [spaces, `to${spaces}this month`, `in May${spaces}`, "this month ".repeat(10_000)]) periodInQuestion(q, NOW);
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
   it("covers both periods when two are named, or one is compared with now", () => {
     expect(read("Layoffs this month versus last month")).toEqual(["2026-11-01", null, "this month and last month"]);
     expect(read("How do console sales compare to last year?")).toEqual(["2025-01-01", null, "last year"]);
@@ -77,6 +90,8 @@ describe("periodInQuestion", () => {
     "How big is the mobile games market today?",
     "As of today, who owns Bungie?",
     "What did USA Today report about Roblox?",
+    "What was reported by USA Today about Roblox?",
+    "How many games are published on Steam today?",
     "What is expected in 2026?",
     "What had Unity said before last month?",
     "Deals in March 2027",

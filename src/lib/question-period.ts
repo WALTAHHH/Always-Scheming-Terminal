@@ -20,8 +20,8 @@ const MONTHS = ["january", "february", "march", "april", "may", "june", "july", 
 const COUNTS: Record<string, number> = { couple: 2, "couple of": 2, few: 3, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12 };
 
 const MONTH = `(${MONTHS.map((m) => `${m}|${m.slice(0, 3)}`).join("|")}|sept)`;
-// "in October 12 studios closed" names no day: one ends the phrase, or is an ordinal.
-const DAY = String.raw`(?:\s+(\d{1,2})(?:st|nd|rd|th|(?=\s*(?:[,.?!;:)]|$|20\d{2}))))?`;
+// "in October 12 studios closed" names no day: one is an ordinal, or something else than a noun follows.
+const DAY = String.raw`(?:\s+(\d{1,2})(?:st|nd|rd|th|(?=\s*(?:[,.?!;:)]|$|20\d{2}|(?:about|on|at|for|from|to|and|or|by|with|in|of)\b))))?`;
 const YEAR = String.raw`(?:,?\s+(?:of\s+)?(20\d{2}))?`;
 
 type Found = { from: Date; to: Date | null } | null;
@@ -57,7 +57,7 @@ const open = (from: Date): Found => ({ from, to: null });
 
 const RULES: Rule[] = [
   // Only as news: "the market today" and "who owns Bungie today" mean nowadays.
-  [/(?<=\b(?:happen(?:ed|ing)|announced?|reported|published|broke|news)(?:\s+\w+){0,3}\s+)today\b|\btoday(?=['’]s (?:\w+ )?(?:news|headlines|stories|announcements|deals)\b)/gi, (_, now) => open(ago(24, "hour", now))],
+  [/(?<=\b(?:happen(?:ed|ing)|announced?|reported|broke|news)(?:\s+\w+){0,3}\s+)(?<!\busa )today\b|\btoday(?=['’]s (?:\w+ )?(?:news|headlines|stories|announcements|deals)\b)/gi, (_, now) => open(ago(24, "hour", now))],
   [/\byesterday\b/gi, (_, now) => open(midnight(now, 1))],
   [/\bthis week\b/gi, (_, now) => open(monday(now))],
   [/\bthis month\b/gi, (_, now) => open(utc(y(now), mon(now)))],
@@ -92,9 +92,13 @@ const COMPARES = /\b(to|with|versus|vs\.?|than|against|and|from|over|on)\s+$/i;
 /** The period runs up to now, wherever the word stands: "since last month", "acquired last year have since closed". */
 const UP_TO_NOW = /\bsince\b/i;
 /** A second month or year after the first: "in October and November", "in 2024 and 2025". */
-const AND_ANOTHER = new RegExp(String.raw`^\s*(?:and|or|to|through|-|–)\s*(?:(20\d{2})\b|${MONTH}\b${YEAR})`, "i");
+const AND_ANOTHER = new RegExp(String.raw`^\s*(?:and|or|to|through|-|–|,)\s*(?:(20\d{2})\b|${MONTH}\b${YEAR})`, "i");
 
-export function periodInQuestion(question: string, now: Date = new Date()): QuestionPeriod | null {
+/** Enough for any question. The rules slow down on very long input, and callers send what they like. */
+const MAX_LENGTH = 2_000;
+
+export function periodInQuestion(asked: string, now: Date = new Date()): QuestionPeriod | null {
+  const question = asked.slice(0, MAX_LENGTH).replace(/\s+/g, " ");
   if (LOOKS_AHEAD.test(question)) return null;
   const found: (QuestionPeriod & { at: number; compared: boolean })[] = [];
   for (const [pattern, read] of RULES) {
@@ -103,9 +107,15 @@ export function periodInQuestion(question: string, now: Date = new Date()): Ques
       if (LIMITS.test(before)) return null;
       const period = read(m, now);
       if (!period || Number.isNaN(period.from.getTime()) || period.from > now) continue;
-      const second = question.slice(m.index + m[0].length).match(AND_ANOTHER);
+      const another = question.slice(m.index + m[0].length).match(AND_ANOTHER);
+      // "in October and may close next": the verb.
+      const second = another?.[2] === "may" && !another[3] ? null : another;
       const other = second && (second[1] ? utc(Number(second[1])) : month(second[2], undefined, second[3], now)?.from);
-      const from = other && other < period.from ? other : period.from;
+      let { from } = period;
+      if (other && second[3] && !/20\d{2}/.test(m[0])) {
+        // "in October and November 2025": the year is for both, or "in December and January 2026", the one before.
+        from = utc(y(other) - (mon(from) > mon(other) ? 1 : 0), mon(from), from.getUTCDate());
+      } else if (other && other < from) from = other;
       const to = second || !period.to || period.to > now ? null : period.to;
       found.push({ phrase: (m[0] + (second?.[0] ?? "")).trim(), from, to, at: m.index, compared: COMPARES.test(before) });
     }
