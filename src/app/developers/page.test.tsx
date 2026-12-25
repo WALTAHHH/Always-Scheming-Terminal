@@ -12,7 +12,7 @@ import { NextRequest } from "next/server";
 
 vi.mock("@/lib/api-auth", async (original) => ({
   ...(await original<typeof import("@/lib/api-auth")>()),
-  requireMcpAccess: vi.fn(async () => ({ ok: true, keyId: "k", owner: "public" })),
+  requireMcpAccess: vi.fn(async () => ({ ok: true, keyId: "k", owner: "public", limits: { recentOnly: true, briefsPerDay: 0, savedFilters: false } })),
 }));
 vi.mock("@/components/HeaderAccount", () => ({ HeaderAccount: () => null }));
 

@@ -3,6 +3,7 @@ import { createServerClient } from "@/lib/supabase";
 import { withApiAnalytics } from "@/lib/analytics-server";
 import { requireApiKey } from "@/lib/api-auth";
 import { userIdFromKeyOwner } from "@/lib/api-keys";
+import { SAVED_FILTERS_ERROR } from "@/lib/api-limits";
 import { parseIsoDate, parseLimit } from "@/lib/api-params";
 import { findSavedFilter, runSavedFilter } from "@/lib/saved-filters-server";
 
@@ -27,6 +28,10 @@ export const GET = withApiAnalytics("saved-filters/{filter}/items", handleGet);
 async function handleGet(request: Request, { params }: { params: Promise<{ filter: string }> }) {
   const auth = await requireApiKey(request);
   if (auth instanceof NextResponse) return auth;
+  // The demo key and admin-made keys have no account, so nothing to show or refuse.
+  if (userIdFromKeyOwner(auth.owner) && !auth.limits.savedFilters) {
+    return NextResponse.json({ error: SAVED_FILTERS_ERROR }, { status: 403 });
+  }
 
   const { searchParams } = new URL(request.url);
   for (const key of searchParams.keys()) {

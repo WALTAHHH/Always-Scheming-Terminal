@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({ owner: "user:1", entities: [] as unknown[], find: vi.fn() }));
 
-vi.mock("@/lib/api-auth", () => ({ requireApiKey: async () => ({ ok: true, keyId: "k", owner: m.owner }) }));
+vi.mock("@/lib/api-auth", () => ({ requireApiKey: async () => ({ ok: true, keyId: "k", owner: m.owner, limits: { recentOnly: m.owner === "public" } }) }));
 vi.mock("@/lib/new-stories", async (original) => ({
   ...(await original<typeof import("@/lib/new-stories")>()),
   findNewStories: m.find,

@@ -4,13 +4,14 @@ const USER = "11111111-1111-1111-1111-111111111111";
 
 const mocks = vi.hoisted(() => ({
   owner: "",
+  savedFilters: true,
   saved: [] as Array<Record<string, unknown>>,
   content: [] as Array<Record<string, unknown>>,
   calls: [] as Array<[string, string, ...unknown[]]>,
 }));
 
 vi.mock("@/lib/api-auth", () => ({
-  requireApiKey: vi.fn(async () => ({ ok: true, keyId: "k", owner: mocks.owner })),
+  requireApiKey: vi.fn(async () => ({ ok: true, keyId: "k", owner: mocks.owner, limits: { savedFilters: mocks.savedFilters } })),
 }));
 
 vi.mock("@/lib/supabase", () => ({
@@ -48,6 +49,7 @@ beforeEach(() => {
     { id: "f1", user_id: USER, name: "AI", filters: { themes: ["ai"] }, created_at: null, updated_at: null },
     { id: "f2", user_id: "someone-else", name: "VR", filters: { themes: ["vr"] }, created_at: null, updated_at: null },
   ];
+  mocks.savedFilters = true;
   mocks.content = [
     { id: "c1", title: "AI studio", body: null, url: "u1", published_at: "2026-12-10", importance_score: 0.4, tags: { theme: ["ai"] }, sources: { name: "VGC" } },
     { id: "c2", title: "VR headset", body: null, url: "u2", published_at: "2026-12-09", importance_score: 0.4, tags: { theme: ["vr"] }, sources: { name: "VGC" } },
@@ -65,6 +67,17 @@ describe("GET /api/v1/saved-filters", () => {
     mocks.owner = "public";
     const body = await (await list(new Request("http://x/api/v1/saved-filters"))).json();
     expect(body).toEqual({ data: [], count: 0 });
+    expect(mocks.calls).toEqual([]);
+  });
+});
+
+describe("a plan without saved filters for agents", () => {
+  it("gets a 403 that says what has them, before anything is read", async () => {
+    mocks.savedFilters = false;
+    for (const res of [await list(new Request("http://x/api/v1/saved-filters")), await runReq("AI")]) {
+      expect(res.status).toBe(403);
+      expect((await res.json()).error).toMatch(/Pro account/);
+    }
     expect(mocks.calls).toEqual([]);
   });
 });

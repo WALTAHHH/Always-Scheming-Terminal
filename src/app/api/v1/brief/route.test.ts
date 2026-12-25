@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/api-auth', () => ({
-  requireApiKey: vi.fn(async () => ({ ok: true, keyId: 'k', owner: mocks.owner })),
+  requireApiKey: vi.fn(async () => ({ ok: true, keyId: 'k', owner: mocks.owner, limits: { briefsPerDay: 50 } })),
 }));
 vi.mock('@/lib/api-limits', async (original) => ({
   ...(await original<typeof import('@/lib/api-limits')>()),

@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { requireApiKey } from "@/lib/api-auth";
-import { isDemoKeyOwner } from "@/lib/api-keys-shared";
 import { RECENT_ONLY_NOTICE } from "@/lib/api-limits";
 import { parseLimit, unknownParam } from "@/lib/api-params";
 import { resolveCompany, unknownCompanyParam } from "@/lib/company-lookup";
@@ -50,7 +49,7 @@ export async function GET(request: Request) {
       limit: limit.value,
       entityId: found?.id,
       theme: theme.value,
-      recentOnly: isDemoKeyOwner(auth.owner),
+      recentOnly: auth.limits.recentOnly,
     });
     return NextResponse.json({ ...result, ...(shortened ? { notice: RECENT_ONLY_NOTICE } : {}) });
   } catch (e) {

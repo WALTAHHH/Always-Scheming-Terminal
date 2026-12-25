@@ -3,6 +3,8 @@ import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({
   owner: "public",
+  /** Limits of the account's plan, over the usual ones. */
+  limits: {} as Record<string, unknown>,
   allowance: { ok: true } as { ok: true } | { ok: false; retryAfter: number },
   embed: vi.fn(async () => [] as number[]),
   /** Rows each table answers with, before filters. */
@@ -11,7 +13,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/api-auth", () => ({
-  requireMcpAccess: vi.fn(async () => ({ ok: true, keyId: "k", owner: mocks.owner })),
+  requireMcpAccess: vi.fn(async () => ({ ok: true, keyId: "k", owner: mocks.owner,
+    limits: { recentOnly: mocks.owner === "public", briefsPerDay: 50, savedFilters: true, ...mocks.limits } })),
 }));
 vi.mock("@/lib/api-limits", async (original) => ({
   ...(await original<typeof import("@/lib/api-limits")>()),
@@ -75,6 +78,7 @@ beforeEach(() => {
   mocks.calls = [];
   mocks.owner = PERSONAL;
   mocks.allowance = { ok: true };
+  mocks.limits = {};
   delete process.env.GOOGLE_AI_API_KEY;
 });
 
@@ -477,6 +481,22 @@ describe("limits", () => {
     );
     expect(res.status).toBe(400);
     expect((await res.json()).error.message).toMatch(/Batches are not supported/);
+  });
+});
+
+describe("limits of the account's plan", () => {
+  it("hold an account's own key to recent stories, its briefs and no saved filters", async () => {
+    mocks.limits = { recentOnly: true, briefsPerDay: 3, savedFilters: false };
+    const items = await callTool("ast_get_items", { date_from: "2020-01-01" });
+    expect(items.content[1].text).toMatch(/last 7 days/);
+    for (const [tool, args] of [["ast_get_saved_filters", {}], ["ast_run_saved_filter", { filter: "AI" }]] as const) {
+      const refused = await callTool(tool, args);
+      expect(refused.isError, tool).toBe(true);
+      expect(refused.content[0].text).toMatch(/Pro account/);
+    }
+    expect(mocks.calls.filter(([table]) => table === "saved_filters")).toEqual([]);
+    mocks.allowance = { ok: false, retryAfter: 60 };
+    expect((await callTool("ast_brief", { query: "Roblox" })).content[0].text).toMatch(/its 3 briefs for today/);
   });
 });
 
