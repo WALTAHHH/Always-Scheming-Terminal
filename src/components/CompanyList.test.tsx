@@ -116,19 +116,32 @@ describe("CompanyList", () => {
     expect(screen.getByRole("button", { name: "★ My list · 1" }).getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("shows All and segment lists, sorted by change with no-quote rows at the bottom", async () => {
+  it("opens All A to Z, with a company that has no quote at its letter", async () => {
     render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
     fireEvent.click(await screen.findByRole("button", { name: "All · 4" }));
+    await waitFor(() => expect(screen.getByTestId("company-row-noquote")).toBeTruthy());
+    await waitFor(() => expect(rowTickers()).toHaveLength(3));
+    const all = screen.getAllByTestId(/^company-row/).map((r) => r.querySelector('[data-testid="row-ticker"]')?.textContent);
+    expect(all).toEqual(["EA", "259960.KS", "3659.T", "TTWO"]);
+    expect((screen.getByLabelText("Sort companies") as HTMLSelectElement).value).toBe("name");
+  });
+
+  it("sorts All and segment lists by change, with no-quote rows at the bottom", async () => {
+    render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "All · 4" }));
+    fireEvent.change(screen.getByLabelText("Sort companies"), { target: { value: "change" } });
     await waitFor(() => expect(rowTickers()).toEqual(["3659.T", "TTWO", "EA"]));
-    expect(screen.getByTestId("company-row-noquote").textContent).toMatch(/Krafton/);
+    const rows = screen.getAllByTestId(/^company-row/);
+    expect(rows[rows.length - 1].textContent).toMatch(/Krafton/);
     fireEvent.click(screen.getByRole("button", { name: "Asian · 2" }));
     await waitFor(() => expect(rowTickers()).toEqual(["3659.T"]));
   });
 
-  it("re-sorts by name", async () => {
+  it("goes back to A to Z from another sort", async () => {
     render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
     fireEvent.click(await screen.findByRole("button", { name: "All · 4" }));
-    await waitFor(() => expect(rowTickers()).toHaveLength(3));
+    fireEvent.change(screen.getByLabelText("Sort companies"), { target: { value: "change" } });
+    await waitFor(() => expect(rowTickers()).toEqual(["3659.T", "TTWO", "EA"]));
     fireEvent.change(screen.getByLabelText("Sort companies"), { target: { value: "name" } });
     expect(rowTickers()).toEqual(["EA", "3659.T", "TTWO"]);
   });
@@ -197,7 +210,7 @@ describe("CompanyList", () => {
     expect(companyCalls()[0]).toBe("/api/stock/TTWO");
     // All is already filled when the reader taps it.
     fireEvent.click(screen.getByRole("button", { name: "All · 4" }));
-    expect(rowTickers()).toEqual(["3659.T", "TTWO", "EA"]);
+    expect(rowTickers()).toEqual(["EA", "3659.T", "TTWO"]);
   });
 
   it("retries a rate-limited quote after 30 seconds and keeps the row's star", async () => {
@@ -418,10 +431,12 @@ describe("CompanyList table view", () => {
     expect(screen.getByRole("columnheader", { name: /vs S&P 1M/ })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "All · 4" }));
-    await waitFor(() => expect(tableTickers()).toEqual(["3659.T", "TTWO", "EA"]));
+    await waitFor(() => expect(tableTickers()).toEqual(["EA", "3659.T", "TTWO"]));
+    expect(screen.getByRole("columnheader", { name: /Company/ }).getAttribute("aria-sort")).toBe("ascending");
+    fireEvent.click(within(screen.getByTestId("company-table")).getByRole("button", { name: /^1M/ }));
+    expect(tableTickers()).toEqual(["3659.T", "TTWO", "EA"]);
     fireEvent.click(screen.getByRole("button", { name: /^Company/ }));
     expect(tableTickers()).toEqual(["EA", "3659.T", "TTWO"]);
-    expect(screen.getByRole("columnheader", { name: /Company/ }).getAttribute("aria-sort")).toBe("ascending");
   });
 
   it("on 1D drops the range column and keeps vs S&P as a plain column", async () => {
@@ -431,7 +446,8 @@ describe("CompanyList table view", () => {
     expect(headers.filter((h) => h === "1D" || h === "1D ↓")).toHaveLength(1);
     const vs = screen.getByRole("columnheader", { name: /vs S&P 1D/ });
     expect(vs.getAttribute("aria-sort")).toBeNull();
-    // Sorted by the day's change, shown on the 1D column.
+    // Sorting by it marks the 1D column.
+    fireEvent.click(within(screen.getByTestId("company-table")).getByRole("button", { name: "1D" }));
     expect(screen.getByRole("columnheader", { name: /^1D( ↓)?$/ }).getAttribute("aria-sort")).toBe("descending");
   });
 
@@ -462,7 +478,12 @@ describe("CompanyList phone sort menu", () => {
   it("offers no day-change sort, since rows show the range change", async () => {
     render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
     const select = await screen.findByLabelText("Sort companies");
-    expect(Array.from(select.querySelectorAll("option")).map((o) => o.textContent)).not.toContain("Day change");
+    expect(Array.from(select.querySelectorAll("option")).map((o) => o.textContent)).toEqual([
+      "Name (A to Z)",
+      "Change (highest first)",
+      "Mentions (most first)",
+      "Market cap (largest first)",
+    ]);
   });
 });
 
