@@ -25,8 +25,5 @@ export const PLAN_LIMITS: Record<PlanId, PlanLimits> = {
   api: { requestsPerMinute: 300, requestsPerDay: null, briefsPerDay: 250, recentOnly: false, savedFilters: true },
 };
 
-/**
- * Off: Free accounts keep Pro's limits, as they had before plans set limits.
- * On: they get Free's. That cuts what people have today, so it needs Matt's yes.
- */
-export const FREE_LIMITS_ON: boolean = false;
+/** On: Free accounts get Free's limits. Off: they get Pro's, as before plans set limits. */
+export const FREE_LIMITS_ON: boolean = true;

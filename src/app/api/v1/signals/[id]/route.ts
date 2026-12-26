@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { withApiAnalytics } from "@/lib/analytics-server";
-import { API_KEY_HELP, requireSignalAccess } from "@/lib/api-auth";
+import { requireSignalAccess } from "@/lib/api-auth";
 import { RECENT_ONLY_NOTICE, recentCutoff } from "@/lib/api-limits";
 import { loadStorySizes, shapeSignals, SIGNAL_SELECT, type RawSignalRow } from "@/lib/signals-api";
 
@@ -35,7 +35,7 @@ async function handleGet(
   const row = data as unknown as RawSignalRow;
   const publishedAt = Date.parse(row.content?.published_at ?? "");
   if (access.recentOnly && !(publishedAt >= Date.parse(recentCutoff()))) {
-    return NextResponse.json({ error: RECENT_ONLY_NOTICE, ...API_KEY_HELP }, { status: 403 });
+    return NextResponse.json({ error: RECENT_ONLY_NOTICE }, { status: 403 });
   }
 
   // The same fields as the list.

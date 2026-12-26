@@ -200,6 +200,8 @@ export interface BriefRetrieval {
   k: number;
   date_from?: string;
   entity?: string;
+  /** The oldest publish date the caller's plan reads (decision 049). No search goes further back. */
+  earliest?: string;
 }
 
 /** The story search failed, which is not the same as finding nothing. */
@@ -217,7 +219,7 @@ const SEARCH_FAILED = "AST's story search failed. This says nothing about what A
 async function searchArticles(
   client: AnyClient,
   embedding: number[],
-  { k, date_from, entity, prefer_before }: Omit<BriefRetrieval, "query"> & { prefer_before?: Date | null },
+  { k, date_from, entity, prefer_before }: Omit<BriefRetrieval, "query" | "earliest"> & { prefer_before?: Date | null },
   tries = 2
 ): Promise<RetrievedArticle[]> {
   for (let n = 1; ; n++) {
@@ -266,6 +268,8 @@ export interface BriefFindings {
   embedding: number[];
   /** The period the question names, when the search used it. */
   period: QuestionPeriod | null;
+  /** True when date_from or the period left out stories the caller may read. */
+  dated: boolean;
 }
 
 /**
@@ -276,25 +280,28 @@ export interface BriefFindings {
  * BriefSearchError when the question cannot be embedded or the search fails.
  */
 export async function findBriefArticles(client: AnyClient, retrieval: BriefRetrieval, now: Date = new Date()): Promise<BriefFindings> {
-  const { query, k, entity } = retrieval;
+  const { query, k, entity, earliest } = retrieval;
   const period = retrieval.date_from ? null : periodInQuestion(query, now);
-  const date_from = retrieval.date_from ?? period?.from.toISOString();
+  const asked = retrieval.date_from ?? period?.from.toISOString();
+  const dated = asked !== undefined && (!earliest || Date.parse(asked) > Date.parse(earliest));
+  // With a limit, sent as the date read here: Postgres reads some text differently.
+  const date_from = !earliest ? asked : dated ? new Date(asked).toISOString() : earliest;
   const embedding = await generateEmbedding(query);
   if (embedding.length !== 1536) {
     console.error("[brief] the question could not be embedded");
     throw new BriefSearchError(SEARCH_FAILED);
   }
   const articles = await searchArticles(client, embedding, { k, date_from, entity, prefer_before: period?.to });
-  if (articles.length > 0) return { articles, miss: null, closest: [], embedding, period };
-  if (date_from) {
-    const closest = await searchArticles(client, embedding, { k: CLOSEST_STORIES, entity });
-    if (closest.length > 0) return { articles, miss: "outside_dates", closest, embedding, period };
+  if (articles.length > 0) return { articles, miss: null, closest: [], embedding, period, dated };
+  if (dated) {
+    const closest = await searchArticles(client, embedding, { k: CLOSEST_STORIES, date_from: earliest, entity });
+    if (closest.length > 0) return { articles, miss: "outside_dates", closest, embedding, period, dated };
   }
   if (entity) {
     const closest = await searchArticles(client, embedding, { k: CLOSEST_STORIES, date_from });
-    if (closest.length > 0) return { articles, miss: "outside_company", closest, embedding, period };
+    if (closest.length > 0) return { articles, miss: "outside_company", closest, embedding, period, dated };
   }
-  return { articles, miss: "no_match", closest: [], embedding, period };
+  return { articles, miss: "no_match", closest: [], embedding, period, dated };
 }
 
 /**
@@ -302,18 +309,18 @@ export async function findBriefArticles(client: AnyClient, retrieval: BriefRetri
  * closer to it than any source. A question about Ubisoft asked with
  * entity=Nintendo finds a Nintendo story that answers nothing.
  */
-async function closerWithoutFilters(client: AnyClient, { articles, embedding, period }: BriefFindings, { date_from, entity }: BriefRetrieval) {
-  if (!date_from && !entity && !period) return [];
+async function closerWithoutFilters(client: AnyClient, { articles, embedding, dated }: BriefFindings, { entity, earliest }: BriefRetrieval) {
+  if (!dated && !entity) return [];
   const best = Math.max(...articles.map((a) => a.similarity ?? 1));
   // The answer stands without these, so one failed try only leaves them out.
-  const wider = await searchArticles(client, embedding, { k: CLOSEST_STORIES }, 1).catch(() => []);
+  const wider = await searchArticles(client, embedding, { k: CLOSEST_STORIES, date_from: earliest }, 1).catch(() => []);
   return wider.filter((a) => (a.similarity ?? 0) > best);
 }
 
 const storyList = (articles: RetrievedArticle[]) => articles.map((a) => `"${a.title}" (${day(a.published_at)})`).join("; ");
 
 /** The brief's text when nothing was found: what AST does have, and what to change. */
-export function missText({ miss, closest, period }: Pick<BriefFindings, "miss" | "closest"> & { period?: QuestionPeriod | null }, { date_from, entity }: BriefRetrieval): string {
+export function missText({ miss, closest, period }: Pick<BriefFindings, "miss" | "closest"> & { period?: QuestionPeriod | null }, { date_from, entity, earliest }: BriefRetrieval): string {
   const list = storyList(closest);
   const about = entity ? ` for "${entity}"` : "";
   if (miss === "outside_dates" && period) {
@@ -323,8 +330,10 @@ export function missText({ miss, closest, period }: Pick<BriefFindings, "miss" |
     return `AST has nothing on this${about} since ${day(date_from)}, but it has earlier stories. The closest: ${list}. Ask again with an earlier date_from for a brief on them.`;
   }
   if (miss === "outside_company") {
-    return `AST has nothing on this${about}, but it has stories without that filter. The closest: ${list}. Ask again without entity, or check the name with ast_get_company or /api/v1/entities.`;
+    return `AST has nothing on this${about}${earliest ? ` since ${day(earliest)}` : ""}, but it has stories without that filter. The closest: ${list}. Ask again without entity, or check the name with ast_get_company or /api/v1/entities.`;
   }
+  // Older stories may match, so this must not say that AST has none.
+  if (earliest) return `AST has nothing close to this question since ${day(earliest)}, which is as far back as this account's briefs go.`;
   return NO_MATCH_BRIEF;
 }
 
@@ -346,7 +355,7 @@ export async function answerBrief(client: AnyClient, retrieval: BriefRetrieval) 
   if (synthesis.status === "not_answered") {
     closest = await closerWithoutFilters(client, found, retrieval);
     if (closest.length > 0) {
-      const filters = [retrieval.date_from && "date_from", found.period && `"${found.period.phrase}"`, retrieval.entity && "entity"].filter(Boolean).join(" and ");
+      const filters = [found.dated && retrieval.date_from && "date_from", found.dated && found.period && `"${found.period.phrase}"`, retrieval.entity && "entity"].filter(Boolean).join(" and ");
       brief += `\n\nWithout ${filters}, AST has closer stories: ${storyList(closest)}. Ask again without ${retrieval.entity && filters !== "entity" ? "them" : "it"} for a brief on them.`;
     }
   }

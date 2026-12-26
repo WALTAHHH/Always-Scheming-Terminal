@@ -316,7 +316,7 @@ export default function ApiExplorerPage() {
               {apiKey === DEMO_API_KEY ? (
                 <>
                   Using the shared <span className="text-ast-text">demo key</span>. It works for every request on this page,
-                  with stories from the last {RECENT_DAYS} days. Use your own key for older stories and briefs.
+                  with stories from the last {RECENT_DAYS} days. Use your own key for briefs, and a key from a Pro account for older stories.
                 </>
               ) : apiKey.trim() ? (
                 <>Using the key below. It is kept in this browser only, for the requests on this page.</>

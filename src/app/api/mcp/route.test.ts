@@ -25,7 +25,10 @@ vi.mock("@/lib/api-limits", async (original) => ({
 vi.mock("@/lib/embeddings", () => ({ generateEmbedding: mocks.embed }));
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
-    rpc: async () => ({ data: mocks.found, error: null }),
+    rpc: async (name: string, args: unknown) => {
+      mocks.calls.push([name, "rpc", args]);
+      return { data: mocks.found, error: null };
+    },
     from: (table: string) => {
       let rows = [...(mocks.tables[table] ?? [])];
       const chain: Record<string, unknown> = {};
@@ -516,6 +519,11 @@ describe("limits of the account's plan", () => {
       expect(refused.content[0].text).toMatch(/Pro account/);
     }
     expect(mocks.calls.filter(([table]) => table === "saved_filters")).toEqual([]);
+    const brief = await callTool("ast_brief", { query: "Roblox", date_from: "2020-01-01" });
+    expect(brief.content[1].text).toMatch(/last 7 days/);
+    const searches = mocks.calls.filter(([name]) => name === "match_content").map((c) => c[2] as { date_from: string });
+    expect(searches).not.toHaveLength(0);
+    for (const s of searches) expect(Date.now() - Date.parse(s.date_from)).toBeLessThan(7.01 * 86_400_000);
     mocks.allowance = { ok: false, retryAfter: 60 };
     expect((await callTool("ast_brief", { query: "Roblox" })).content[0].text).toMatch(/its 3 briefs for today/);
   });
