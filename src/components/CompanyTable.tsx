@@ -3,6 +3,7 @@
 import type { EntityData } from "@/lib/entity-client";
 import { formatMarketCap, type SortKey } from "@/lib/companies-list";
 import { ChangeText, formatPrice, MiniSpark, type StockEntry } from "./company-cells";
+import { isAscending, SortButton, type SortState } from "./SortButton";
 import { openCompanyDrawer } from "./CompanyDrawer";
 
 export interface CompanyTableRow {
@@ -14,11 +15,9 @@ export interface CompanyTableRow {
   marketCapB: number | null;
 }
 
-interface CompanyTableProps {
+interface CompanyTableProps extends SortState {
   rows: CompanyTableRow[];
   rangeLabel: string;
-  sort: SortKey;
-  onSort: (key: SortKey) => void;
   /** S&P 500 change over the same range, for the "vs S&P" column. */
   spChange: number | null;
   watchedIds: Set<string> | null;
@@ -28,38 +27,24 @@ interface CompanyTableProps {
 function SortHeader({
   label,
   sortKey,
-  sort,
-  onSort,
   align = "right",
-}: {
-  label: string;
-  sortKey: SortKey;
-  sort: SortKey;
-  onSort: (key: SortKey) => void;
-  align?: "left" | "right";
-}) {
-  const on = sort === sortKey;
+  ...state
+}: SortState & { label: string; sortKey: SortKey; align?: "left" | "right" }) {
+  const on = state.sort === sortKey;
   return (
     <th
       scope="col"
-      aria-sort={on ? (sortKey === "name" ? "ascending" : "descending") : "none"}
+      aria-sort={on ? (isAscending(sortKey, state.reversed) ? "ascending" : "descending") : "none"}
       className={`px-3 py-2 font-normal ${align === "right" ? "text-right" : "text-left"}`}
     >
-      <button
-        type="button"
-        onClick={() => onSort(sortKey)}
-        className={`uppercase tracking-wider ${on ? "text-ast-accent" : "hover:text-ast-text"}`}
-      >
-        {label}
-        {on && <span aria-hidden="true">{sortKey === "name" ? " ↑" : " ↓"}</span>}
-      </button>
+      <SortButton label={label} sortKey={sortKey} {...state} />
     </th>
   );
 }
 
 /** The wide /companies table: one row per company, sortable by column. */
-export function CompanyTable({ rows, rangeLabel, sort, onSort, spChange, watchedIds, onToggleWatch }: CompanyTableProps) {
-  const head = { sort, onSort };
+export function CompanyTable({ rows, rangeLabel, sort, reversed, onSort, spChange, watchedIds, onToggleWatch }: CompanyTableProps) {
+  const head = { sort, reversed, onSort };
   return (
     <table className="w-full text-xs" data-testid="company-table">
       <thead className="text-[10px] text-ast-muted border-b border-ast-border">

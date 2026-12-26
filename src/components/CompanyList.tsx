@@ -23,6 +23,7 @@ import {
 import { unwatchEntity, watchEntity, WATCHLIST_CHANGED_EVENT, type WatchlistEntry } from "@/lib/watchlist";
 import { marketCapUsd } from "@/lib/fx";
 import { fetchStock, type StockPriority } from "@/lib/stock-client";
+import { directionLabel, isAscending, SortButton } from "./SortButton";
 import { openCompanyDrawer } from "./CompanyDrawer";
 import { BenchmarkStrip, type BenchmarkEntry } from "./BenchmarkStrip";
 import { CompanyTable } from "./CompanyTable";
@@ -106,6 +107,7 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
   );
   const [list, setList] = useState<ListId | null>(null);
   const [sort, setSort] = useState<SortKey>("name");
+  const [reversed, setReversed] = useState(false);
   const [stock, setStock] = useState<Record<string, StockEntry>>({});
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState("");
@@ -151,7 +153,8 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
   // Pick the opening list once both the companies and the watchlist are known.
   const ready = entities !== null && watch !== undefined;
   useEffect(() => {
-    if (ready && list === null) setList(defaultList(watchedIds));
+    // `cur` keeps a list the reader tapped before this effect ran.
+    if (ready && list === null) setList((cur) => cur ?? defaultList(watchedIds));
   }, [ready, list, watchedIds]);
 
   const options = useMemo(() => buildListOptions(known, watchedIds), [known, watchedIds]);
@@ -368,14 +371,25 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
         marketCapB: capUsd !== null ? capUsd / 1e9 : entity.market_cap_b,
       };
     });
-    const sorted = sortRows(built, effectiveSort);
+    const sorted = sortRows(built, effectiveSort, reversed);
     // A to Z keeps every company at its letter, with or without a quote.
     if (effectiveSort === "name") return sorted;
     // In the other sorts, rows that tried and got no quote sink to the bottom.
     const noQuote = (r: (typeof sorted)[number]) =>
       !!(r.entity.ticker && r.stock && !r.stock.loading && !r.stock.quote);
     return [...sorted.filter((r) => !noQuote(r)), ...sorted.filter(noQuote)];
-  }, [members, stock, range, mentions, effectiveSort]);
+  }, [members, stock, range, mentions, effectiveSort, reversed]);
+
+  // Picking the sort already in use flips it; a new one starts its usual way round.
+  const pickSort = (key: SortKey) => {
+    if (key === effectiveSort) {
+      setReversed((r) => !r);
+      return;
+    }
+    setSort(key);
+    setReversed(false);
+  };
+  const sortState = { sort: effectiveSort, reversed, onSort: pickSort };
 
   const toggleWatch = async (entity: EntityData) => {
     if (!watchedIds) return;
@@ -540,8 +554,7 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
               <CompanyTable
                 rows={rows}
                 rangeLabel={rangeLabel}
-                sort={effectiveSort}
-                onSort={setSort}
+                {...sortState}
                 spChange={sp}
                 watchedIds={watchedIds}
                 onToggleWatch={toggleWatch}
@@ -573,11 +586,12 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
       {asIndexLine}
       {chipRow}
       <div className="px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] text-ast-muted">
+        <div className="flex items-center gap-2">
         <label className="flex items-center gap-1">
           <span>Sort</span>
           <select
             value={effectiveSort}
-            onChange={(e) => setSort(e.target.value as SortKey)}
+            onChange={(e) => pickSort(e.target.value as SortKey)}
             className="bg-transparent text-ast-text border border-ast-border rounded px-1 py-0.5"
             aria-label="Sort companies"
           >
@@ -590,6 +604,16 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
             ))}
           </select>
         </label>
+        <button
+          type="button"
+          onClick={() => pickSort(effectiveSort)}
+          title="Reverse the order"
+          className="py-1 text-ast-accent whitespace-nowrap"
+        >
+          {directionLabel(effectiveSort, reversed)}
+          <span aria-hidden="true">{isAscending(effectiveSort, reversed) ? " ↑" : " ↓"}</span>
+        </button>
+        </div>
         {watchedIds && (
           <button
             type="button"
@@ -604,6 +628,25 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
       {addPanel}
       <div className="border-t border-ast-border">
         {empty ?? (
+          <>
+          <div
+            className="flex items-center border-b border-ast-border text-[10px] text-ast-muted"
+            role="group"
+            aria-label="Sort by column"
+            data-testid="company-list-headings"
+          >
+            <div className="flex-1 min-w-0 flex items-center gap-2.5 px-3">
+              <SortButton label="Company" sortKey="name" className="flex-1 min-w-0 py-2 text-left" {...sortState} />
+              <SortButton label={rangeLabel} sortKey="change" className="w-[4.75rem] shrink-0 py-2 text-right" {...sortState} />
+              <SortButton
+                label="News"
+                sortKey="mentions"
+                className="w-10 shrink-0 py-2 flex justify-end whitespace-pre tracking-normal"
+                {...sortState}
+              />
+            </div>
+            {watchedIds && <span className="w-[44px] shrink-0" />}
+          </div>
           <ul>
             {rows.map(({ entity, stock: s, change, mentions: m }) => {
               const watched = !!watchedIds?.has(entity.id);
@@ -642,7 +685,7 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
                         </span>
                       )}
                     </span>
-                    <span className="w-7 text-right text-[11px] text-ast-gold">
+                    <span className="w-10 text-right text-[11px] text-ast-gold">
                       {m > 0 && (
                         <>
                           <span aria-hidden="true">{m}</span>
@@ -668,6 +711,7 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
               );
             })}
           </ul>
+          </>
         )}
       </div>
       {footnote}
