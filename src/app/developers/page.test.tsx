@@ -223,12 +223,12 @@ describe("/developers matches the code", () => {
 
   it("states each plan's enforced limits for keys and connected apps", () => {
     const limits = content.LIMITS.join("\n");
-    const { pro, api } = PLAN_LIMITS;
-    expect(limits).toContain(`Your own key: ${pro.requestsPerMinute} requests a minute, and ${pro.briefsPerDay} briefs a day`);
-    expect(limits).toContain(`connected by signing in: ${pro.requestsPerMinute} requests a minute`);
-    expect(limits).toContain(`On the API plan: ${api.requestsPerMinute} requests a minute in both cases, and ${api.briefsPerDay} briefs a day`);
-    // Free accounts have Pro's limits while this is off. Turning it on means adding Free's numbers here.
-    expect(FREE_LIMITS_ON).toBe(false);
+    const { free, pro, api } = PLAN_LIMITS;
+    // Off, Free accounts would have Pro's limits and the Free line would be wrong.
+    expect(FREE_LIMITS_ON).toBe(true);
+    expect(limits).toContain(`On the Free plan: ${free.requestsPerMinute} requests a minute, ${free.requestsPerDay} requests and ${free.briefsPerDay} briefs a day`);
+    expect(limits).toContain(`On Pro: ${pro.requestsPerMinute} requests a minute and ${pro.briefsPerDay} briefs a day`);
+    expect(limits).toContain(`On the API plan: ${api.requestsPerMinute} requests a minute and ${api.briefsPerDay} briefs a day`);
   });
 
   it("states the page sizes and refresh times the code uses", () => {

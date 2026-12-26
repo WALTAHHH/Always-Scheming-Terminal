@@ -3,7 +3,7 @@
   "info": {
     "title": "Always Scheming Terminal API",
     "version": "1.0.0",
-    "description": "REST API for Always Scheming Terminal (AST): gaming-industry news, investment signals, companies and briefs. Health needs no key, and signals from the last 7 days need none. Limits: 60 requests a minute per key and 50 briefs a day per account; without a key, or with the public demo key, 20 requests a minute and the last 7 days of stories and signals. Other endpoints need an API key sent as `Authorization: Bearer <key>`; signed-in users create keys on their profile page (Plan & API). The same data is available over MCP at /api/mcp (see /.well-known/mcp.json). Errors are JSON objects with an `error` message. A parameter name /signals, /items or /brief does not know gets a 400. Last verified: 2026-12-24"
+    "description": "REST API for Always Scheming Terminal (AST): gaming-industry news, investment signals, companies and briefs. Health needs no key, and signals from the last 7 days need none. Limits. On the Free plan: 20 requests a minute per key, 100 requests a day and 3 briefs a day per account, and the last 7 days of stories and signals. On Pro: 60 requests a minute per key and 50 briefs a day per account. On API: 300 requests a minute and 250 briefs a day. Agents can use saved filters on Pro and API. Without a key, or with the public demo key, 20 requests a minute and the last 7 days of stories and signals. Other endpoints need an API key sent as `Authorization: Bearer <key>`; signed-in users create keys on their profile page (Plan & API). The same data is available over MCP at /api/mcp (see /.well-known/mcp.json). Errors are JSON objects with an `error` message. A parameter name /signals, /items or /brief does not know gets a 400. Last verified: 2026-12-24"
   },
   "servers": [
     {
@@ -1361,7 +1361,7 @@
             }
           },
           "429": {
-            "description": "Too many requests, or the account's 50 briefs for the day (UTC) are used. Retry-After gives the seconds to wait",
+            "description": "Too many requests, or the account has used its plan's requests or briefs for the day (UTC). Retry-After gives the seconds to wait",
             "content": {
               "application/json": {
                 "schema": {
