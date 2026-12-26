@@ -54,7 +54,7 @@ describe("OpenAPI spec", () => {
 
   it("describes what the live API sends", () => {
     // Answers saved from production on 2026-12-24, article text shortened.
-    // market_cap_as_of was added by hand with migration 043.
+    // The entities were saved again on 2026-12-26.
     for (const [name, rows] of Object.entries(liveSample)) {
       expect(rows.length).toBeGreaterThan(0);
       for (const row of rows) expect(differences(spec, name, row)).toEqual([]);
