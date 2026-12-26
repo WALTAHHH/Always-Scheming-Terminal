@@ -883,8 +883,6 @@ a[x-apple-data-detectors]{color:inherit !important;text-decoration:none !importa
 .c-tag{border-color:#c5cad1 !important;color:#5b6270 !important;}
 .c-addr{color:#9a9aa5 !important;}
 .c-head{border-bottom-color:#047857 !important;}
-.c-cta{background:#0e7490 !important;}
-.c-cta-txt{color:#ffffff !important;}
 .chip-mint{background:#cde4dd !important;}
 .chip-gold{background:#f0ddce !important;}
 .chip-pink{background:#ecd2ef !important;}
@@ -892,6 +890,20 @@ a[x-apple-data-detectors]{color:inherit !important;text-decoration:none !importa
 .chip-txt{color:#1a1a1a !important;}
 }
 </style>`;
+
+/**
+ * The button in every email. White on dark teal in both themes: Gmail's dark
+ * mode turns dark text light but keeps the button's color, which made dark
+ * text on the pale accent unreadable. `href` must already be escaped.
+ */
+export function emailButton(href: string, label: string): string {
+  return (
+    `<table role="presentation" cellpadding="0" cellspacing="0" border="0" class="btn"><tr>` +
+    `<td bgcolor="#0e7490" style="background:#0e7490;border-radius:6px;">` +
+    `<a href="${href}" style="display:inline-block;padding:11px 20px;font-size:15px;font-weight:700;line-height:18px;color:#ffffff;text-decoration:none;-webkit-text-decoration:none;">${escapeHtml(label)} &rarr;</a>` +
+    `</td></tr></table>`
+  );
+}
 
 /** HTML part of the digest. Inline styles only (email clients strip <style>). */
 export function renderDigestHtml(input: DigestRenderInput): string {
@@ -940,10 +952,7 @@ export function renderDigestHtml(input: DigestRenderInput): string {
 
   const cta =
     `<tr><td class="px c-page" bgcolor="#0a0a0f" style="padding:14px 24px 0;background:#0a0a0f;">` +
-    `<table role="presentation" cellpadding="0" cellspacing="0" border="0" class="btn"><tr>` +
-    `<td class="c-cta" bgcolor="#77c4d9" style="background:#77c4d9;border-radius:6px;">` +
-    `<a href="${ctaHref}" class="c-cta-txt" style="display:inline-block;padding:11px 20px;font-size:15px;font-weight:700;line-height:18px;color:#0a0a0f;text-decoration:none;-webkit-text-decoration:none;">${escapeHtml(ctaLabel)} &rarr;</a>` +
-    `</td></tr></table></td></tr>`;
+    `${emailButton(ctaHref, ctaLabel)}</td></tr>`;
 
   // ── the list: Variant A (grouped) or B (flat) ─────────────────────────────
   let listSection: string;

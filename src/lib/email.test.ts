@@ -11,6 +11,7 @@ import {
   sendEmail,
   renderDigestSubject,
   renderDigestText,
+  emailButton,
   renderDigestHtml,
   groupDigestAlerts,
   sortDigestAlerts,
@@ -1195,12 +1196,24 @@ describe('digest no-underline affordances + link contrast', () => {
       ['accent link on dark card', '#77c4d9', '#1e1e1e'],
       ['accent link on light card', '#0e7490', '#ffffff'],
       ['accent link on light page', '#0e7490', '#f4f5f7'],
+      ['button text', '#ffffff', '#0e7490'],
       ['primary headline on dark', '#d4d4d4', '#0a0a0f'],
       ['primary headline on light', '#1a1a1a', '#ffffff'],
     ];
     for (const [label, fg, bg] of cases) {
       expect(contrast(fg, bg), label).toBeGreaterThanOrEqual(4.5);
     }
+  });
+});
+
+describe('the email button', () => {
+  it('is white on dark teal inline, with no theme classes that could turn it pale', () => {
+    const html = emailButton('https://t.example/?a=1&amp;b=2', 'Read & go');
+    expect(html).toContain('href="https://t.example/?a=1&amp;b=2"');
+    expect(html).toContain('Read &amp; go');
+    expect(html).toMatch(/background:#0e7490;/);
+    expect(html).toMatch(/color:#ffffff;/);
+    expect(html).not.toContain('#77c4d9');
   });
 });
 
