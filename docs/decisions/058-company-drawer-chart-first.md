@@ -1,4 +1,4 @@
-# 057: The company drawer puts the chart first
+# 058: The company drawer puts the chart first
 
 Date: 2026-12-26. Matt: "let's have the chart come first before signals and coverage and such". This replaces the news-first order of 030. The rest of 030 and the full-width layout of 056 stay.
 

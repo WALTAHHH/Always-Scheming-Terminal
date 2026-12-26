@@ -1069,7 +1069,7 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
         </div>
 
         {/* One order everywhere: the chart, then the news, then the letter
-            changes, which are deeper reading (decision 057). Wide screens put
+            changes, which are deeper reading (decision 058). Wide screens put
             the chart to the left of the news and use the full width below it
             (decision 056). */}
         <div className="flex-1 overflow-y-auto relative">

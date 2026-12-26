@@ -50,4 +50,4 @@ Append-only. One dated line per decision, newest last.
 2026-12-26  Story search compares a short copy of each story first, then ranks the closest in full. See decisions/055.  (answered)
 2026-12-26  Free accounts get the Free plan's agent limits now: 20 requests a minute, 100 a day, 3 briefs a day, the last 7 days, no saved filters. See decisions/049.  (answered)
 2026-12-26  Company drawer: signals beside the chart, headlines and earnings changes across the full width, and one line under the chart for game stocks overall (ESPO). See decisions/056.  (answered)
-2026-12-26  Company drawer: the chart comes first, before signals and coverage, on every screen. See decisions/057.  (answered)
+2026-12-26  Company drawer: the chart comes first, before signals and coverage, on every screen. See decisions/058.  (answered)
