@@ -87,6 +87,7 @@ export interface EmailChipKind {
  *   product_launch LAUNCH   mint
  *   regulatory     REG      pink
  *   platform_change PLATFORM muted
+ *   shutdown       SHUTDOWN pink
  *   macro          MACRO    muted
  */
 export const SIGNAL_EMAIL_CHIP: Record<string, EmailChipKind> = {
@@ -98,6 +99,7 @@ export const SIGNAL_EMAIL_CHIP: Record<string, EmailChipKind> = {
   product_launch: { label: "LAUNCH", family: "mint" },
   regulatory: { label: "REG", family: "pink" },
   platform_change: { label: "PLATFORM", family: "muted" },
+  shutdown: { label: "SHUTDOWN", family: "pink" },
   macro: { label: "MACRO", family: "muted" },
 };
 

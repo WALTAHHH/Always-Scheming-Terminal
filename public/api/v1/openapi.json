@@ -92,6 +92,7 @@
                 "product_launch",
                 "regulatory",
                 "platform_change",
+                "shutdown",
                 "macro"
               ]
             }
@@ -465,6 +466,7 @@
                 "product_launch",
                 "regulatory",
                 "platform_change",
+                "shutdown",
                 "macro"
               ]
             }

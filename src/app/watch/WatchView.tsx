@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Suspense, use, useEffect, useState } from "react";
 import { openCompanyDrawer } from "@/components/CompanyDrawer";
-import { SIGNAL_CHIP_BASE, getSignalChip } from "@/lib/chip-styles";
+import { getSignalChip } from "@/lib/chip-styles";
 import type { SegmentEvent, WatchChange, WatchedCompany, WatchReport, WatchStory } from "@/lib/company-watch";
 import { MissedStory } from "./MissedStory";
 import { TestEmail } from "./TestEmail";
@@ -17,7 +17,6 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
 const companies = (n: number) => count(n, "company", "companies");
 
 function chip(kind: string) {
-  if (kind === "shutdown") return { label: "SHUT DOWN", className: `${SIGNAL_CHIP_BASE} bg-ast-pink/20 text-ast-text` };
   return getSignalChip(kind === "comparison" ? "earnings" : kind);
 }
 

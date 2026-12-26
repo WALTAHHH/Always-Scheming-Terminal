@@ -84,7 +84,7 @@ describe("/watch", () => {
     await open(report({ changed: [changed], quiet: [quiet] }));
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("1 of your 2 companies changed");
     expect(screen.getByText("A game closes").getAttribute("href")).toBe("https://e.com/c");
-    expect(screen.getByText("SHUT DOWN")).toBeTruthy();
+    expect(screen.getByText("SHUTDOWN")).toBeTruthy();
     expect(screen.getByText("4 reports")).toBeTruthy();
     expect(screen.getByText("Counted here because Take-Two owns Zynga.")).toBeTruthy();
     expect(screen.getByText("Nothing material")).toBeTruthy();

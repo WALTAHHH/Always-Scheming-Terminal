@@ -43,7 +43,7 @@ describe("isMaterial", () => {
     expect(s("product_launch", 0.55, "Nintendo reveals the first Zelda movie trailer")).toBe(false);
     expect(s("product_launch", 0.47, "Destiny: Rising is shutting down")).toBe(true);
     expect(s("platform_change", 0.42, "", "The store will cease operations")).toBe(true);
-    for (const kind of ["acquisition", "fundraising", "earnings", "layoffs", "leadership", "regulatory", "macro"]) expect(s(kind, 0.4)).toBe(true);
+    for (const kind of ["acquisition", "fundraising", "earnings", "layoffs", "leadership", "regulatory", "shutdown", "macro"]) expect(s(kind, 0.4)).toBe(true);
   });
   it("lets big product news in", () => {
     expect(s("product_launch", 0.65)).toBe(true);

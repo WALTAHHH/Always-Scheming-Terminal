@@ -1367,6 +1367,7 @@ const SAMPLE_SIGNAL_TYPES = [
   "product_launch",
   "regulatory",
   "platform_change",
+  "shutdown",
   "macro",
   "unknown",
   "other",
