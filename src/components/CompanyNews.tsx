@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Signals and recent coverage for one company, first in the company drawer.
+ * Signals and recent coverage for one company, after the chart in the company drawer.
  * They are two parts so the drawer can put the signals beside the chart and run
  * the headlines across the full width below (decision 056).
  * The chart marks the same stories, so the drawer owns the data (useCompanyNews).

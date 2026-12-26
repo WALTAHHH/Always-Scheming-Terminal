@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { CompanyDrawerPortal, DrawerContent, openCompanyDrawer } from "./CompanyDrawer";
+import { CompanyDrawerPortal, DrawerContent, markerPopupStyle, openCompanyDrawer } from "./CompanyDrawer";
 import { resetStockClient } from "@/lib/stock-client";
 import { earningsComparisonFor } from "@/lib/earnings-written";
 import type { EntityData } from "@/lib/entity-client";
@@ -50,12 +50,12 @@ function hoverStart() {
 }
 
 describe("company drawer order", () => {
-  it("reads price, signals, coverage, chart, then the letter changes", async () => {
+  it("reads price, chart, signals, coverage, then the letter changes", async () => {
     open(company());
     await screen.findByText("Regulator sues");
     await screen.findByTestId("drawer-earnings-changes");
     const ids = [...document.querySelectorAll("[data-testid]")].map((e) => e.getAttribute("data-testid"));
-    const order = ["drawer-price", "drawer-signals", "drawer-coverage", "drawer-chart-section", "drawer-earnings-changes"];
+    const order = ["drawer-price", "drawer-chart-section", "drawer-signals", "drawer-coverage", "drawer-earnings-changes"];
     expect(ids.filter((id) => order.includes(id!))).toEqual(order);
   });
 
@@ -246,6 +246,28 @@ describe("company drawer chart", () => {
     await screen.findByText("High $95.00");
     await screen.findByText("Story 1");
     expect(screen.queryByText("stories")).toBeNull();
+  });
+});
+
+describe("story pop-up on the chart", () => {
+  it("opens away from the nearer edge, so the top of the scroller can't cut it off", () => {
+    const high = markerPopupStyle(98, 12);
+    expect(high.top).toBe("calc(12% + 8px)");
+    expect(high.bottom).toBeUndefined();
+    const low = markerPopupStyle(3, 88);
+    expect(low.bottom).toBe("calc(12% + 8px)");
+    expect(low.top).toBeUndefined();
+    expect(low.left).toBe("clamp(0px, calc(3% - 100px), calc(100% - 200px))");
+  });
+
+  it("is placed that way when a dot is pressed", async () => {
+    open(company());
+    await screen.findByText("stories");
+    fireEvent.click(document.querySelector("[data-news-marker]")!);
+    const popup = screen.getByTestId("news-marker-popup");
+    expect(popup.style.width).toBe("200px");
+    expect(popup.className).not.toContain("max-w");
+    within(popup).getByRole("link");
   });
 });
 
