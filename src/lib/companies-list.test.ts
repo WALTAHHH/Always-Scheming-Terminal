@@ -106,6 +106,11 @@ describe("sortRows", () => {
     expect(sortRows(rows, "mcap").map((r) => r.entity.id)).toEqual(["ea", "tt", "nx"]);
     expect(sortRows(rows, "name").map((r) => r.entity.id)).toEqual(["ea", "nx", "tt"]);
   });
+  it("turns the order round, keeping rows without a value last", () => {
+    const rows = [row("tt", 2), row("ea", null), row("nx", 8), row("kr", -3)];
+    expect(sortRows(rows, "change", true).map((r) => r.entity.id)).toEqual(["kr", "tt", "nx", "ea"]);
+    expect(sortRows(rows, "name", true).map((r) => r.entity.id)).toEqual(["tt", "nx", "kr", "ea"]);
+  });
   it("sorts by the day change, with unknown days last", () => {
     const rows = [
       { ...row("tt", 9), day: -1 },

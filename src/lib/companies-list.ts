@@ -33,11 +33,11 @@ export interface CompanyListOption {
 export type SortKey = "change" | "day" | "mentions" | "mcap" | "name";
 
 export const SORT_LABELS: Record<SortKey, string> = {
-  name: "Name (A to Z)",
-  change: "Change (highest first)",
-  day: "Day change (highest first)",
-  mentions: "Mentions (most first)",
-  mcap: "Market cap (largest first)",
+  name: "Name",
+  change: "Change",
+  day: "Day change",
+  mentions: "Mentions",
+  mcap: "Market cap",
 };
 
 /** Short chip labels for the seeded segments; unknown segments show as stored. */
@@ -177,10 +177,11 @@ export interface SortableRow {
 }
 
 /**
- * Sort rows by the chosen key, biggest first (names A to Z). Rows with no
- * value for the key (no quote yet, private) always go last.
+ * Sort rows by the chosen key, biggest first (names A to Z), or the other way
+ * round when `reversed`. Rows with no value for the key (no quote yet,
+ * private) go last either way.
  */
-export function sortRows<T extends SortableRow>(rows: T[], key: SortKey): T[] {
+export function sortRows<T extends SortableRow>(rows: T[], key: SortKey, reversed = false): T[] {
   const value = (r: T): number | null =>
     key === "change"
       ? r.change
@@ -191,14 +192,15 @@ export function sortRows<T extends SortableRow>(rows: T[], key: SortKey): T[] {
           : key === "mcap"
             ? r.marketCapB
             : null;
+  const flip = reversed ? -1 : 1;
   return [...rows].sort((a, b) => {
-    if (key === "name") return a.entity.canonical_name.localeCompare(b.entity.canonical_name);
+    if (key === "name") return flip * a.entity.canonical_name.localeCompare(b.entity.canonical_name);
     const va = value(a);
     const vb = value(b);
     if (va === null && vb === null) return a.entity.canonical_name.localeCompare(b.entity.canonical_name);
     if (va === null) return 1;
     if (vb === null) return -1;
-    return vb - va || a.entity.canonical_name.localeCompare(b.entity.canonical_name);
+    return flip * (vb - va) || a.entity.canonical_name.localeCompare(b.entity.canonical_name);
   });
 }
 

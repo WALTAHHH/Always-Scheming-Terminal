@@ -5,9 +5,10 @@ import { CompanyTray } from "@/components/CompanyTray";
 import { CompanyTrayBoundary } from "@/components/ErrorBoundary";
 import type { FeedItem } from "@/lib/database.types";
 
-const WIDE = "(min-width: 1024px)";
+/** The table beside the 340px benchmarks panel needs this much; narrower, it would run under the panel. */
+const WIDE = "(min-width: 1280px)";
 
-/** The sortable table on wide screens, the phone list below 1024px. */
+/** The sortable table on wide screens, the phone list below 1280px. */
 export function CompaniesView({ items }: { items: FeedItem[] }) {
   const [wide, setWide] = useState<boolean | null>(null);
   useEffect(() => {

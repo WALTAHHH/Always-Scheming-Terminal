@@ -435,6 +435,13 @@ describe("CompanyList table view", () => {
     expect(screen.getByRole("columnheader", { name: /Company/ }).getAttribute("aria-sort")).toBe("ascending");
     fireEvent.click(within(screen.getByTestId("company-table")).getByRole("button", { name: /^1M/ }));
     expect(tableTickers()).toEqual(["3659.T", "TTWO", "EA"]);
+    expect(screen.getByRole("columnheader", { name: /^1M( [↑↓↕])?$/ }).getAttribute("aria-sort")).toBe("descending");
+    // The same heading again turns it round; no-quote rows still go last.
+    fireEvent.click(within(screen.getByTestId("company-table")).getByRole("button", { name: /^1M/ }));
+    expect(tableTickers()).toEqual(["EA", "TTWO", "3659.T"]);
+    expect(screen.getByRole("columnheader", { name: /^1M( [↑↓↕])?$/ }).getAttribute("aria-sort")).toBe("ascending");
+    const rows = screen.getAllByTestId(/^company-row/);
+    expect(rows[rows.length - 1].textContent).toMatch(/Krafton/);
     fireEvent.click(screen.getByRole("button", { name: /^Company/ }));
     expect(tableTickers()).toEqual(["EA", "3659.T", "TTWO"]);
   });
@@ -443,12 +450,12 @@ describe("CompanyList table view", () => {
     render(<CompanyList items={[]} range="1d" onRangeChange={() => {}} variant="table" />);
     await waitFor(() => expect(tableTickers()).toEqual(["TTWO"]));
     const headers = screen.getAllByRole("columnheader").map((h) => h.textContent?.trim());
-    expect(headers.filter((h) => h === "1D" || h === "1D ↓")).toHaveLength(1);
+    expect(headers.filter((h) => /^1D [↑↓↕]$/.test(h ?? ""))).toHaveLength(1);
     const vs = screen.getByRole("columnheader", { name: /vs S&P 1D/ });
     expect(vs.getAttribute("aria-sort")).toBeNull();
     // Sorting by it marks the 1D column.
     fireEvent.click(within(screen.getByTestId("company-table")).getByRole("button", { name: "1D" }));
-    expect(screen.getByRole("columnheader", { name: /^1D( ↓)?$/ }).getAttribute("aria-sort")).toBe("descending");
+    expect(screen.getByRole("columnheader", { name: /^1D( [↑↓↕])?$/ }).getAttribute("aria-sort")).toBe("descending");
   });
 
   it("shows the live market cap in USD before the stored one", async () => {
@@ -474,15 +481,33 @@ describe("CompanyList table view", () => {
   });
 });
 
-describe("CompanyList phone sort menu", () => {
+describe("CompanyList phone sort", () => {
+  it("sorts from the column headings, and a second tap turns the order round", async () => {
+    render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "All · 4" }));
+    await waitFor(() => expect(rowTickers()).toHaveLength(3));
+    const heading = (name: RegExp) => within(screen.getByTestId("company-list-headings")).getByRole("button", { name });
+    fireEvent.click(heading(/^1M/));
+    expect(rowTickers()).toEqual(["3659.T", "TTWO", "EA"]);
+    expect((screen.getByLabelText("Sort companies") as HTMLSelectElement).value).toBe("change");
+    fireEvent.click(heading(/^1M/));
+    expect(rowTickers()).toEqual(["EA", "TTWO", "3659.T"]);
+    fireEvent.click(screen.getByRole("button", { name: /^Lowest first/ }));
+    expect(rowTickers()).toEqual(["3659.T", "TTWO", "EA"]);
+    // A new column starts its usual way round.
+    fireEvent.click(heading(/^1M/));
+    fireEvent.click(heading(/^Company/));
+    expect(rowTickers()).toEqual(["EA", "3659.T", "TTWO"]);
+  });
+
   it("offers no day-change sort, since rows show the range change", async () => {
     render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
     const select = await screen.findByLabelText("Sort companies");
     expect(Array.from(select.querySelectorAll("option")).map((o) => o.textContent)).toEqual([
-      "Name (A to Z)",
-      "Change (highest first)",
-      "Mentions (most first)",
-      "Market cap (largest first)",
+      "Name",
+      "Change",
+      "Mentions",
+      "Market cap",
     ]);
   });
 });
