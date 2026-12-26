@@ -44,3 +44,4 @@ Append-only. One dated line per decision, newest last.
 2026-12-25  Company watch also shows news from followed segments, in its own section, and the bell says why each alert was sent. The morning email stays on followed companies. See decisions/050.  (answered)
 2026-12-25  A brief searches the period its question names, such as "this month". See decisions/051.  (answered)
 2026-12-25  AST is run by Always Scheming LLC, California, and its public contact address is matt@always-scheming.fyi. The wording of the privacy, terms and refund pages is approved. See decisions/052.  (answered)
+2026-12-26  Closures of games and services get their own signal type, `shutdown`, instead of `platform_change`. See decisions/053.  (answered)

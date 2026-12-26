@@ -38,7 +38,7 @@ export interface SignalChipStyle {
  * Taxonomy is the set emitted by the extractor
  * (see SIGNAL_EXTRACTION_PROMPT in src/lib/signal-extractor.ts):
  * acquisition, fundraising, earnings, layoffs, leadership, product_launch,
- * regulatory, platform_change, macro.
+ * regulatory, platform_change, shutdown, macro.
  *
  * Labels use the list labels everywhere (ACQ, not M&A) so the Signals list and
  * the Deals section read identically.
@@ -91,6 +91,12 @@ export const SIGNAL_CHIP_STYLES: Record<string, SignalChipStyle> = {
     bg: "bg-ast-muted/20",
     text: "text-ast-text",
     border: "border-l-ast-accent",
+  },
+  shutdown: {
+    label: "SHUTDOWN",
+    bg: "bg-ast-pink/20",
+    text: "text-ast-text",
+    border: "border-l-ast-pink",
   },
   macro: {
     label: "MACRO",

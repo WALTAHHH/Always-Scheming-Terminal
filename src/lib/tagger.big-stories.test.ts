@@ -71,7 +71,7 @@ describe("signal extraction", () => {
   it("keeps game sales apart from earnings, whose repeats are skipped for a week", () => {
     const prompt = buildSignalPrompt({ title: "t", body: null, companies: [], categories: [] });
     expect(prompt).toMatch(/numbers for a game or a market are macro; earnings is only for a company's own/);
-    expect(prompt).toContain("A game or service closing down is platform_change, never product_launch");
+    expect(prompt).toContain("A game, service or store closing down for good is shutdown");
   });
 
   it("does not tag a regulator as a company", async () => {

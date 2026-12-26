@@ -21,7 +21,7 @@ export const PRODUCT_MIN_SCORE = 0.65;
 /** A material event with this score is serious: worth an email the next morning (decision 045). */
 export const SERIOUS_MIN_SCORE = 0.65;
 const ALWAYS_MATERIAL = new Set(["acquisition", "fundraising", "earnings", "layoffs", "leadership", "regulatory", "macro"]);
-/** Shutdowns have no signal type yet and arrive as product news. */
+/** Catches a shutdown that was typed as product news; most have their own type since decision 053. */
 const SHUTDOWN = /\b(shut(s|ting)? down|shutdown|ceas(e|es|ing) operations)\b/i;
 
 const PAGE = 1000;
@@ -37,7 +37,7 @@ export interface WatchStory {
 
 export interface WatchChange {
   id: string;
-  /** A signal type, or "shutdown" or "comparison". */
+  /** A signal type, or "comparison". */
   kind: string;
   title: string;
   why: string | null;

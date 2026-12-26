@@ -57,6 +57,7 @@ const VALID_SIGNAL_TYPES = new Set([
   "product_launch",
   "regulatory",
   "platform_change",
+  "shutdown",
   "macro",
 ]);
 
@@ -175,7 +176,7 @@ ${item.body}
 Respond ONLY with valid JSON, no preamble, no markdown:
 
 {
-  "signal_type": "<acquisition|fundraising|earnings|layoffs|leadership|product_launch|regulatory|platform_change|macro>",
+  "signal_type": "<acquisition|fundraising|earnings|layoffs|leadership|product_launch|regulatory|platform_change|shutdown|macro>",
   "summary": "<one sentence, max 120 chars, factual>",
   "investment_relevance_score": <float 0.0–1.0>,
   "reasoning": "<1-2 sentences>"
