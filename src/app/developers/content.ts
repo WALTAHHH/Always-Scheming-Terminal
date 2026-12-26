@@ -13,6 +13,7 @@ import { MAX_ACTIVE_KEYS, SELF_SERVE_RATE_LIMIT_RPM } from "@/lib/api-keys";
 import { RECENT_DAYS } from "@/lib/api-keys-shared";
 import { BRIEFS_PER_DAY, VISITOR_REQUESTS_PER_MINUTE } from "@/lib/api-limits";
 import { MCP_TOOLS } from "@/lib/mcp-tools";
+import { PLAN_LIMITS } from "@/lib/plan-limits";
 
 /** Production address, the same one the OpenAPI spec names. */
 export const API_BASE = openapi.servers[0].url;
@@ -226,7 +227,8 @@ const BRIEF_MAX =
 /** Only limits the code enforces (decision 020). Scopes are not enforced (decision 007), so they are not here. */
 export const LIMITS: string[] = [
   `Your own key: ${SELF_SERVE_RATE_LIMIT_RPM} requests a minute, and ${BRIEFS_PER_DAY} briefs a day for your account.`,
-  `Claude and ChatGPT, connected by signing in: ${SELF_SERVE_RATE_LIMIT_RPM} requests a minute for your account. Their briefs count toward the same daily number.`,
+  `Claude and ChatGPT, connected by signing in: ${SELF_SERVE_RATE_LIMIT_RPM} requests a minute for both together. Their briefs count toward the same daily number.`,
+  `On the API plan: ${PLAN_LIMITS.api.requestsPerMinute} requests a minute in both cases, and ${PLAN_LIMITS.api.briefsPerDay} briefs a day.`,
   `No key, or the demo key: ${VISITOR_REQUESTS_PER_MINUTE} requests a minute, and stories and signals from the last ${RECENT_DAYS} days.`,
   `Up to ${MAX_ACTIVE_KEYS} active keys per account. Revoke one to make another.`,
   `Page size: up to ${maxLimit("/signals")} signals, ${maxLimit("/items")} items, and ${BRIEF_MAX} sources per brief. Over MCP, up to 50 signals and 100 items.`,

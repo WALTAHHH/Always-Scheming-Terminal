@@ -27,6 +27,13 @@ afterEach(() => {
 });
 
 describe("ConnectedAppsCard", () => {
+  it("shows the address and links to the steps for someone who may connect", async () => {
+    serve({ apps: [], can_connect: true });
+    render(<ConnectedAppsCard />);
+    expect((await screen.findByRole("link", { name: "Show me the steps" })).getAttribute("href")).toBe("/developers#apps");
+    expect(screen.getByText("https://x.test/api/mcp")).toBeTruthy();
+  });
+
   it("shows nothing to someone who has no app and may not connect one", async () => {
     const { fetched } = serve({ apps: [], can_connect: false });
     const { container } = render(<ConnectedAppsCard />);

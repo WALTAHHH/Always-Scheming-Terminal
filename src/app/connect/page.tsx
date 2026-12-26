@@ -47,7 +47,7 @@ export default async function ConnectPage({ searchParams }: { searchParams: Prom
         title="This account can't connect apps"
         action={{ href: cancelledUrl(request), label: `Return to ${request.app.name}` }}
       >
-        {user.email ?? "Your account"} is not on the invite list for connected apps. Nothing was connected.
+        {user.email ?? "Your account"} can&apos;t connect apps because it is not on AST&apos;s invite list. Nothing was connected.
       </ConnectMessage>
     );
   }

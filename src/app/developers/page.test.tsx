@@ -20,6 +20,7 @@ import { POST } from "@/app/api/mcp/route";
 import DevelopersPage, { metadata } from "./page";
 import { differences } from "@/app/api/v1/openapi.json/conforms";
 import { MCP_APPS, MCP_RESOURCE, MCP_SIGN_IN_STAGE, REFRESH_TOKEN_SECONDS } from "@/lib/mcp-oauth";
+import { FREE_LIMITS_ON, PLAN_LIMITS } from "@/lib/plan-limits";
 import * as content from "./content";
 import { DEVELOPERS_INDEXABLE } from "./visibility";
 
@@ -218,6 +219,16 @@ describe("/developers matches the code", () => {
   it("shows a sample signal with the fields the API sends", () => {
     const spec = JSON.parse(readFileSync("public/api/v1/openapi.json", "utf-8"));
     expect(differences(spec, "Signal", content.SAMPLE_SIGNAL)).toEqual([]);
+  });
+
+  it("states each plan's enforced limits for keys and connected apps", () => {
+    const limits = content.LIMITS.join("\n");
+    const { pro, api } = PLAN_LIMITS;
+    expect(limits).toContain(`Your own key: ${pro.requestsPerMinute} requests a minute, and ${pro.briefsPerDay} briefs a day`);
+    expect(limits).toContain(`connected by signing in: ${pro.requestsPerMinute} requests a minute`);
+    expect(limits).toContain(`On the API plan: ${api.requestsPerMinute} requests a minute in both cases, and ${api.briefsPerDay} briefs a day`);
+    // Free accounts have Pro's limits while this is off. Turning it on means adding Free's numbers here.
+    expect(FREE_LIMITS_ON).toBe(false);
   });
 
   it("states the page sizes and refresh times the code uses", () => {
