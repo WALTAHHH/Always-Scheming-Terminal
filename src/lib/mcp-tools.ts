@@ -8,6 +8,8 @@
 /** Sent to clients on initialize; tells the model which tool answers which question. */
 export const SERVER_INSTRUCTIONS = `Always Scheming Terminal (AST) covers the gaming industry for investors: news, investment signals and more than 80 tracked companies.
 - One company ("what's going on with Tencent?"): call ast_get_company with its name, alias or ticker. It returns the profile, who owns it, what it owns, and its recent signals. News stories are not in it: call ast_get_items for those.
+- Dates: published_at is when an article ran, not when the event happened, so say "reported on" unless the text gives the event's own date. A company's signals can be months old: give each its date, and when you name a period, name only the one your results cover.
+- Link the source URLs. Do not add pictures that AST did not return.
 - Deals, earnings, layoffs and other events across the industry: ast_get_signals, filtered by signal_type, company or since. Signals can miss a story, so check ast_get_items before saying that nothing happened.
 - Raw news items: ast_get_items, filtered by company, dates, importance or theme. Most frontier tech (world models, smart glasses, voice AI and the like) does not become a signal; find it with ast_get_items and a theme such as world-models.
 - On a schedule ("what is new since yesterday's run?"): ast_get_new_stories. Keep the cursor from each answer and send it on the next run.
@@ -30,7 +32,7 @@ export const MCP_TOOLS = {
     summary:
       "One gaming company's profile, known owners and holdings, and recent signals in one call",
     detail:
-      ". The profile has ticker, exchange, segment, description, aliases and, for listed companies, the market cap in billions of USD with the time it was read (market_cap_as_of, refreshed daily). Ownership can be incomplete. News stories are not included: call ast_get_items for those. Accepts a name, alias or ticker.",
+      ". The profile has ticker, exchange, segment, description, aliases and, for listed companies, the market cap in billions of USD with the time it was read (market_cap_as_of, refreshed daily). Ownership can be incomplete. Recent signals are the latest ones AST has, however old: recent_signals_published gives the oldest and newest date among them. News stories are not included: call ast_get_items for those. Accepts a name, alias or ticker.",
   },
   ast_get_signals: {
     title: "Investment signals",

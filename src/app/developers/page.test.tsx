@@ -19,6 +19,7 @@ vi.mock("@/components/HeaderAccount", () => ({ HeaderAccount: () => null }));
 import { POST } from "@/app/api/mcp/route";
 import DevelopersPage, { metadata } from "./page";
 import { differences } from "@/app/api/v1/openapi.json/conforms";
+import { MCP_APPS, MCP_RESOURCE, MCP_SIGN_IN_STAGE, REFRESH_TOKEN_SECONDS } from "@/lib/mcp-oauth";
 import * as content from "./content";
 import { DEVELOPERS_INDEXABLE } from "./visibility";
 
@@ -43,6 +44,7 @@ const pageText = () => render(<DevelopersPage />).container.textContent ?? "";
 describe("/developers sections", () => {
   it.each([
     ["Try it now, no key", /last 7 days need no key/],
+    ["Connect Claude or ChatGPT, no key", /Add custom connector[\s\S]*Add custom MCP server/],
     ["Connect with your key", /create a key/],
     ["What is in the data", /can miss one/],
     ["Example questions, and the tool for each", /Tencent/],
@@ -146,13 +148,13 @@ describe("/developers length", () => {
   it("puts every section in a drop-down and opens only the call that needs no key", () => {
     const { container } = render(<DevelopersPage />);
     const sections = [...container.querySelectorAll("main section")].filter((s) => s.querySelector("h2"));
-    expect(sections).toHaveLength(9);
+    expect(sections).toHaveLength(10);
     const open = sections.filter((s) => s.querySelector("details")!.open);
     expect(open.map((s) => s.querySelector("summary h2")!.textContent)).toEqual(["Try it now, no key"]);
     expect(sections.every((s) => s.querySelector("summary h2"))).toBe(true);
   });
 
-  it.each(["quickstart", "data", "ask", "tools", "endpoints", "errors", "limits", "status"])("opens #%s when a link points to it", (id) => {
+  it.each(["apps", "quickstart", "data", "ask", "tools", "endpoints", "errors", "limits", "status"])("opens #%s when a link points to it", (id) => {
     Element.prototype.scrollIntoView = vi.fn();
     window.location.hash = id;
     const { container } = render(<DevelopersPage />);
@@ -201,6 +203,16 @@ describe("/developers matches the code", () => {
     const res = (await requireApiKey(new Request("http://x/api/v1/items"))) as Response;
     expect(res.status).toBe(401);
     expect(JSON.parse(content.UNAUTHORIZED_EXAMPLE)).toEqual(await res.json());
+  });
+
+  it("has steps for exactly the apps that can sign in, and only while people may", () => {
+    expect(content.SIGN_IN_APPS.map((a) => a.name)).toEqual(MCP_APPS.map((a) => a.name));
+    expect(content.MCP_URL).toBe(MCP_RESOURCE);
+    // The page is public, so it may offer sign-in only when invited accounts can use it.
+    expect(MCP_SIGN_IN_STAGE).toBe("invited");
+    render(<DevelopersPage />);
+    const days = REFRESH_TOKEN_SECONDS / 86400;
+    expect(screen.getByRole("region", { name: "Connect Claude or ChatGPT, no key" }).textContent).toContain(`${days} days without use`);
   });
 
   it("shows a sample signal with the fields the API sends", () => {

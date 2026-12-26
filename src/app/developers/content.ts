@@ -100,6 +100,37 @@ export const MCP_SNIPPETS: Snippet[] = [
   },
 ];
 
+export interface SignInApp {
+  name: string;
+  /** Where in the app to start. */
+  start: { href: string; label: string };
+  steps: string[];
+}
+
+/** The apps in MCP_APPS (decision 023). Their own menus, as they were on 2026-12-26 when both were connected live. */
+export const SIGN_IN_APPS: SignInApp[] = [
+  {
+    name: "Claude",
+    start: { href: "https://claude.ai/customize/connectors", label: "Connectors in Claude" },
+    steps: [
+      "Choose Add, then Add custom connector.",
+      "Paste the address and click Continue. Keep the sign-in option marked Detected, leave the headers empty and click Add.",
+      "Click Connect if it is shown, sign in to AST and approve.",
+      "If Claude shows a page called One last check, click its button. The page can stay open after it has worked, so look in Claude.",
+    ],
+  },
+  {
+    name: "ChatGPT",
+    start: { href: "https://chatgpt.com/plugins", label: "Plugins in ChatGPT, on the web" },
+    steps: [
+      "Click the plus button, then Add custom MCP server. If it is missing, your plan or workspace may not allow it.",
+      "Name it, paste the address and choose OAuth. If ChatGPT asks how to identify itself, choose Client ID Metadata Document (CIMD).",
+      "Accept the warning and choose Create as a plugin. Install it, sign in to AST and approve.",
+      "In a chat, type @ and pick it.",
+    ],
+  },
+];
+
 /** `answer` is quoted from the MCP server's own instructions (checked by page.test.tsx). */
 export const QUESTIONS: { question: string; tool: string; answer: string }[] = [
   {
@@ -195,6 +226,7 @@ const BRIEF_MAX =
 /** Only limits the code enforces (decision 020). Scopes are not enforced (decision 007), so they are not here. */
 export const LIMITS: string[] = [
   `Your own key: ${SELF_SERVE_RATE_LIMIT_RPM} requests a minute, and ${BRIEFS_PER_DAY} briefs a day for your account.`,
+  `Claude and ChatGPT, connected by signing in: ${SELF_SERVE_RATE_LIMIT_RPM} requests a minute for your account. Their briefs count toward the same daily number.`,
   `No key, or the demo key: ${VISITOR_REQUESTS_PER_MINUTE} requests a minute, and stories and signals from the last ${RECENT_DAYS} days.`,
   `Up to ${MAX_ACTIVE_KEYS} active keys per account. Revoke one to make another.`,
   `Page size: up to ${maxLimit("/signals")} signals, ${maxLimit("/items")} items, and ${BRIEF_MAX} sources per brief. Over MCP, up to 50 signals and 100 items.`,

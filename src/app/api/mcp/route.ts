@@ -312,11 +312,14 @@ function buildMcpServer(key: ApiAccess) {
       }
 
       const { entity_aliases, ...profile } = found;
+      // Apps took "recent" to mean this month, so say which dates these span.
+      const published = signals.flatMap((s) => s.published_at ?? []).sort();
       return textResult({
         ...profile,
         aliases: (entity_aliases ?? []).map((a) => a.alias),
         owners: ownership.owners,
         holdings: ownership.holdings,
+        recent_signals_published: published.length ? { oldest: published[0], newest: published[published.length - 1] } : null,
         recent_signals: signals,
       }, companyNotice);
     }
