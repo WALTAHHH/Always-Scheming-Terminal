@@ -8,12 +8,15 @@
 -- before and after.
 --
 -- A trigger keeps the small table in step with content. Stories cannot be
--- added while this runs (a few seconds).
+-- added while this runs (a few seconds), and on a second run they cannot be
+-- read either. Do not run it from 08:00 to 09:00 UTC, while the daily jobs run.
+-- If it stops with a lock timeout, nothing has changed: run it again.
 --
 -- Matt runs this in the Supabase SQL Editor. Idempotent.
 -- Check: supabase/ops/047_check.sql. Rollback: supabase/ops/047_rollback.sql.
 
 begin;
+set local lock_timeout = '5s';
 
 create table if not exists public.content_search (
   content_id uuid primary key references public.content(id) on delete cascade,
@@ -25,6 +28,8 @@ create table if not exists public.content_search (
 alter table public.content_search alter column short set storage plain;
 alter table public.content_search enable row level security;
 revoke all on table public.content_search from anon, authenticated;
+-- Searches and the trigger run as the app's role.
+grant select, insert, update, delete on table public.content_search to service_role;
 
 create or replace function public.sync_content_search()
 returns trigger
