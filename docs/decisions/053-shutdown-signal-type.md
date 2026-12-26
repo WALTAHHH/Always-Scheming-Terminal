@@ -7,8 +7,8 @@ A game or service that closes down was a `platform_change` signal, the type also
 
 ## Decision
 - `shutdown` joins the signal types: in the scoring prompt, the chips on the site and in emails, and the `signal_type` values of the API and MCP server.
-- It is for a game, service or store closing down for good. A studio closing stays `layoffs`.
-- Migration 046 allows the value and retypes stored closures, by the words company watch already used to label them.
+- It is for a game, service or online store closing down for good. A studio closing stays `layoffs`.
+- Migration 046 allows the value. Stored closures are retyped by id from a list its check prints, because words alone also match "shuts down rumours".
 
 ## Alternatives
 - Showing a different label without a new type: agents would still get `platform_change`.
@@ -16,4 +16,5 @@ A game or service that closes down was a `platform_change` signal, the type also
 ## Consequences
 - 046 must run before this goes live. Without it the database refuses `shutdown` signals; the daily extraction then tries them again for 3 days (decision 042).
 - A caller that filters on `platform_change` no longer gets closures.
+- Alerts already stored keep the type they were sent with.
 - Company watch keeps its word check, for a closure the model types as product news.
