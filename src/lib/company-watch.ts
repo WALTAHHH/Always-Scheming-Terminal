@@ -21,7 +21,7 @@ export const PRODUCT_MIN_SCORE = 0.65;
 /** A material event with this score is serious: worth an email the next morning (decision 045). */
 export const SERIOUS_MIN_SCORE = 0.65;
 const ALWAYS_MATERIAL = new Set(["acquisition", "fundraising", "earnings", "layoffs", "leadership", "regulatory", "macro"]);
-/** Catches a shutdown that was typed as product news; most have their own type since decision 053. */
+/** Catches a shutdown that was typed as product news; most have their own type since decision 054. */
 const SHUTDOWN = /\b(shut(s|ting)? down|shutdown|ceas(e|es|ing) operations)\b/i;
 
 const PAGE = 1000;

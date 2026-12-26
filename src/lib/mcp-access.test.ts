@@ -8,6 +8,7 @@ const m = vi.hoisted(() => ({
   counted: [] as unknown[],
   keyLookups: 0,
   plan: "pro" as "free" | "pro" | "api",
+  accountGone: false,
   dayAllowed: true,
 }));
 
@@ -37,7 +38,7 @@ vi.mock("./api-limits", async (original) => ({
 }));
 vi.mock("./entitlements", async () => {
   const { PLAN_LIMITS } = await import("./plan-limits");
-  return { accountLimits: async () => PLAN_LIMITS[m.plan] };
+  return { accountLimits: async () => (m.accountGone ? null : PLAN_LIMITS[m.plan]) };
 });
 vi.mock("./current-user", () => ({ currentUserId: async () => null }));
 vi.mock("@supabase/supabase-js", () => ({
@@ -66,6 +67,7 @@ beforeEach(() => {
   m.counted = [];
   m.keyLookups = 0;
   m.plan = "pro";
+  m.accountGone = false;
   m.dayAllowed = true;
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -75,6 +77,14 @@ describe("requireMcpAccess", () => {
     expect(await requireMcpAccess(request(`bearer ${TOKEN}`))).toEqual({ ok: true, keyId: "c1", owner: "user:u1", limits: PLAN_LIMITS.pro });
     expect(m.counted).toEqual([["mcp:u1", 60]]);
     expect(m.keyLookups).toBe(0);
+  });
+
+  it("refuses a connection whose account was deleted", async () => {
+    m.accountGone = true;
+    const res = (await requireMcpAccess(request(`Bearer ${TOKEN}`))) as Response;
+    expect(res.status).toBe(401);
+    expect(res.headers.get("www-authenticate")).toContain(POINTER);
+    expect(m.counted).toEqual([]);
   });
 
   it("counts a connection by its account's plan, with a day's cap on Free only", async () => {

@@ -1,4 +1,4 @@
--- 046: a signal type for games and services that close down (decision 053)
+-- 046: a signal type for games and services that close down (decision 054)
 --
 -- Lets signals.signal_type be 'shutdown'. Changes no rows: stored closures are
 -- retyped afterwards by id, from the list in the check, because words alone

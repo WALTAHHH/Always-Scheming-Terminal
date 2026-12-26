@@ -1,4 +1,4 @@
-# 053: Shutdowns are their own signal type
+# 054: Shutdowns are their own signal type
 
 Date: 2026-12-26. Matt asked for it. Follows 035, which left it out because it needs a migration.
 
