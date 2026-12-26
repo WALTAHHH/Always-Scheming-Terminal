@@ -1,6 +1,7 @@
 -- Rollback for 047_short_search.sql: puts back match_content from 040 and
 -- removes the small table. The app works with either version.
 begin;
+set local lock_timeout = '5s';
 drop function if exists public.match_content(vector, integer, timestamptz, text);
 
 create function public.match_content(
