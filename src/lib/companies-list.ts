@@ -33,11 +33,11 @@ export interface CompanyListOption {
 export type SortKey = "change" | "day" | "mentions" | "mcap" | "name";
 
 export const SORT_LABELS: Record<SortKey, string> = {
-  change: "Change",
-  day: "Day change",
-  mentions: "Mentions",
-  mcap: "Market cap",
-  name: "Name",
+  name: "Name (A to Z)",
+  change: "Change (highest first)",
+  day: "Day change (highest first)",
+  mentions: "Mentions (most first)",
+  mcap: "Market cap (largest first)",
 };
 
 /** Short chip labels for the seeded segments; unknown segments show as stored. */

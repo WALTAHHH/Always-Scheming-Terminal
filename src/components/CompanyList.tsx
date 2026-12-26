@@ -105,7 +105,7 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
     undefined
   );
   const [list, setList] = useState<ListId | null>(null);
-  const [sort, setSort] = useState<SortKey>("change");
+  const [sort, setSort] = useState<SortKey>("name");
   const [stock, setStock] = useState<Record<string, StockEntry>>({});
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState("");
@@ -369,10 +369,12 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
       };
     });
     const sorted = sortRows(built, effectiveSort);
-    // Rows that tried and got no quote sink to the bottom as one muted line each.
-    const live = sorted.filter((r) => !(r.entity.ticker && r.stock && !r.stock.loading && !r.stock.quote));
-    const dead = sorted.filter((r) => r.entity.ticker && r.stock && !r.stock.loading && !r.stock.quote);
-    return { live, dead };
+    // A to Z keeps every company at its letter, with or without a quote.
+    if (effectiveSort === "name") return sorted;
+    // In the other sorts, rows that tried and got no quote sink to the bottom.
+    const noQuote = (r: (typeof sorted)[number]) =>
+      !!(r.entity.ticker && r.stock && !r.stock.loading && !r.stock.quote);
+    return [...sorted.filter((r) => !noQuote(r)), ...sorted.filter(noQuote)];
   }, [members, stock, range, mentions, effectiveSort]);
 
   const toggleWatch = async (entity: EntityData) => {
@@ -506,7 +508,7 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
   const empty =
     !ready || list === null ? (
       <p className="px-3 py-4 text-xs text-ast-muted animate-pulse">Loading companies…</p>
-    ) : rows.live.length + rows.dead.length === 0 ? (
+    ) : rows.length === 0 ? (
       <p className="px-3 py-4 text-xs text-ast-muted" data-testid="company-list-empty">
         {activeList === "mine"
           ? "Your list is empty. Star a company here or in its drawer to add it."
@@ -536,7 +538,7 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
           <div className="mt-2 border border-ast-border rounded">
             {empty ?? (
               <CompanyTable
-                rows={[...rows.live, ...rows.dead]}
+                rows={rows}
                 rangeLabel={rangeLabel}
                 sort={effectiveSort}
                 onSort={setSort}
@@ -603,7 +605,7 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
       <div className="border-t border-ast-border">
         {empty ?? (
           <ul>
-            {[...rows.live, ...rows.dead].map(({ entity, stock: s, change, mentions: m }) => {
+            {rows.map(({ entity, stock: s, change, mentions: m }) => {
               const watched = !!watchedIds?.has(entity.id);
               const noQuote = !!(entity.ticker && s && !s.loading && !s.quote);
               return (
