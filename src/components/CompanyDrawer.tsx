@@ -153,6 +153,23 @@ const NEWS_MARKER_IDLE_PX = 6;
 const NEWS_MARKER_HOVER_PX = 9;
 const NEWS_MARKER_HIT_PX = 16;
 const NEWS_MARKER_OUTLINE = "#0d1117";
+const NEWS_POPUP_PX = 200;
+
+/**
+ * Where a story's pop-up goes, from its dot's place in the chart (percent). The
+ * chart is first in the scroller, which cuts off anything above or beside it:
+ * so the pop-up opens below a dot in the upper half, above one in the lower
+ * half, and never past the chart's sides. It starts at the edge of the dot's
+ * hit area, so a pointer moving straight onto it does not cross the chart.
+ */
+export function markerPopupStyle(x: number, y: number): React.CSSProperties {
+  const gap = NEWS_MARKER_HIT_PX / 2;
+  return {
+    width: NEWS_POPUP_PX,
+    left: `clamp(0px, calc(${x}% - ${NEWS_POPUP_PX / 2}px), calc(100% - ${NEWS_POPUP_PX}px))`,
+    ...(y < 50 ? { top: `calc(${y}% + ${gap}px)` } : { bottom: `calc(${100 - y}% + ${gap}px)` }),
+  };
+}
 
 const NO_HISTORY: StockHistory[] = [];
 
@@ -502,19 +519,16 @@ function InteractiveChart({
       {/* News marker tooltip */}
       {activeMarker && (
         <div 
-          className="absolute z-10 bg-ast-surface border border-ast-border rounded-lg shadow-xl p-3 max-w-[200px]"
-          style={{
-            left: `${(activeMarker.x / width) * 100}%`,
-            top: `${(activeMarker.y / height) * 100}%`,
-            transform: "translate(-50%, -120%)",
-          }}
+          className="absolute z-10 bg-ast-surface border border-ast-border rounded-lg shadow-xl p-3"
+          data-testid="news-marker-popup"
+          style={markerPopupStyle((activeMarker.x / width) * 100, (activeMarker.y / height) * 100)}
         >
           <a 
             href={activeMarker.item.url} 
             data-story="company"
             target="_blank" 
             rel="noopener noreferrer"
-            className="block text-xs text-ast-text hover:text-ast-accent line-clamp-3"
+            className="text-xs text-ast-text hover:text-ast-accent line-clamp-3"
           >
             {activeMarker.item.title}
           </a>
@@ -1054,60 +1068,15 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
           )}
         </div>
 
-        {/* One order everywhere: news, then the chart, then the letter changes,
-            which are deeper reading. Wide screens put the chart beside the news
-            and use the full width below it (decision 056). */}
+        {/* One order everywhere: the chart, then the news, then the letter
+            changes, which are deeper reading (decision 058). Wide screens put
+            the chart to the left of the news and use the full width below it
+            (decision 056). */}
         <div className="flex-1 overflow-y-auto relative">
-          <div className={listed ? "lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:grid-rows-[auto_1fr]" : ""}>
-            <div className={`px-5 pt-5 space-y-5 ${listed && coverageWide ? "lg:pb-6" : ""}`}>
-              {resolving && !companyData && <p className="text-sm text-ast-muted">Loading {companyName}...</p>}
-              {!resolving && !companyData && <p className="text-sm text-ast-muted">Couldn&apos;t load a page for &quot;{companyName}&quot;.</p>}
-              {companyData && !listed && (
-                <div className="space-y-2" data-testid="drawer-unlisted">
-                  {companyData.segment && !companyData.description && (
-                    <div className="text-ast-muted text-xs uppercase tracking-wide">{companyData.segment}</div>
-                  )}
-                  {parent ? (
-                    <div className="text-sm text-ast-text">
-                      Subsidiary of{" "}
-                      <button type="button" onClick={() => openCompanyDrawer(parent.entity.canonical_name)} className="text-ast-accent hover:underline">
-                        {parent.entity.canonical_name}
-                      </button>
-                      . Stock data, if any, is on the parent&apos;s page.
-                    </div>
-                  ) : (
-                    !companyData.is_public && <div className="text-sm text-ast-muted">Private company, so no share price</div>
-                  )}
-                  {companyData.ir_url && (
-                    <a
-                      href={companyData.ir_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-block text-xs text-ast-accent hover:underline"
-                    >
-                      Company website ↗
-                    </a>
-                  )}
-                </div>
-              )}
-              <CompanySignals signals={news.signals} stacked={listed} />
-            </div>
-
-            {/* One place in the tree for both layouts, so focus and an opened
-                list survive the headlines moving. */}
-            {companyData && (
-              <div
-                className={`px-5 pb-6 ${news.signals.length > 0 ? "pt-6" : listed ? "" : "pt-5"} ${
-                  listed ? "lg:row-start-2" : ""
-                } ${listed && coverageWide ? "lg:col-span-2 lg:border-t lg:border-ast-border lg:pt-5" : ""}`}
-              >
-                <CompanyCoverage key={companyData.id} news={news} onRetry={news.retry} wide={coverageWide} />
-              </div>
-            )}
-
+          <div className={listed ? "lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:grid-rows-[auto_1fr]" : ""}>
             {listed && (
               <div
-                className={`px-5 py-5 border-t border-ast-border lg:flex lg:flex-col lg:border-t-0 lg:border-l lg:col-start-2 lg:row-start-1 ${
+                className={`px-5 py-5 border-b border-ast-border lg:flex lg:flex-col lg:border-b-0 lg:border-r lg:col-start-1 lg:row-start-1 ${
                   coverageWide ? "" : "lg:row-span-2"
                 }`}
                 data-testid="drawer-chart-section"
@@ -1213,6 +1182,52 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
                     )}
                   </div>
                 )}
+              </div>
+            )}
+
+            <div className={`px-5 pt-5 space-y-5 ${listed ? "lg:col-start-2 lg:row-start-1" : ""} ${listed && coverageWide ? "lg:pb-6" : ""}`}>
+              {resolving && !companyData && <p className="text-sm text-ast-muted">Loading {companyName}...</p>}
+              {!resolving && !companyData && <p className="text-sm text-ast-muted">Couldn&apos;t load a page for &quot;{companyName}&quot;.</p>}
+              {companyData && !listed && (
+                <div className="space-y-2" data-testid="drawer-unlisted">
+                  {companyData.segment && !companyData.description && (
+                    <div className="text-ast-muted text-xs uppercase tracking-wide">{companyData.segment}</div>
+                  )}
+                  {parent ? (
+                    <div className="text-sm text-ast-text">
+                      Subsidiary of{" "}
+                      <button type="button" onClick={() => openCompanyDrawer(parent.entity.canonical_name)} className="text-ast-accent hover:underline">
+                        {parent.entity.canonical_name}
+                      </button>
+                      . Stock data, if any, is on the parent&apos;s page.
+                    </div>
+                  ) : (
+                    !companyData.is_public && <div className="text-sm text-ast-muted">Private company, so no share price</div>
+                  )}
+                  {companyData.ir_url && (
+                    <a
+                      href={companyData.ir_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-block text-xs text-ast-accent hover:underline"
+                    >
+                      Company website ↗
+                    </a>
+                  )}
+                </div>
+              )}
+              <CompanySignals signals={news.signals} stacked={listed} />
+            </div>
+
+            {/* One place in the tree for both layouts, so focus and an opened
+                list survive the headlines moving. */}
+            {companyData && (
+              <div
+                className={`px-5 pb-6 ${news.signals.length > 0 ? "pt-6" : listed ? "" : "pt-5"} ${
+                  !listed ? "" : coverageWide ? "lg:row-start-2 lg:col-span-2 lg:border-t lg:border-ast-border lg:pt-5" : "lg:row-start-2 lg:col-start-2"
+                }`}
+              >
+                <CompanyCoverage key={companyData.id} news={news} onRetry={news.retry} wide={coverageWide} />
               </div>
             )}
 
