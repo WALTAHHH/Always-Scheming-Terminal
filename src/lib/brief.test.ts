@@ -385,3 +385,59 @@ describe("answerBrief when the question names a period", () => {
     expect(searches.map((s) => s.date_from)).toEqual(["2026-09-01"]);
   });
 });
+
+describe("answerBrief for a plan that reads recent stories only", () => {
+  const now = Date.now();
+  const at = (daysAgo: number) => new Date(now - daysAgo * 86_400_000).toISOString();
+  const earliest = at(7);
+  const row = (id: string, daysAgo: number, similarity: number, company = "Roblox") => ({ id, title: `Story ${id}`, url: null, body: "x", published_at: at(daysAgo), similarity, company });
+  const rows = [row("old", 60, 0.9), row("older", 200, 0.85), row("fresh", 2, 0.7), row("other", 1, 0.8, "Nintendo")];
+  let searches: Array<{ date_from: string | null }>;
+  const db = (stored: typeof rows) => ({
+    from: () => { throw new Error("not read"); },
+    rpc: async (_name: string, args: { date_from: string | null; entity_value: string | null }) => {
+      searches.push(args);
+      const data = stored.filter((r) => (!args.date_from || Date.parse(r.published_at) >= Date.parse(args.date_from)) && (!args.entity_value || r.company === args.entity_value));
+      return { data, error: null };
+    },
+  });
+  const model = (text: string) =>
+    vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+      new Response(JSON.stringify(String(url).includes("embed") ? { embedding: { values: [1, ...Array(1535).fill(0)] } } : { candidates: [{ content: { parts: [{ text }] } }] }))));
+  beforeEach(() => {
+    searches = [];
+    process.env.GOOGLE_AI_API_KEY = "k";
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const old = rows.filter((r) => r.id.startsWith("old"));
+  const cases: Array<[string, typeof rows, object]> = [
+    ["no date", rows, { query: "Roblox" }],
+    ["an earlier date_from", rows, { query: "Roblox", date_from: "2020-01-01" }],
+    ["an earlier period in the question", rows, { query: "Roblox since January 2020" }],
+    ["only older stories", old, { query: "Roblox", date_from: "2020-01-01" }],
+    ["only older stories, and a later date_from", old, { query: "Roblox", date_from: at(1) }],
+    ["only older stories of the company", old, { query: "Roblox", entity: "Roblox" }],
+    ["a filter that hid closer stories", rows, { query: "Roblox", entity: "Roblox", date_from: at(3) }],
+  ];
+  it.each(cases)("never searches or names older stories: %s", async (_name, stored, ask) => {
+    model("NOT_ANSWERED\nNothing on this.");
+    const result = await answerBrief(db(stored), { k: 5, earliest, query: "", ...ask });
+    if (!result.ok) throw new Error(result.error);
+    expect(searches.length).toBeGreaterThan(0);
+    for (const s of searches) expect(Date.parse(s.date_from ?? "1970-01-01")).toBeGreaterThanOrEqual(Date.parse(earliest));
+    expect(JSON.stringify(result.answer)).not.toMatch(/Story old|earlier date_from/);
+  });
+
+  it("does not say AST has nothing when older stories may match", async () => {
+    model("");
+    const result = await answerBrief(db(old), { query: "Roblox", k: 5, earliest });
+    expect(result).toMatchObject({ ok: true, answer: { status: "no_match", brief: expect.stringMatching(/since \d{4}-\d\d-\d\d, which is as far back/) } });
+  });
+
+  it("still points at stories inside the window that a later date_from hid", async () => {
+    model("");
+    const result = await answerBrief(db([row("fresh", 5, 0.7)]), { query: "Roblox", k: 5, date_from: at(1), earliest });
+    expect(result).toMatchObject({ ok: true, answer: { status: "outside_dates", closest: [{ id: "fresh" }] } });
+  });
+});

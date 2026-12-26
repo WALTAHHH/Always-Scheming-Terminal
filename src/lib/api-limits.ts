@@ -102,7 +102,7 @@ export function tooManyRequests(error: string, retryAfter: number): NextResponse
   return NextResponse.json({ error }, { status: 429, headers: { "Retry-After": String(retryAfter) } });
 }
 
-/** The oldest publish date a caller without their own key may read. */
+/** The oldest publish date a caller held to recent stories may read. */
 export function recentCutoff(now: Date = new Date()): string {
   return new Date(now.getTime() - RECENT_DAYS * DAY * 1000).toISOString();
 }

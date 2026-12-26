@@ -6,7 +6,7 @@ import type { Database } from "@/lib/database.types";
 import { countMcpMessage } from "@/lib/analytics-server";
 import { requireMcpAccess, type ApiAccess } from "@/lib/api-auth";
 import { isDemoKeyOwner } from "@/lib/api-keys-shared";
-import { RECENT_ONLY_NOTICE, SAVED_FILTERS_ERROR, briefLimitError, countBrief, hiddenRange, recentOnlyNotice, recentStart } from "@/lib/api-limits";
+import { RECENT_ONLY_NOTICE, SAVED_FILTERS_ERROR, briefLimitError, countBrief, hiddenRange, recentCutoff, recentOnlyNotice, recentStart } from "@/lib/api-limits";
 import { answerBrief } from "@/lib/brief";
 import { isIsoDate } from "@/lib/api-params";
 import { listEntities } from "@/lib/entity-list";
@@ -40,7 +40,7 @@ const DEMO_KEY_BRIEF_ERROR =
   "The demo key cannot run briefs. Sign in and create your own key under Profile, Plan & API.";
 
 const NO_ACCOUNT_NOTE =
-  "This key belongs to no user account (the public demo key or an admin-made key), so it has no saved filters. A key the user makes on their AST profile sees their saved filters.";
+  "This key belongs to no user account (the public demo key or an admin-made key), so it has no saved filters. On Pro and API, a key the user makes on their AST profile sees their saved filters.";
 
 const SIGNAL_TYPE_ENUM = z.enum(SIGNAL_TYPES);
 // A free string, checked in the handler, so themes an admin adds in
@@ -343,8 +343,8 @@ function buildMcpServer(key: ApiAccess) {
       if (isDemoKeyOwner(keyOwner)) return errorResult(DEMO_KEY_BRIEF_ERROR);
       if (!(await countBrief(key)).ok) return errorResult(briefLimitError(key.limits));
       const sb = makeSupabase();
-      const result = await answerBrief(sb, { query, k: Math.min(limit, 20), date_from, entity });
-      return result.ok ? textResult(result.answer) : errorResult(result.error);
+      const result = await answerBrief(sb, { query, k: Math.min(limit, 20), date_from, entity, earliest: recentOnly ? recentCutoff() : undefined });
+      return result.ok ? textResult(result.answer, notice) : errorResult(result.error);
     }
   );
 

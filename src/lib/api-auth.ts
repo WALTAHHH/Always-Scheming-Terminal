@@ -130,7 +130,7 @@ export async function requireApiKey(
   if (!limit.ok) {
     return tooManyRequests(
       demo
-        ? `${VISITOR_ERROR} Your own key allows more.`
+        ? `${VISITOR_ERROR} A key from a Pro account allows more.`
         : `This key allows ${limits.requestsPerMinute} requests a minute. Wait for the Retry-After seconds, then go on.`,
       limit.retryAfter
     );
@@ -228,6 +228,6 @@ export async function requireSignalAccess(
   // A failed session check means signed out, never full access.
   if (await currentUserId().catch(() => null)) return { ok: true, recentOnly: false };
   const limit = await countVisitorRequest(request);
-  if (!limit.ok) return tooManyRequests(`${VISITOR_ERROR} A key allows more.`, limit.retryAfter);
+  if (!limit.ok) return tooManyRequests(`${VISITOR_ERROR} A key from a Pro account allows more.`, limit.retryAfter);
   return { ok: true, recentOnly: true };
 }

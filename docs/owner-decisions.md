@@ -27,7 +27,7 @@ Append-only. One dated line per decision, newest last.
 2026-12-22  All 8 changes shown for Roblox and Take-Two are useful; the block goes on to more companies. See decisions/025.  (answered)
 2026-12-22  Build the automatic earnings comparison, and publish Unity, Playtika and NetEase by hand meanwhile. Its database table and SEC contact email still need Matt's approval. See earnings-language-spec.md.  (answered)
 2026-12-23  Build the plans page: Free, Pro $29 a month, API $149 a month. Signed-in only, no payment; the buttons record interest. See decisions/026.  (answered)
-2026-12-23  Free plan on the plans page: 100 requests a day as well as 20 a minute. Planned like Free's other limits, not enforced until limits follow the plan.  (answered)
+2026-12-23  Free plan on the plans page: 100 requests a day as well as 20 a minute. Planned like Free's other limits, not enforced until limits follow the plan (enforced since 2026-12-26).  (answered)
 2026-12-23  Automatic earnings comparisons are drafts that an admin publishes, for now, until publishing without approval is reliable. See decisions/027.  (answered)
 2026-12-23  AST gives the SEC matt@always-scheming.com as its contact when it checks for earnings reports. See decisions/028.  (answered)
 2026-12-24  Use PostHog for analytics, for people on the site and for agents on the API and MCP server; A/B tests wait for users. See decisions/029.  (answered)
@@ -47,3 +47,4 @@ Append-only. One dated line per decision, newest last.
 2026-12-26  Closures of games and services get their own signal type, `shutdown`, instead of `platform_change`. See decisions/054.  (answered)
 2026-12-26  Markets lists open A to Z instead of by price change; the change, mentions and market cap sorts stay one tap away.  (default)
 2026-12-26  Markets lists sort from their column headings, on wide and narrow screens.  (answered)
+2026-12-26  Free accounts get the Free plan's agent limits now: 20 requests a minute, 100 a day, 3 briefs a day, the last 7 days, no saved filters. See decisions/049.  (answered)

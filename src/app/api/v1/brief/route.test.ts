@@ -2,13 +2,15 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   owner: 'public',
+  recentOnly: false,
+  searches: [] as Array<{ date_from: string | null }>,
   embed: vi.fn(async () => [1, ...Array(1535).fill(0)] as number[]),
   rows: [] as unknown[],
   allowance: { ok: true } as { ok: true } | { ok: false; retryAfter: number },
 }));
 
 vi.mock('@/lib/api-auth', () => ({
-  requireApiKey: vi.fn(async () => ({ ok: true, keyId: 'k', owner: mocks.owner, limits: { briefsPerDay: 50 } })),
+  requireApiKey: vi.fn(async () => ({ ok: true, keyId: 'k', owner: mocks.owner, limits: { briefsPerDay: 50, recentOnly: mocks.recentOnly } })),
 }));
 vi.mock('@/lib/api-limits', async (original) => ({
   ...(await original<typeof import('@/lib/api-limits')>()),
@@ -17,7 +19,10 @@ vi.mock('@/lib/api-limits', async (original) => ({
 vi.mock('@/lib/embeddings', () => ({ generateEmbedding: mocks.embed }));
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
-    rpc: async () => ({ data: mocks.rows, error: null }),
+    rpc: async (_name: string, args: { date_from: string | null }) => {
+      mocks.searches.push(args);
+      return { data: mocks.rows, error: null };
+    },
     from: () => {
       const chain = {
         select: () => chain,
@@ -41,6 +46,8 @@ const ask = () =>
 beforeEach(() => {
   mocks.embed.mockClear();
   mocks.rows = [];
+  mocks.recentOnly = false;
+  mocks.searches = [];
   mocks.allowance = { ok: true };
   delete process.env.GOOGLE_AI_API_KEY;
 });
@@ -68,6 +75,18 @@ describe('POST /api/v1/brief', () => {
     const res = await ask();
     expect(res.status).toBe(200);
     expect(mocks.embed).toHaveBeenCalledTimes(1);
+  });
+
+  it('holds a plan with recent stories only to the last 7 days, and says so', async () => {
+    mocks.owner = 'user:11111111-1111-1111-1111-111111111111';
+    const send = () => POST(new Request('http://x/api/v1/brief', { method: 'POST', body: JSON.stringify({ query: 'Roblox', date_from: '2020-01-01' }) }));
+    expect(await (await send()).json()).not.toHaveProperty('notice');
+    expect(mocks.searches[0].date_from).toBe('2020-01-01');
+    mocks.recentOnly = true;
+    mocks.searches = [];
+    expect((await (await send()).json()).notice).toMatch(/last 7 days/);
+    expect(mocks.searches).not.toHaveLength(0);
+    for (const s of mocks.searches) expect(Date.now() - Date.parse(s.date_from!)).toBeLessThan(7.01 * 86_400_000);
   });
 
   it('says plainly when no items match, without a model call', async () => {

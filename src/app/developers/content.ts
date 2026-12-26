@@ -207,7 +207,7 @@ export const UNAUTHORIZED_EXAMPLE = json({
 export const ERRORS: { status: string; meaning: string }[] = [
   { status: "400", meaning: "A parameter has a bad value, or a name that /signals, /items or /brief does not know. The error says which one and what is accepted." },
   { status: "401", meaning: "The key is missing, unknown or revoked. The body says how to send one and where to get it." },
-  { status: "403", meaning: "This needs your own key: a brief, or a signal by id from before the recent window." },
+  { status: "403", meaning: `This needs your own key (a brief) or a Pro account (saved filters, or a signal by id from before the last ${RECENT_DAYS} days).` },
   { status: "404", meaning: "Nothing with that id or name, or no such endpoint." },
   { status: "429", meaning: "Too many requests or briefs. The Retry-After header says how many seconds to wait." },
   { status: "500", meaning: "Something failed on our side. Try again later." },

@@ -33,6 +33,10 @@ describe("api limits", () => {
     expect(m.rpc.mock.calls[1][1].p_limit).toBe(PLAN_LIMITS.api.briefsPerDay);
   });
 
+  it("holds the Free plan to what the plans page promises", () => {
+    expect(PLAN_LIMITS.free).toEqual({ requestsPerMinute: 20, requestsPerDay: 100, briefsPerDay: 3, recentOnly: true, savedFilters: false });
+  });
+
   it("starts at the cutoff unless the caller asks for a later date", () => {
     const now = new Date("2026-12-21T12:00:00Z");
     for (const asked of [null, undefined, "", "nonsense", "2020-01-01"]) {
