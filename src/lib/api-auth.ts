@@ -43,6 +43,8 @@ export function unauthorized(error: string, code: "invalid_request" | "invalid_t
   );
 }
 
+const KEY_ERROR = "This API key is not recognised or has been revoked.";
+const CONNECTION_ERROR = "This connection has expired or was disconnected.";
 const VISITOR_ERROR = `Without your own key you can make ${VISITOR_REQUESTS_PER_MINUTE} requests a minute. Wait for the Retry-After seconds, then go on.`;
 
 /** The demo key, shared by everyone: recent stories only, and no briefs. */
@@ -57,13 +59,15 @@ const DEMO_LIMITS: PlanLimits = {
 /**
  * What a key may do: its account's plan, except that a requests-a-minute
  * number an admin set on the key itself wins. A key an admin made has no
- * account; it gets Pro's limits with its own number.
+ * account; it gets Pro's limits with its own number. Null when the key's
+ * account no longer exists.
  */
-async function limitsForKey(apiKey: ApiKeyRow): Promise<PlanLimits> {
+async function limitsForKey(apiKey: ApiKeyRow): Promise<PlanLimits | null> {
   if (isDemoKeyOwner(apiKey.owner)) return DEMO_LIMITS;
   const userId = userIdFromKeyOwner(apiKey.owner);
   if (!userId) return { ...PLAN_LIMITS.pro, requestsPerMinute: apiKey.rate_limit_rpm };
   const limits = await accountLimits(userId);
+  if (!limits) return null;
   const setByHand = apiKey.rate_limit_rpm !== SELF_SERVE_RATE_LIMIT_RPM;
   return setByHand ? { ...limits, requestsPerMinute: apiKey.rate_limit_rpm } : limits;
 }
@@ -111,7 +115,7 @@ export async function requireApiKey(
       .is("revoked_at", null)
       .single();
     if (error || !data) {
-      return unauthorized("This API key is not recognised or has been revoked.", "invalid_token");
+      return unauthorized(KEY_ERROR, "invalid_token");
     }
     apiKey = data as unknown as ApiKeyRow;
   } catch (e) {
@@ -121,6 +125,7 @@ export async function requireApiKey(
 
   const demo = isDemoKeyOwner(apiKey.owner);
   const limits = await limitsForKey(apiKey);
+  if (!limits) return unauthorized(KEY_ERROR, "invalid_token");
   const limit = demo ? await countVisitorRequest(request) : await countKeyRequest(apiKey.id, limits.requestsPerMinute);
   if (!limit.ok) {
     return tooManyRequests(
@@ -182,10 +187,11 @@ export async function requireMcpAccess(
     return NextResponse.json({ error: "Auth service unavailable" }, { status: 503 });
   }
   if (!connection) {
-    return withSignInPointer(unauthorized("This connection has expired or was disconnected.", "invalid_token"));
+    return withSignInPointer(unauthorized(CONNECTION_ERROR, "invalid_token"));
   }
   // Counted by account, so connecting again does not add to the allowance.
   const limits = await accountLimits(connection.userId);
+  if (!limits) return withSignInPointer(unauthorized(CONNECTION_ERROR, "invalid_token"));
   const limit = await countKeyRequest(`mcp:${connection.userId}`, limits.requestsPerMinute);
   if (!limit.ok) {
     return tooManyRequests(
