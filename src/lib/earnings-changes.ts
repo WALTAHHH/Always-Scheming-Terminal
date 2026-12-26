@@ -21,6 +21,9 @@ export interface EarningsChange {
   after: string;
 }
 
+/** The most characters that can be published in each field. */
+export const CHANGE_LIMITS = { title: 120, before: 400, after: 400 } as const;
+
 export interface EarningsComparison {
   /** What is compared, always like with like. */
   document: "shareholder letter" | "earnings release";

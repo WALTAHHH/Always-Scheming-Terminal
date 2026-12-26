@@ -4,11 +4,12 @@
  */
 
 import type { Database, Json } from "@/lib/database.types";
-import type { EarningsChange, EarningsComparison, EarningsDocument } from "@/lib/earnings-changes";
+import { CHANGE_LIMITS, type EarningsChange, type EarningsComparison, type EarningsDocument } from "@/lib/earnings-changes";
 import { EARNINGS_DIFF_MODELS, parseChanges, type FoundChange } from "@/lib/earnings-diff";
 
 export type ComparisonRow = Database["public"]["Tables"]["earnings_comparisons"]["Row"];
 export type ComparisonInsert = Database["public"]["Tables"]["earnings_comparisons"]["Insert"];
+export type ComparisonUpdate = Database["public"]["Tables"]["earnings_comparisons"]["Update"];
 
 export const MAX_PUBLISHED_CHANGES = 10;
 
@@ -16,6 +17,21 @@ export const MISSING_TABLE = "The drafts table is missing. Run migration 041.";
 
 /** PostgREST's code for a table it does not know, and Postgres's own. */
 export const isMissingTable = (error: { code?: string }) => error.code === "PGRST205" || error.code === "42P01";
+
+export const MISSING_PICKS = "Edits can't be saved yet. Run migration 048.";
+
+/** PostgREST's code for a column it does not know, and Postgres's own. */
+export const isMissingColumn = (error: { code?: string }) => error.code === "PGRST204" || error.code === "42703";
+
+/** One of the model's changes as the admin has left it: ticked or not, and in their words. */
+export interface DraftPick {
+  /** Its place in `found`, which holds the kind and the quotes. */
+  from: number;
+  picked: boolean;
+  title: string;
+  before: string;
+  after: string;
+}
 
 /** A draft or published comparison as the admin page sees it. */
 export interface AdminComparison {
@@ -26,6 +42,8 @@ export interface AdminComparison {
   current: EarningsDocument;
   model: string;
   found: FoundChange[];
+  /** In the admin's order, or null when nothing was saved yet. */
+  picks: DraftPick[] | null;
   changes: EarningsChange[] | null;
   publishedAt: string | null;
 }
@@ -92,12 +110,30 @@ export function parsePublished(value: unknown): EarningsChange[] | null {
   const changes: EarningsChange[] = [];
   for (const v of value) {
     if (!isRecord(v)) return null;
-    const c = { kind: text(v.kind, 40), title: text(v.title, 120), before: text(v.before, 400), after: text(v.after, 400) };
+    const c = { kind: text(v.kind, 40), title: text(v.title, CHANGE_LIMITS.title), before: text(v.before, CHANGE_LIMITS.before), after: text(v.after, CHANGE_LIMITS.after) };
     if (!c.kind || !c.title || !c.before || !c.after) return null;
     changes.push(c as EarningsChange);
   }
   // The drawer keys its list on the title.
   return new Set(changes.map((c) => c.title)).size === changes.length ? changes : null;
+}
+
+/**
+ * The admin's saved state of a draft, or null if it does not cover each of the
+ * model's changes exactly once. The model's own text can be longer than what
+ * may be published, so that limit is checked on publishing.
+ */
+export function parsePicks(value: unknown, foundCount: number): DraftPick[] | null {
+  if (!Array.isArray(value) || value.length !== foundCount) return null;
+  const picks: DraftPick[] = [];
+  for (const v of value) {
+    if (!isRecord(v) || typeof v.picked !== "boolean" || !Number.isInteger(v.from)) return null;
+    const from = v.from as number;
+    const [title, before, after] = [text(v.title, 2000), text(v.before, 5000), text(v.after, 5000)];
+    if (from < 0 || from >= foundCount || !title || !before || !after) return null;
+    picks.push({ from, picked: v.picked, title, before, after });
+  }
+  return new Set(picks.map((p) => p.from)).size === foundCount ? picks : null;
 }
 
 const documents = (row: ComparisonRow) => ({
@@ -106,13 +142,15 @@ const documents = (row: ComparisonRow) => ({
 });
 
 export function toAdmin(row: ComparisonRow): AdminComparison {
+  const found = row.found as unknown as FoundChange[];
   return {
     id: row.id,
     ticker: row.ticker,
     document: row.document,
     ...documents(row),
     model: row.model,
-    found: row.found as unknown as FoundChange[],
+    found,
+    picks: parsePicks(row.picks, found.length),
     changes: row.changes as unknown as EarningsChange[] | null,
     publishedAt: row.published_at,
   };

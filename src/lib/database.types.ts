@@ -266,6 +266,7 @@ export type Database = {
           model: string
           found: Json
           changes: Json | null
+          picks: Json | null
           published_at: string | null
           created_at: string
         }
@@ -282,6 +283,7 @@ export type Database = {
           model: string
           found: Json
           changes?: Json | null
+          picks?: Json | null
           published_at?: string | null
           created_at?: string
         }
@@ -298,6 +300,7 @@ export type Database = {
           model?: string
           found?: Json
           changes?: Json | null
+          picks?: Json | null
           published_at?: string | null
           created_at?: string
         }

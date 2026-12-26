@@ -7,9 +7,9 @@ import EarningsDrafts from "./EarningsDrafts";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-const doc = { period: "Q3", date: "2026-11-05", url: "https://e.com" };
+const doc = (period: string) => ({ period, date: "2026-11-05", url: "https://e.com" });
 const found = ["One", "Two", "Three"].map((title) => ({ kind: "New", title, before: "b", after: "a", quote_before: null, quote_after: `quote ${title}` }));
-const item = { id: "1", ticker: "U", document: "earnings release", previous: doc, current: doc, model: "m", found, changes: null, publishedAt: null };
+const item = { id: "1", ticker: "U", document: "earnings release", previous: doc("Q2"), current: doc("Q3"), model: "m", found, picks: null, changes: null, publishedAt: null };
 
 function serve(items: unknown[], write: () => Response = () => Response.json({})) {
   const f = vi.fn(async (...[, init]: Parameters<typeof fetch>) => (init?.method ? write() : Response.json({ comparisons: items })));
@@ -17,25 +17,83 @@ function serve(items: unknown[], write: () => Response = () => Response.json({})
   return () => f.mock.calls.filter((c) => c[1]?.method);
 }
 
-it("publishes only the ticked changes, reworded and in the new order", async () => {
+const body = (call: unknown[]) => JSON.parse(String((call[1] as RequestInit).body));
+const saved = (from: number, over = {}) => ({ from, picked: false, title: found[from].title, before: "b", after: "a", ...over });
+
+it("saves ticks and order as they happen, and publishes only the ticked changes", async () => {
   const writes = serve([item]);
   render(<EarningsDrafts version={0} />);
   await screen.findByText(/Draft, 3 changes/);
-  const button = screen.getByRole("button", { name: "Publish picked" }) as HTMLButtonElement;
-  expect(button.disabled).toBe(true);
+  expect((screen.getByRole("button", { name: "Publish picked" }) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(screen.getByLabelText(/^One/));
+  await screen.findByText("Saved. Not published yet.");
   fireEvent.click(screen.getByRole("button", { name: "Move up: Two" }));
-  fireEvent.click(screen.getByLabelText(/^Two/));
-  fireEvent.change(screen.getAllByLabelText("title")[0], { target: { value: "Two, reworded" } });
-  fireEvent.click(screen.getByRole("button", { name: "Publish 2 picked" }));
-  await waitFor(() => expect(writes()).toHaveLength(1));
-  expect(JSON.parse(String(writes()[0][1]?.body))).toEqual({
+  await waitFor(() => expect(writes()).toHaveLength(2));
+  await screen.findByText("Saved. Not published yet.");
+  expect(body(writes()[1])).toEqual({ id: "1", picks: [saved(1), saved(0, { picked: true }), saved(2)] });
+  fireEvent.click(screen.getByRole("button", { name: "Publish 1 picked" }));
+  await waitFor(() => expect(writes()).toHaveLength(3));
+  expect(body(writes()[2])).toEqual({
     id: "1",
-    changes: [
-      { kind: "New", title: "Two, reworded", before: "b", after: "a" },
-      { kind: "New", title: "One", before: "b", after: "a" },
-    ],
+    changes: [{ kind: "New", title: "One", before: "b", after: "a" }],
+    picks: [saved(1), saved(0, { picked: true }), saved(2)],
   });
+});
+
+it("saves an edit on Save, drops it on Cancel, and holds publishing until then", async () => {
+  const writes = serve([{ ...item, picks: [saved(0, { picked: true }), saved(1), saved(2)] }]);
+  render(<EarningsDrafts version={0} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Edit: One" }));
+  const publish = () => screen.getByRole("button", { name: "Publish 1 picked" }) as HTMLButtonElement;
+  expect(publish().disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Dropped words" } });
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByText("Dropped words")).toBeNull();
+  expect(writes()).toHaveLength(0);
+
+  fireEvent.click(screen.getByRole("button", { name: "Edit: One" }));
+  fireEvent.change(screen.getByLabelText("Title"), { target: { value: "One, reworded" } });
+  fireEvent.change(screen.getByLabelText("After (Q3)"), { target: { value: "after, reworded" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save edits" }));
+  await screen.findByText("Saved. Not published yet.");
+  expect(body(writes()[0]).picks[0]).toEqual(saved(0, { picked: true, title: "One, reworded", after: "after, reworded" }));
+  screen.getByText("New, edited");
+  expect(publish().disabled).toBe(false);
+});
+
+it("keeps the form and the words when a save fails, and puts a failed tick back", async () => {
+  serve([item], () => Response.json({ error: "Run migration 048" }, { status: 503 }));
+  render(<EarningsDrafts version={0} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Edit: One" }));
+  fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Mine" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save edits" }));
+  await screen.findByText("Run migration 048");
+  expect((screen.getByLabelText("Title") as HTMLTextAreaElement).value).toBe("Mine");
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  const tick = screen.getByLabelText(/^One/) as HTMLInputElement;
+  fireEvent.click(tick);
+  expect(tick.checked).toBe(true);
+  await waitFor(() => expect(tick.checked).toBe(false));
+});
+
+it("won't save empty or overlong text, and says which", async () => {
+  serve([item]);
+  render(<EarningsDrafts version={0} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Edit: One" }));
+  const button = screen.getByRole("button", { name: "Save edits" }) as HTMLButtonElement;
+  fireEvent.change(screen.getByLabelText("Title"), { target: { value: " " } });
+  screen.getByText("This can't be empty.");
+  expect(button.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("Title"), { target: { value: "x".repeat(121) } });
+  screen.getByText("121 characters. The limit is 120.");
+  expect(button.disabled).toBe(true);
+});
+
+it("names the report each quote comes from", async () => {
+  serve([item]);
+  render(<EarningsDrafts version={0} />);
+  await screen.findByText(/From the Q3 report: “quote One”/);
+  expect(screen.getAllByText("No matching text quoted from the Q2 report")).toHaveLength(3);
 });
 
 it("asks twice before deleting, and unpublishes a published one", async () => {
@@ -47,17 +105,17 @@ it("asks twice before deleting, and unpublishes a published one", async () => {
   await waitFor(() => expect(writes()[0][1]?.method).toBe("DELETE"));
   cleanup();
 
-  writes = serve([{ ...item, changes: [{ kind: "New", title: "One", before: "b", after: "a" }], publishedAt: "x" }]);
+  writes = serve([{ ...item, picks: null, changes: [{ kind: "New", title: "One", before: "b", after: "a" }], publishedAt: "x" }]);
   render(<EarningsDrafts version={0} />);
   await screen.findByText("Published, 1 of 3 changes");
+  screen.getByText(/goes back to the model's wording/);
   fireEvent.click(screen.getByRole("button", { name: "Unpublish" }));
   await waitFor(() => expect(JSON.parse(String(writes()[0][1]?.body))).toEqual({ id: "1", changes: null }));
 });
 
 it("shows why a publish failed", async () => {
-  serve([item], () => Response.json({ error: "Not found" }, { status: 404 }));
+  serve([{ ...item, picks: [saved(0, { picked: true }), saved(1), saved(2)] }], () => Response.json({ error: "Not found" }, { status: 404 }));
   render(<EarningsDrafts version={0} />);
-  fireEvent.click(await screen.findByLabelText(/^One/));
-  fireEvent.click(screen.getByRole("button", { name: "Publish 1 picked" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Publish 1 picked" }));
   await screen.findByText("Not found");
 });
