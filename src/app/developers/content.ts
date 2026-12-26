@@ -9,9 +9,9 @@
  */
 import openapi from "../../../public/api/v1/openapi.json";
 import { API_KEY_HELP } from "@/lib/api-auth";
-import { MAX_ACTIVE_KEYS, SELF_SERVE_RATE_LIMIT_RPM } from "@/lib/api-keys";
+import { MAX_ACTIVE_KEYS } from "@/lib/api-keys";
 import { RECENT_DAYS } from "@/lib/api-keys-shared";
-import { BRIEFS_PER_DAY, VISITOR_REQUESTS_PER_MINUTE } from "@/lib/api-limits";
+import { VISITOR_REQUESTS_PER_MINUTE } from "@/lib/api-limits";
 import { MCP_TOOLS } from "@/lib/mcp-tools";
 import { PLAN_LIMITS } from "@/lib/plan-limits";
 
@@ -58,7 +58,7 @@ export const REST_SNIPPETS: Snippet[] = [
     id: "curl-signals",
     label: "Signals about one company",
     code: `curl -H "Authorization: Bearer ${KEY}" \\\n  "${API_BASE}/signals?company=Nintendo"`,
-    note: `Your own key lifts the ${RECENT_DAYS}-day limit. Signals scoring under 0.3 are left out unless you send min_score.`,
+    note: `A key from a Pro account lifts the ${RECENT_DAYS}-day limit. Signals scoring under 0.3 are left out unless you send min_score.`,
   },
   {
     id: "curl-items",
@@ -207,7 +207,7 @@ export const UNAUTHORIZED_EXAMPLE = json({
 export const ERRORS: { status: string; meaning: string }[] = [
   { status: "400", meaning: "A parameter has a bad value, or a name that /signals, /items or /brief does not know. The error says which one and what is accepted." },
   { status: "401", meaning: "The key is missing, unknown or revoked. The body says how to send one and where to get it." },
-  { status: "403", meaning: "This needs your own key: a brief, or a signal by id from before the recent window." },
+  { status: "403", meaning: `This needs your own key (a brief) or a Pro account (saved filters, or a signal by id from before the last ${RECENT_DAYS} days).` },
   { status: "404", meaning: "Nothing with that id or name, or no such endpoint." },
   { status: "429", meaning: "Too many requests or briefs. The Retry-After header says how many seconds to wait." },
   { status: "500", meaning: "Something failed on our side. Try again later." },
@@ -226,9 +226,11 @@ const BRIEF_MAX =
 
 /** Only limits the code enforces (decision 020). Scopes are not enforced (decision 007), so they are not here. */
 export const LIMITS: string[] = [
-  `Your own key: ${SELF_SERVE_RATE_LIMIT_RPM} requests a minute, and ${BRIEFS_PER_DAY} briefs a day for your account.`,
-  `Claude and ChatGPT, connected by signing in: ${SELF_SERVE_RATE_LIMIT_RPM} requests a minute for both together. Their briefs count toward the same daily number.`,
-  `On the API plan: ${PLAN_LIMITS.api.requestsPerMinute} requests a minute in both cases, and ${PLAN_LIMITS.api.briefsPerDay} briefs a day.`,
+  `On the Free plan: ${PLAN_LIMITS.free.requestsPerMinute} requests a minute, ${PLAN_LIMITS.free.requestsPerDay} requests and ${PLAN_LIMITS.free.briefsPerDay} briefs a day, and stories and signals from the last ${RECENT_DAYS} days.`,
+  `On Pro: ${PLAN_LIMITS.pro.requestsPerMinute} requests a minute and ${PLAN_LIMITS.pro.briefsPerDay} briefs a day.`,
+  `On the API plan: ${PLAN_LIMITS.api.requestsPerMinute} requests a minute and ${PLAN_LIMITS.api.briefsPerDay} briefs a day.`,
+  "Requests a minute are counted for each key, and for Claude and ChatGPT together. Daily numbers are for the whole account. Over MCP, each message an app sends is one request, including those it sends to connect.",
+  "Agents can use saved filters on Pro and API.",
   `No key, or the demo key: ${VISITOR_REQUESTS_PER_MINUTE} requests a minute, and stories and signals from the last ${RECENT_DAYS} days.`,
   `Up to ${MAX_ACTIVE_KEYS} active keys per account. Revoke one to make another.`,
   `Page size: up to ${maxLimit("/signals")} signals, ${maxLimit("/items")} items, and ${BRIEF_MAX} sources per brief. Over MCP, up to 50 signals and 100 items.`,

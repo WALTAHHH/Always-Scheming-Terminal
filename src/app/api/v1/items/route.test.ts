@@ -169,7 +169,7 @@ describe("GET /api/v1/items", () => {
   it("tells the demo key how many older stories match", async () => {
     m.owner = "public";
     m.count = 12;
-    expect((await (await get("?date_from=2026-01-01")).json()).notice).toMatch(/12 older ones match too: use your own API key/);
+    expect((await (await get("?date_from=2026-01-01")).json()).notice).toMatch(/12 older ones match too: use a key from a Pro account/);
     expect(m.calls).toContainEqual(["gte", "published_at", "2026-01-01T00:00:00.000Z"]);
     expect(m.calls.filter((c) => c[0] === "lt")).toHaveLength(1);
     // Asked for the last day only: nothing is hidden.

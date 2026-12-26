@@ -14,9 +14,11 @@ Date: 2026-12-25. Matt put off choosing a payment provider and agreed that the l
 | Saved filters for agents | no | yes | yes |
 
 - The plan is `profiles.subscription_tier`, read on every call, so a change applies at once. Admins have at least Pro.
-- `FREE_LIMITS_ON` is off: Free accounts keep Pro's limits, which is what every account had before. Turning it on cuts what people have today, so it needs Matt's yes.
+- `FREE_LIMITS_ON` is on since 2026-12-26 (Matt's choice), once invited accounts could connect Claude and ChatGPT by signing in. Until then Free accounts kept Pro's limits.
 - A requests-a-minute number set by hand on a key (anything but the default 60 in `api_keys.rate_limit_rpm`) wins over the plan. Keys an admin made have no account and keep their limits.
 - If the plan can't be read, Pro's limits apply: a database fault must not cut off someone who pays, or remove the limits.
+
+- A brief is held to the same 7 days in every search it makes, including the ones that look for stories a filter hid, and carries the `notice`.
 
 ## Alternatives
 - Writing the plan's number into each key when the plan changes: every place that changes a plan would have to remember to do it.
@@ -25,4 +27,4 @@ Date: 2026-12-25. Matt put off choosing a payment provider and agreed that the l
 ## Consequences
 - One more small database read on each call with a key.
 - Each MCP message counts as a request, including the few an app sends when it connects, so 100 a day is less than 100 questions.
-- `llms.txt`, the OpenAPI spec and the developer page state the limits every account has today. When the switch is turned on they must state Free's as well; a test fails until the first two do. The API explorer's line about using your own key for older stories changes then too.
+- `llms.txt`, the OpenAPI spec and the developer page state each plan's limits, and tests compare them with the code.

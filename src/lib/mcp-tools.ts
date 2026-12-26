@@ -14,7 +14,7 @@ export const SERVER_INSTRUCTIONS = `Always Scheming Terminal (AST) covers the ga
 - Raw news items: ast_get_items, filtered by company, dates, importance or theme. Most frontier tech (world models, smart glasses, voice AI and the like) does not become a signal; find it with ast_get_items and a theme such as world-models.
 - On a schedule ("what is new since yesterday's run?"): ast_get_new_stories. Keep the cursor from each answer and send it on the next run.
 - A written answer with citations: ast_brief (costs more; not available to the public demo key).
-- The user's own saved feed filters ("my Tencent filter", "what's new in my saved searches?"): ast_get_saved_filters lists them; ast_run_saved_filter returns the newest items one matches, the same items the user sees in their feed.
+- The user's own saved feed filters, on a Pro or API account ("my Tencent filter", "what's new in my saved searches?"): ast_get_saved_filters lists them; ast_run_saved_filter returns the newest items one matches, the same items the user sees in their feed.
 Scores run 0 to 1; 0.5 and above is notable. Dates are ISO 8601. Each signal and item carries a source URL to cite.`;
 
 export interface McpTool {
@@ -67,21 +67,21 @@ export const MCP_TOOLS = {
     summary:
       "Get a synthesized brief answering a natural-language question about gaming industry news, with numbered citations into the source items it used.",
     detail:
-      " Retrieval-augmented over AST's item database. Best for questions like 'What happened with Roblox in the last 30 days?' or 'Summarize recent M&A activity.' A period in the question ('this month', 'since October') starts the search there unless you give date_from; period in the answer says which dates were used. Read status first: answered; partly_answered (the brief says what is missing); not_answered (the sources are close but do not answer it; closest lists closer stories your filter hid, if any); outside_dates or outside_company (your filter, or the period your question names, hid the stories in closest, so ask again without it); no_match (AST does not cover it, so use another source). Not available to the public demo key.",
+      " Retrieval-augmented over AST's item database. Best for questions like 'What happened with Roblox in the last 30 days?' or 'Summarize recent M&A activity.' A period in the question ('this month', 'since October') starts the search there unless you give date_from; period in the answer says which dates were read from it. Read status first: answered; partly_answered (the brief says what is missing); not_answered (the sources are close but do not answer it; closest lists closer stories your filter hid, if any); outside_dates or outside_company (your filter, or the period your question names, hid the stories in closest, so ask again without it); no_match (AST does not cover it, so use another source). A Free account's briefs read only the last 7 days, whatever the dates asked for, so there no_match can mean that the stories are older. Not available to the public demo key.",
   },
   ast_get_saved_filters: {
     title: "Saved filters",
     summary:
       "List the feed filter sets the user saved in AST",
     detail:
-      ": each has an id, a name, its filters (sources, categories, platforms, themes, companies, segments, search text, and whether items must match any or all of them) and a one-line description. Run one with ast_run_saved_filter. The user saves and deletes sets in AST's filter drawer; this tool only reads them.",
+      ": each has an id, a name, its filters (sources, categories, platforms, themes, companies, segments, search text, and whether items must match any or all of them) and a one-line description. Run one with ast_run_saved_filter. The user saves and deletes sets in AST's filter drawer; this tool only reads them. Needs a Pro or API account.",
   },
   ast_run_saved_filter: {
     title: "Run a saved filter",
     summary:
       "Get the newest news items that match one of the user's saved filter sets",
     detail:
-      ", by the same rule as the AST feed, newest first. Each item has its title, source URL, source name, publish date, importance score and tags. The answer also says how many items were read (scanned), how far back (scanned_back_to) and whether that covered the whole date range (scan_complete).",
+      ", by the same rule as the AST feed, newest first. Each item has its title, source URL, source name, publish date, importance score and tags. The answer also says how many items were read (scanned), how far back (scanned_back_to) and whether that covered the whole date range (scan_complete). Needs a Pro or API account.",
   },
 } as const satisfies Record<string, McpTool>;
 

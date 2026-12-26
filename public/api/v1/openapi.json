@@ -3,7 +3,7 @@
   "info": {
     "title": "Always Scheming Terminal API",
     "version": "1.0.0",
-    "description": "REST API for Always Scheming Terminal (AST): gaming-industry news, investment signals, companies and briefs. Health needs no key, and signals from the last 7 days need none. Limits: 60 requests a minute per key and 50 briefs a day per account; without a key, or with the public demo key, 20 requests a minute and the last 7 days of stories and signals. Other endpoints need an API key sent as `Authorization: Bearer <key>`; signed-in users create keys on their profile page (Plan & API). The same data is available over MCP at /api/mcp (see /.well-known/mcp.json). Errors are JSON objects with an `error` message. A parameter name /signals, /items or /brief does not know gets a 400. Last verified: 2026-12-24"
+    "description": "REST API for Always Scheming Terminal (AST): gaming-industry news, investment signals, companies and briefs. Health needs no key, and signals from the last 7 days need none. Limits. On the Free plan: 20 requests a minute per key, 100 requests a day and 3 briefs a day per account, and the last 7 days of stories and signals. On Pro: 60 requests a minute per key and 50 briefs a day per account. On API: 300 requests a minute and 250 briefs a day. Agents can use saved filters on Pro and API. Without a key, or with the public demo key, 20 requests a minute and the last 7 days of stories and signals. Other endpoints need an API key sent as `Authorization: Bearer <key>`; signed-in users create keys on their profile page (Plan & API). The same data is available over MCP at /api/mcp (see /.well-known/mcp.json). Errors are JSON objects with an `error` message. A parameter name /signals, /items or /brief does not know gets a 400. Last verified: 2026-12-24"
   },
   "servers": [
     {
@@ -146,7 +146,7 @@
                     },
                     "notice": {
                       "type": "string",
-                      "description": "Present when the answer is limited to the last 7 days (no key, or the demo key). Says how many older ones match, when any do."
+                      "description": "Present when the answer is limited to the last 7 days (no key, the demo key, or a key from a Free account). Says how many older ones match, when any do."
                     }
                   },
                   "required": [
@@ -573,7 +573,7 @@
                     },
                     "notice": {
                       "type": "string",
-                      "description": "Present when the answer is limited to the last 7 days (no key, or the demo key). Says how many older ones match, when any do."
+                      "description": "Present when the answer is limited to the last 7 days (no key, the demo key, or a key from a Free account). Says how many older ones match, when any do."
                     }
                   },
                   "required": [
@@ -812,7 +812,7 @@
                     },
                     "notice": {
                       "type": "string",
-                      "description": "Present when the demo key asked for more than the last 7 days"
+                      "description": "Present when the demo key, or a key from a Free account, asked for more than the last 7 days"
                     }
                   }
                 }
@@ -1097,7 +1097,7 @@
             }
           },
           "403": {
-            "description": "The signal is older than 7 days and the call had no key of its own",
+            "description": "The signal is older than 7 days and the call had no key from a Pro or API account",
             "content": {
               "application/json": {
                 "schema": {
@@ -1181,7 +1181,7 @@
                         "outside_company",
                         "no_match"
                       ],
-                      "description": "answered: the sources answer the question. partly_answered: they answer part of it, and the brief says what is missing. not_answered: the sources are close but do not answer it; `closest` lists closer stories a filter hid, if any. outside_dates: nothing since date_from, or since the period the question names began, but `closest` lists earlier stories. outside_company: nothing tagged with `entity`, but `closest` lists stories without that filter. no_match: AST has nothing close to the question."
+                      "description": "answered: the sources answer the question. partly_answered: they answer part of it, and the brief says what is missing. not_answered: the sources are close but do not answer it; `closest` lists closer stories a filter hid, if any. outside_dates: nothing since date_from, or since the period the question names began, but `closest` lists earlier stories. outside_company: nothing tagged with `entity`, but `closest` lists stories without that filter. no_match: AST has nothing close to the question, or, for a key from a Free account, nothing in the last 7 days."
                     },
                     "brief": {
                       "type": "string",
@@ -1302,6 +1302,10 @@
                         }
                       }
                     },
+                    "notice": {
+                      "type": "string",
+                      "description": "Present for a key from a Free account, whose briefs use only the last 7 days"
+                    },
                     "model": {
                       "type": "string"
                     }
@@ -1361,7 +1365,7 @@
             }
           },
           "429": {
-            "description": "Too many requests, or the account's 50 briefs for the day (UTC) are used. Retry-After gives the seconds to wait",
+            "description": "Too many requests, or the account has used its plan's requests or briefs for the day (UTC). Retry-After gives the seconds to wait",
             "content": {
               "application/json": {
                 "schema": {
@@ -1411,6 +1415,16 @@
           },
           "401": {
             "description": "Missing or invalid API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key is from a Free account. Agents can use saved filters on Pro and API",
             "content": {
               "application/json": {
                 "schema": {
@@ -1605,6 +1619,16 @@
           },
           "401": {
             "description": "Missing or invalid API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key is from a Free account. Agents can use saved filters on Pro and API",
             "content": {
               "application/json": {
                 "schema": {

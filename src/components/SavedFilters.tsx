@@ -265,7 +265,7 @@ export function SavedFiltersSection({ filters, onApply, open }: SavedFiltersSect
 
       {saved.length > 0 && (
         <p className="mt-2 text-[10px] leading-snug text-ast-muted">
-          Your agent sees these too, through your API key (MCP or REST).
+          On Pro and API, your agent sees these too (MCP or REST).
         </p>
       )}
     </div>

@@ -4,7 +4,7 @@ import { PLAN_LIMITS, type PlanId } from "@/lib/plan-limits";
 /**
  * What the /pricing page says (decision 026). The copy is final, but plans
  * are set up by hand. Agent limits are read from the ones the API enforces
- * (decision 049); Free's start when FREE_LIMITS_ON is switched on. Earnings
+ * (decision 049); Free's are on since 2026-12-26 (FREE_LIMITS_ON). Earnings
  * changes follow the plan too (decision 031).
  */
 const { free: FREE, pro: PRO, api: API } = PLAN_LIMITS;

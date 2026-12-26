@@ -33,6 +33,10 @@ describe("api limits", () => {
     expect(m.rpc.mock.calls[1][1].p_limit).toBe(PLAN_LIMITS.api.briefsPerDay);
   });
 
+  it("holds the Free plan to what the plans page promises", () => {
+    expect(PLAN_LIMITS.free).toEqual({ requestsPerMinute: 20, requestsPerDay: 100, briefsPerDay: 3, recentOnly: true, savedFilters: false });
+  });
+
   it("starts at the cutoff unless the caller asks for a later date", () => {
     const now = new Date("2026-12-21T12:00:00Z");
     for (const asked of [null, undefined, "", "nonsense", "2020-01-01"]) {
@@ -49,8 +53,10 @@ describe("api limits", () => {
       expect(text).toContain(`${SELF_SERVE_RATE_LIMIT_RPM} requests a minute per key and ${BRIEFS_PER_DAY} briefs a day per account`);
       expect(text).toContain(`${VISITOR_REQUESTS_PER_MINUTE} requests a minute`);
       expect(text).toContain(`last ${RECENT_DAYS} days`);
-      // Free's own cap is public once it applies, and not before.
-      expect(text.includes(`${PLAN_LIMITS.free.requestsPerDay} requests a day`)).toBe(FREE_LIMITS_ON);
+      const { free, api } = PLAN_LIMITS;
+      expect(FREE_LIMITS_ON).toBe(true);
+      expect(text).toContain(`On the Free plan: ${free.requestsPerMinute} requests a minute per key, ${free.requestsPerDay} requests a day and ${free.briefsPerDay} briefs a day per account`);
+      expect(text).toContain(`On API: ${api.requestsPerMinute} requests a minute and ${api.briefsPerDay} briefs a day`);
     }
   });
 });

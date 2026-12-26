@@ -23,7 +23,7 @@ Date: 2026-12-26. Matt asked how to fix the slow search behind briefs.
 - A larger database: a monthly cost for the same slow comparison.
 
 ## Consequences
-- On 13,372 made-up stories locally, a search went from 72 ms to 15 ms, so expect about a fifth of the time live. The check reports the live time.
+- On 13,372 made-up stories locally, a search went from 72 ms to 15 ms, and live the check measured 34 ms a search on 2026-12-26, with all 300 of the closest stories found. Searches from the app had averaged 1.9 s, partly from several running at once, so the two are not a like-for-like comparison.
 - Only the app's server role can run the search now: `content_search` is closed to signed-in and signed-out visitors, and neither used it.
 - The time still grows with the archive. If it gets slow again, the next step is an index on the short copies.
 - A story can be missed if its short copy ranks below 500. The test used stories as questions, not typed questions, which can behave differently. `supabase/ops/047_check.sql` repeats it.

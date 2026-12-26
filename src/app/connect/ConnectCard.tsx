@@ -66,7 +66,7 @@ export function ConnectForm({
       <p className="mt-5 text-sm text-ast-text">{appName} will be able to:</p>
       <ul className="mt-2 space-y-1.5 text-sm text-ast-text list-disc pl-5 marker:text-ast-accent">
         <li>Read news, signals and companies</li>
-        <li>Read your saved filters</li>
+        <li>Read your saved filters, on Pro and API</li>
         <li>Run briefs, within your daily limit</li>
       </ul>
       <p className="mt-3 text-sm text-ast-muted">It cannot change anything in your account.</p>

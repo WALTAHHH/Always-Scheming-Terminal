@@ -4,7 +4,7 @@ import type { Database } from '@/lib/database.types';
 import { withApiAnalytics } from '@/lib/analytics-server';
 import { requireApiKey } from '@/lib/api-auth';
 import { isDemoKeyOwner } from '@/lib/api-keys-shared';
-import { briefLimitError, countBrief, tooManyRequests } from '@/lib/api-limits';
+import { RECENT_ONLY_NOTICE, briefLimitError, countBrief, recentCutoff, tooManyRequests } from '@/lib/api-limits';
 import { isIsoDate, unknownParam } from '@/lib/api-params';
 import { answerBrief } from '@/lib/brief';
 
@@ -62,7 +62,8 @@ async function handlePost(request: Request) {
   const supabase = createClient<Database>(supabaseUrl, supabaseKey);
   const k = Math.min(limit, 20);
 
-  const result = await answerBrief(supabase, { query, k, date_from, entity });
+  const { recentOnly } = auth.limits;
+  const result = await answerBrief(supabase, { query, k, date_from, entity, earliest: recentOnly ? recentCutoff() : undefined });
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
-  return NextResponse.json(result.answer);
+  return NextResponse.json({ ...result.answer, ...(recentOnly ? { notice: RECENT_ONLY_NOTICE } : {}) });
 }
