@@ -9,7 +9,7 @@
  */
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import InterestButton from "@/app/pricing/InterestButton";
 import type { EarningsComparison, EarningsDocument, LockedChanges } from "@/lib/earnings-changes";
 
@@ -46,9 +46,15 @@ function describeKinds(kinds: LockedChanges["kinds"]): string {
 export default function EarningsChanges({
   comparison,
   locked = null,
+  note = null,
+  preview = false,
 }: {
   comparison: EarningsComparison;
   locked?: LockedChanges | null;
+  /** A line under the heading, such as the admin's view switch. */
+  note?: ReactNode;
+  /** An admin looking at the free view: "Get Pro" must not send a real request. */
+  preview?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const { document, previous, current, changes } = comparison;
@@ -69,6 +75,7 @@ export default function EarningsChanges({
       <p className="text-xs text-ast-muted mt-1 mb-3">
         <DocumentLink doc={current} /> compared with <DocumentLink doc={previous} />
       </p>
+      {note}
       <ul className="divide-y divide-ast-border">
         {changes.map((c, i) => (
           <li key={c.title} className={`py-3 first:pt-0 lg:grid-cols-3 lg:gap-x-8 ${visibility(i)}`}>
@@ -111,9 +118,9 @@ export default function EarningsChanges({
               See plans
             </Link>
           </p>
-          <div className="-mt-2 max-w-60">
+          <fieldset disabled={preview} className="-mt-2 max-w-60">
             <InterestButton plan="Pro" label="Get Pro" billing="monthly" primary from="AST company page" />
-          </div>
+          </fieldset>
         </div>
       )}
     </section>
