@@ -7,6 +7,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import ProfileCard from "./ProfileCard";
 import { BTN_DANGER } from "./styles";
 
@@ -84,8 +85,11 @@ export default function ConnectedAppsCard({ className }: { className?: string })
       <ProfileCard title="Connected apps">
         {answer?.can_connect && (
           <p className="text-sm text-ast-muted mb-4">
-            To connect Claude or ChatGPT without a key, add this address there as a custom connector:{" "}
-            <code className="px-1 rounded bg-ast-bg text-ast-text break-all">{answer.server_url}</code>
+            To connect Claude or ChatGPT without a key, add this address there:{" "}
+            <code className="px-1 rounded bg-ast-bg text-ast-text break-all">{answer.server_url}</code>{" "}
+            <Link href="/developers#apps" className="text-ast-accent underline underline-offset-4 hover:text-ast-text transition-colors">
+              Show me the steps
+            </Link>
           </p>
         )}
         {error && (

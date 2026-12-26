@@ -394,6 +394,24 @@ describe("MCP ast_get_company", () => {
     expect(body.recent_signals.map((s: { id: string }) => s.id)).toEqual(["s1"]);
   });
 
+  it("says which dates its recent signals span", async () => {
+    const signal = (id: string, published_at: string | null) => ({
+      id,
+      signal_type: "earnings",
+      summary: id,
+      investment_relevance_score: 0.6,
+      created_at: "2026-12-10T00:00:00Z",
+      content: { id: `c-${id}`, title: id, url: `https://e.com/${id}`, published_at, content_tags: [{ dimension: "company", entity_id: "rb", value: "Roblox" }] },
+    });
+    mocks.tables = {
+      entities: [roblox],
+      signals: [signal("new", "2026-12-10T00:00:00Z"), signal("undated", null), signal("old", "2026-08-25T00:00:00Z")],
+    };
+    const ask = async (args: object) => JSON.parse((await callTool("ast_get_company", { company: "Roblox", ...args })).content[0].text);
+    expect((await ask({})).recent_signals_published).toEqual({ oldest: "2026-08-25T00:00:00Z", newest: "2026-12-10T00:00:00Z" });
+    expect((await ask({ signals_limit: 0 })).recent_signals_published).toBeNull();
+  });
+
   it("is a tool error for an unknown company", async () => {
     const result = await callTool("ast_get_company", { company: "Nope Games" });
     expect(result.isError).toBe(true);

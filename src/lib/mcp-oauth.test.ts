@@ -56,7 +56,7 @@ describe("MCP sign-in facts", () => {
 });
 
 describe("the switch", () => {
-  it("lets in admins only", () => expect(MCP_SIGN_IN_STAGE).toBe("admins"));
+  it("lets in everyone on the invite list", () => expect(MCP_SIGN_IN_STAGE).toBe("invited"));
 
   it("serves the discovery files and the token endpoint", async () => {
     const answers = [authorizationServer(), protectedResource(), protectedResourceForPath()];

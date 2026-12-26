@@ -20,6 +20,7 @@ import {
   QUESTIONS,
   REST_SNIPPETS,
   SAMPLE_SIGNAL,
+  SIGN_IN_APPS,
   TOOLS,
   UNAUTHORIZED_EXAMPLE,
   type Snippet,
@@ -100,6 +101,39 @@ export default function DevelopersPage() {
             <CodeBlock label={NO_KEY_CURL.label} code={NO_KEY_CURL.code} />
             <p>The answer is a list of signals like this one:</p>
             <CodeBlock label="One signal" code={JSON.stringify(SAMPLE_SIGNAL, null, 2)} copyable={false} />
+          </Section>
+
+          <Section id="apps" title="Connect Claude or ChatGPT, no key">
+            <p>
+              You sign in to AST instead of pasting a key. You need an AST account, which is by invitation. Both apps
+              ask for this address:
+            </p>
+            <CodeBlock label="Server address" code={MCP_URL} />
+            {SIGN_IN_APPS.map((app) => (
+              <div key={app.name} className="space-y-2">
+                <h3 className="font-semibold text-ast-text">{app.name}</h3>
+                <ol className="list-decimal space-y-2 pl-7">
+                  <li>
+                    Open{" "}
+                    <a href={app.start.href} className={LINK}>
+                      {app.start.label}
+                    </a>
+                    .
+                  </li>
+                  {app.steps.map((step) => (
+                    <li key={step}>{step}</li>
+                  ))}
+                </ol>
+              </div>
+            ))}
+            <p>
+              Then ask something like “Use Always Scheming Terminal. What&apos;s the latest on Roblox?” The apps can
+              only read. A connection ends after 30 days without use, or when you press Disconnect under{" "}
+              <Link href="/profile#plan" className={LINK}>
+                Profile, Plan &amp; API
+              </Link>
+              .
+            </p>
           </Section>
 
           <Section id="quickstart" title="Connect with your key">
