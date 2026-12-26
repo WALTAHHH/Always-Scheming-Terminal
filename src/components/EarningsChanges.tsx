@@ -46,11 +46,14 @@ export default function EarningsChanges({
   comparison,
   locked = null,
   note = null,
+  preview = false,
 }: {
   comparison: EarningsComparison;
   locked?: LockedChanges | null;
   /** A line under the heading, such as the admin's view switch. */
   note?: ReactNode;
+  /** An admin looking at the free view: "Get Pro" must not send a real request. */
+  preview?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const { document, previous, current, changes } = comparison;
@@ -112,9 +115,9 @@ export default function EarningsChanges({
               See plans
             </Link>
           </p>
-          <div className="-mt-2 max-w-60">
+          <fieldset disabled={preview} className="-mt-2 max-w-60">
             <InterestButton plan="Pro" label="Get Pro" billing="monthly" primary from="AST company page" />
-          </div>
+          </fieldset>
         </div>
       )}
     </section>
