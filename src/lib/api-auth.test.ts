@@ -7,6 +7,7 @@ const m = vi.hoisted(() => ({ hashes: new Set<string>(), lookedUp: [] as string[
   allowed: true,
   userId: null as string | null,
   plan: "pro" as "free" | "pro" | "api",
+  accountGone: false,
   rpm: 60,
   /** Buckets that are used up. */
   full: null as RegExp | null,
@@ -14,7 +15,7 @@ const m = vi.hoisted(() => ({ hashes: new Set<string>(), lookedUp: [] as string[
 
 vi.mock("./entitlements", async () => {
   const { PLAN_LIMITS } = await import("./plan-limits");
-  return { accountLimits: async () => PLAN_LIMITS[m.plan] };
+  return { accountLimits: async () => (m.accountGone ? null : PLAN_LIMITS[m.plan]) };
 });
 
 vi.mock("./current-user", () => ({
@@ -75,6 +76,7 @@ beforeEach(() => {
   m.allowed = true;
   m.userId = null;
   m.plan = "pro";
+  m.accountGone = false;
   m.rpm = 60;
   m.full = null;
 });
@@ -100,6 +102,19 @@ describe("requireApiKey", () => {
       expect(body.docs).toBe("https://terminal.always-scheming.com/llms.txt");
     }
     expect(m.lookedUp).toEqual([]);
+  });
+
+  it("refuses the key of a deleted account like a revoked one, before counting it", async () => {
+    m.owner = "user:3f0c1b1e-0000-4000-8000-000000000001";
+    m.accountGone = true;
+    const r = (await call("Bearer ast_good")) as NextResponse;
+    expect(r.status).toBe(401);
+    expect(r.headers.get("www-authenticate")).toContain('error="invalid_token"');
+    expect((await r.json()).error).toMatch(/not recognised or has been revoked/);
+    expect(m.rpc).toEqual([]);
+    expect(m.touched).toEqual([]);
+    m.owner = "hermanito";
+    expect(await call("Bearer ast_good")).toMatchObject({ ok: true });
   });
 
   it("answers an unknown or revoked key with invalid_token", async () => {
