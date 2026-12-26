@@ -104,3 +104,40 @@ export function previousClose(quote: { price: number; changePercent: number } | 
   const prev = quote.price / (1 + quote.changePercent / 100);
   return Number.isFinite(prev) && prev > 0 ? prev : null;
 }
+
+/** The gaming ETF the company drawer sets a share price against. */
+export const GAME_STOCKS_FUND = "ESPO";
+
+const DAY_MS = 86_400_000;
+/** How far apart two "same" days may be: weekends and holidays, or the monthly points of ALL. */
+const sameDayWithin = (range: string) => (range === "all" ? 16 : 4) * DAY_MS;
+
+interface Prices {
+  quote?: { changePercent: number; currency: string } | null;
+  history: HistoryPoint[];
+}
+
+/**
+ * How a fund moved over the days a company's own chart covers, in percent. The
+ * ends come from the company's history, so a company listed two years ago is not
+ * set against five years of the fund. Null when the fund has no price near
+ * either end. A day's change is compared only for US dollar listings: other
+ * exchanges' sessions are at other hours. The stock route sends 0 for a day's
+ * change it does not know, so 0 counts as unknown.
+ */
+export function fundChangeOver(range: string, company: Prices, fund: Prices): number | null {
+  if (range === "1d") return company.quote?.currency === "USD" ? fund.quote?.changePercent || null : null;
+  const usable = (h: HistoryPoint[]) => h.filter((p) => Number.isFinite(p.close) && p.close > 0);
+  const own = usable(company.history);
+  const points = usable(fund.history);
+  if (own.length < 2 || points.length < 2) return null;
+  const away = (p: HistoryPoint, day: string) => Math.abs(Date.parse(p.date) - Date.parse(day));
+  const first = own[0].date;
+  const last = own[own.length - 1].date;
+  // An hourly chart has many points a day: take the first of the first day and the last of the last.
+  const start = points.reduce((best, p) => (away(p, first) < away(best, first) ? p : best));
+  const end = points.reduce((best, p) => (away(p, last) <= away(best, last) ? p : best));
+  const limit = sameDayWithin(range);
+  if (start === end || away(start, first) > limit || away(end, last) > limit) return null;
+  return ((end.close - start.close) / start.close) * 100;
+}
