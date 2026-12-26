@@ -20,7 +20,7 @@ export const STALE_AFTER_HOURS = 28;
 export const PRODUCT_MIN_SCORE = 0.65;
 /** A material event with this score is serious: worth an email the next morning (decision 045). */
 export const SERIOUS_MIN_SCORE = 0.65;
-const ALWAYS_MATERIAL = new Set(["acquisition", "fundraising", "earnings", "layoffs", "leadership", "regulatory", "macro"]);
+const ALWAYS_MATERIAL = new Set(["acquisition", "fundraising", "earnings", "layoffs", "leadership", "regulatory", "shutdown", "macro"]);
 /** Catches a shutdown that was typed as product news; most have their own type since decision 054. */
 const SHUTDOWN = /\b(shut(s|ting)? down|shutdown|ceas(e|es|ing) operations)\b/i;
 
@@ -97,7 +97,7 @@ export function changeKind(signal: { signal_type: string; summary: string; title
 
 export function isMaterial(signal: { signal_type: string; summary: string; title: string; score: number }): boolean {
   const kind = changeKind(signal);
-  return kind === "shutdown" || ALWAYS_MATERIAL.has(kind) || signal.score >= PRODUCT_MIN_SCORE;
+  return ALWAYS_MATERIAL.has(kind) || signal.score >= PRODUCT_MIN_SCORE;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

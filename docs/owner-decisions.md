@@ -45,3 +45,4 @@ Append-only. One dated line per decision, newest last.
 2026-12-25  A brief searches the period its question names, such as "this month". See decisions/051.  (answered)
 2026-12-25  AST is run by Always Scheming LLC, California, and its public contact address is matt@always-scheming.fyi. The wording of the privacy, terms and refund pages is approved. See decisions/052.  (answered)
 2026-12-26  Closures of games and services get their own signal type, `shutdown`, instead of `platform_change`. See decisions/054.  (answered)
+2026-12-26  Markets lists open A to Z instead of by price change; the change, mentions and market cap sorts stay one tap away.  (default)

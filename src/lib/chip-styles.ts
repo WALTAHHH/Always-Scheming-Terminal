@@ -36,7 +36,7 @@ export interface SignalChipStyle {
  * Canonical signal-type taxonomy → chip style.
  *
  * Taxonomy is the set emitted by the extractor
- * (see SIGNAL_EXTRACTION_PROMPT in src/lib/signal-extractor.ts):
+ * (see SIGNAL_TYPES in src/lib/signal-prompt.ts):
  * acquisition, fundraising, earnings, layoffs, leadership, product_launch,
  * regulatory, platform_change, shutdown, macro.
  *
