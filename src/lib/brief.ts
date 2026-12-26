@@ -284,7 +284,8 @@ export async function findBriefArticles(client: AnyClient, retrieval: BriefRetri
   const period = retrieval.date_from ? null : periodInQuestion(query, now);
   const asked = retrieval.date_from ?? period?.from.toISOString();
   const dated = asked !== undefined && (!earliest || Date.parse(asked) > Date.parse(earliest));
-  const date_from = dated ? asked : earliest;
+  // With a limit, sent as the date read here: Postgres reads some text differently.
+  const date_from = !earliest ? asked : dated ? new Date(asked).toISOString() : earliest;
   const embedding = await generateEmbedding(query);
   if (embedding.length !== 1536) {
     console.error("[brief] the question could not be embedded");

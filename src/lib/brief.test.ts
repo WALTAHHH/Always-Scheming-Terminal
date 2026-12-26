@@ -429,6 +429,12 @@ describe("answerBrief for a plan that reads recent stories only", () => {
     expect(JSON.stringify(result.answer)).not.toMatch(/Story old|earlier date_from/);
   });
 
+  it("sends a date as it was read, since Postgres reads '(BC)' as 2026 BC", async () => {
+    model("");
+    await answerBrief(db(rows), { query: "Roblox", k: 5, date_from: `${at(1).slice(0, 10)} (BC)`, earliest });
+    for (const s of searches) expect(s.date_from).toMatch(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/);
+  });
+
   it("does not say AST has nothing when older stories may match", async () => {
     model("");
     const result = await answerBrief(db(old), { query: "Roblox", k: 5, earliest });

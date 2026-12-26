@@ -1181,7 +1181,7 @@
                         "outside_company",
                         "no_match"
                       ],
-                      "description": "answered: the sources answer the question. partly_answered: they answer part of it, and the brief says what is missing. not_answered: the sources are close but do not answer it; `closest` lists closer stories a filter hid, if any. outside_dates: nothing since date_from, or since the period the question names began, but `closest` lists earlier stories. outside_company: nothing tagged with `entity`, but `closest` lists stories without that filter. no_match: AST has nothing close to the question."
+                      "description": "answered: the sources answer the question. partly_answered: they answer part of it, and the brief says what is missing. not_answered: the sources are close but do not answer it; `closest` lists closer stories a filter hid, if any. outside_dates: nothing since date_from, or since the period the question names began, but `closest` lists earlier stories. outside_company: nothing tagged with `entity`, but `closest` lists stories without that filter. no_match: AST has nothing close to the question, or, for a key from a Free account, nothing in the last 7 days."
                     },
                     "brief": {
                       "type": "string",
