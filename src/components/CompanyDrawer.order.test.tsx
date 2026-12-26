@@ -8,6 +8,7 @@ import { resetStockClient } from "@/lib/stock-client";
 import { earningsComparisonFor } from "@/lib/earnings-written";
 import type { EntityData } from "@/lib/entity-client";
 
+vi.mock("@/components/useAccount", () => ({ useAccount: () => ({ isAdmin: false }) }));
 vi.mock("@/lib/supabase", () => ({
   createAuthBrowserClient: () => ({ auth: { getSession: async () => ({ data: { session: null } }) } }),
 }));

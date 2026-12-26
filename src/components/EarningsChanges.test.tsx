@@ -8,6 +8,8 @@ import { DrawerContent } from "./CompanyDrawer";
 import { earningsComparisonFor } from "@/lib/earnings-written";
 import type { EntityData } from "@/lib/entity-client";
 
+vi.mock("@/components/useAccount", () => ({ useAccount: () => ({ isAdmin: false }) }));
+
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const company = (over: Partial<EntityData>): EntityData => ({
