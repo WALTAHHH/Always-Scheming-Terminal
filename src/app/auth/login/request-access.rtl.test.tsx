@@ -112,6 +112,6 @@ describe("Request access tab: request form", () => {
   it("falls back to the contact address when the request cannot be sent", async () => {
     fetchMock.mockRejectedValue(new Error("offline"));
     sendRequest("new@example.com");
-    expect(await screen.findByText(/email matt@always-scheming.com instead/i)).toBeInTheDocument();
+    expect(await screen.findByText(/email matt@always-scheming.fyi instead/i)).toBeInTheDocument();
   });
 });

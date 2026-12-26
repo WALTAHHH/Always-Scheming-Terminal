@@ -6,12 +6,13 @@
  * contact address and to stay under 10 requests a second.
  */
 
+import { CONTACT_EMAIL } from "@/lib/contact";
 import type { EarningsDocument } from "@/lib/earnings-changes";
 import { MAX_DOCUMENT_CHARS } from "@/lib/earnings-diff";
 import type { FilingCompany } from "@/lib/filing-companies";
 
 const SEC = "https://www.sec.gov";
-const USER_AGENT = "Always Scheming Terminal matt@always-scheming.com";
+const USER_AGENT = `Always Scheming Terminal ${CONTACT_EMAIL}`;
 const REQUEST_GAP_MS = 150;
 const REQUEST_TIMEOUT_MS = 20_000;
 

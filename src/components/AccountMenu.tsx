@@ -163,6 +163,11 @@ export function AccountMenu({
                 RSS feed ↗
               </a>
             </li>
+            <li>
+              <Link href="/privacy" className={ITEM} onClick={close}>
+                Privacy and terms
+              </Link>
+            </li>
             {isAdmin && (
               <li>
                 <Link href="/admin" className={ITEM} onClick={close}>

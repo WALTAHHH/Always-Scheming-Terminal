@@ -53,6 +53,14 @@ export async function middleware(request: NextRequest) {
     return response;
   }
 
+  // Public pages: the policies (decision 052). People read them before they
+  // have an account, and the sign-in page links to them. Exact match only.
+  if (pathname === "/privacy" || pathname === "/terms" || pathname === "/refunds") {
+    const response = NextResponse.next();
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+    return response;
+  }
+
   // Email links (password reset, sign-up confirmation) come back with a
   // one-time `?code=` or `?token_hash=`, often to the site root when the
   // redirect URL isn't on Supabase's allow list. Send them to the page that

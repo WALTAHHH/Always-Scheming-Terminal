@@ -87,6 +87,12 @@ export default function PricingPage() {
             ))}
           </dl>
         </section>
+
+        <p className="flex gap-6 border-t border-ast-border pt-4 text-xs">
+          <Link href="/refunds" className="py-2 transition-colors hover:text-ast-accent">Refunds</Link>
+          <Link href="/terms" className="py-2 transition-colors hover:text-ast-accent">Terms</Link>
+          <Link href="/privacy" className="py-2 transition-colors hover:text-ast-accent">Privacy</Link>
+        </p>
       </main>
     </div>
   );

@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { HeaderAccount } from "@/components/HeaderAccount";
 import { RECENT_DAYS } from "@/lib/api-keys-shared";
+import { CONTACT_EMAIL } from "@/lib/contact";
 import { DISCOVERY } from "@/lib/site-metadata";
 import CodeBlock from "./CodeBlock";
 import OpenLinkedSection from "./OpenLinkedSection";
@@ -232,7 +233,19 @@ export default function DevelopersPage() {
                 /api/v1/health
               </a>{" "}
               answers <code className={CODE}>ok: true</code> when the API is up. For a question or a problem, use the
-              feedback button on this page.
+              feedback button on this page or write to{" "}
+              <a href={`mailto:${CONTACT_EMAIL}`} className={LINK}>
+                {CONTACT_EMAIL}
+              </a>
+              . The{" "}
+              <Link href="/terms" className={LINK}>
+                terms
+              </Link>{" "}
+              say what you may do with the data, and the{" "}
+              <Link href="/privacy" className={LINK}>
+                privacy policy
+              </Link>{" "}
+              says what we record.
             </p>
           </Section>
         </div>

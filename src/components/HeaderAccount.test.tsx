@@ -72,6 +72,9 @@ describe("Every page has the account menu", () => {
 
   it("finds the pages", () => expect(pages.length).toBeGreaterThanOrEqual(7));
   it.each(pages)("%s", (page) => {
-    expect(readFileSync(path.join(app, page), "utf-8")).toMatch(/<(Header|HeaderAccount) \/>/);
+    expect(readFileSync(path.join(app, page), "utf-8")).toMatch(/<(Header|HeaderAccount) \/>|<LegalPage /);
+  });
+  it("in the frame the policy pages share", () => {
+    expect(readFileSync(path.join(app, "../components/LegalPage.tsx"), "utf-8")).toContain("<HeaderAccount />");
   });
 });

@@ -2,7 +2,7 @@
 
 > Always Scheming Terminal (AST) is an investment-intelligence layer for the gaming industry. It ingests games-industry news daily, tags each story with the companies, platforms and themes it covers, scores it for investment relevance, and extracts signals such as M&A, funding, earnings, layoffs and launches. Readers get a live feed and a markets view of gaming companies; agents get a REST API and an MCP server.
 
-Access to the web app is by invitation, so its pages redirect signed-out visitors to the sign-in page, except the developer page. The discovery files below, the public API endpoints and the RSS feed need no sign-in. Most API endpoints need an API key (`Authorization: Bearer <key>`); signed-in users create keys on their profile page.
+Access to the web app is by invitation, so its pages redirect signed-out visitors to the sign-in page, except the developer page and the policies. The discovery files below, the public API endpoints and the RSS feed need no sign-in. Most API endpoints need an API key (`Authorization: Bearer <key>`); signed-in users create keys on their profile page.
 
 ## Quick start for agents
 
@@ -39,6 +39,7 @@ Limits: 60 requests a minute per key and 50 briefs a day per account. Without a 
 ## Web app
 
 - [Developers](https://terminal.always-scheming.com/developers): no sign-in needed. What the data covers, how to get a key and connect over REST or MCP, with setup for Claude Code, Claude Desktop and Cursor
+- [Terms](https://terminal.always-scheming.com/terms): what you may do with the data. Also [privacy](https://terminal.always-scheming.com/privacy) and [refunds](https://terminal.always-scheming.com/refunds)
 - [Sign in](https://terminal.always-scheming.com/auth/login): sign in or request access
 - Feed (`/`): stories ranked by relevance beside a signals briefing; a company drawer shows quotes, news and ownership
 - Markets (`/companies`): gaming companies by segment with quotes, a watchlist, and benchmarks (S&P 500, Nasdaq 100 and gaming ETFs)
