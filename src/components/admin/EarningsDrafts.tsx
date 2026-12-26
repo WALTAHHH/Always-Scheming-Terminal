@@ -6,7 +6,7 @@
  * (decision 056). The model's own list stays as it was.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AdminComparison, DraftPick } from "@/lib/earnings-comparisons";
 import { CHANGE_LIMITS, type EarningsChange } from "@/lib/earnings-changes";
 import type { FoundChange } from "@/lib/earnings-diff";
@@ -112,9 +112,12 @@ function Draft({ item, onChanged }: { item: AdminComparison; onChanged: () => vo
   const chosen = picks.filter((p) => p.picked);
   const periods = { previous: item.previous.period, current: item.current.period };
 
-  /** One write at a time, so an older one can never land last. */
+  // The newest picks, and the ones the server has. Clicks can outrun a save.
+  const latest = useRef(picks);
+  const stored = useRef(picks);
+  const saving = useRef<Promise<boolean> | null>(null);
+
   async function run(work: () => Promise<void>): Promise<boolean> {
-    if (busy) return false;
     setBusy(true);
     setSaved(false);
     setError(null);
@@ -129,22 +132,38 @@ function Draft({ item, onChanged }: { item: AdminComparison; onChanged: () => vo
     }
   }
 
-  /** Shows the new state at once and puts the old one back if it can't be saved. */
-  async function save(next: DraftPick[]): Promise<boolean> {
-    if (busy) return false;
-    const before = picks;
-    setPicks(next);
-    const ok = await run(() => send(API, { method: "PATCH", body: JSON.stringify({ id: item.id, picks: next }) }));
+  /** Sends the newest picks until the server has them, one write at a time so an older one never lands last. */
+  async function flush(): Promise<boolean> {
+    const ok = await run(async () => {
+      while (stored.current !== latest.current) {
+        const next = latest.current;
+        await send(API, { method: "PATCH", body: JSON.stringify({ id: item.id, picks: next }) });
+        stored.current = next;
+      }
+    });
+    saving.current = null;
     if (ok) setSaved(true);
-    else setPicks(before);
+    else setPicks((latest.current = stored.current));
     return ok;
   }
 
-  const change = (from: number, over: Partial<DraftPick>) => save(picks.map((p) => (p.from === from ? { ...p, ...over } : p)));
-  const moveUp = (i: number) => save(picks.map((p, j) => (j === i - 1 ? picks[i] : j === i ? picks[i - 1] : p)));
+  /** Shows the new state at once, and goes back to what the server has if it can't be saved. */
+  function save(next: DraftPick[]): Promise<boolean> {
+    latest.current = next;
+    setPicks(next);
+    return (saving.current ??= flush());
+  }
+
+  const change = (from: number, over: Partial<DraftPick>) =>
+    save(latest.current.map((p) => (p.from === from ? { ...p, ...over } : p)));
+  const moveUp = (from: number) => {
+    const all = latest.current;
+    const i = all.findIndex((p) => p.from === from);
+    return i > 0 ? save(all.map((p, j) => (j === i - 1 ? all[i] : j === i ? all[i - 1] : p))) : undefined;
+  };
 
   async function act(work: () => Promise<void>) {
-    if (await run(work)) onChanged();
+    if (!busy && (await run(work))) onChanged();
   }
 
   const publish = () => {
@@ -208,7 +227,7 @@ function Draft({ item, onChanged }: { item: AdminComparison; onChanged: () => vo
                       </button>
                     )}
                     {i > 0 && (
-                      <button type="button" onClick={() => void moveUp(i)} aria-label={`Move up: ${p.title}`} className="text-[11px] text-ast-muted hover:text-ast-accent">
+                      <button type="button" onClick={() => void moveUp(p.from)} aria-label={`Move up: ${p.title}`} className="text-[11px] text-ast-muted hover:text-ast-accent">
                         Move up
                       </button>
                     )}

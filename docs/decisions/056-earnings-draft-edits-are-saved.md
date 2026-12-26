@@ -18,3 +18,4 @@ Ticks, order and wording lived only in the open page. A reload lost them, and un
 ## Consequences
 - Migration 048 has to run before this goes live. Without it nothing can be saved or published from the card, and the card says so.
 - A comparison published before this has no saved edits, so unpublishing it goes back to the model's wording. The card says that too.
+- A save replaces the whole draft's picks. With the same draft open in two tabs or devices, the last save wins. That is accepted while one person picks.
