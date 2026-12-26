@@ -3,7 +3,8 @@
 /**
  * "What changed" block in the company drawer: this quarter's shareholder letter
  * or earnings release against last quarter's. Three changes show on wider
- * screens and one on phones. It sits below the news: it is deeper reading.
+ * screens and one on phones. On wide screens each is one row: what changed,
+ * then the two quarters. It sits below the news: it is deeper reading.
  * Readers without Pro get one change and a count of the rest (decision 031).
  */
 
@@ -61,12 +62,12 @@ export default function EarningsChanges({
   const hiddenOnWide = changes.length - SHOWN_WIDE;
 
   const visibility = (i: number) => {
-    if (expanded || i < SHOWN_PHONE) return "";
-    return i < SHOWN_WIDE ? "hidden sm:block" : "hidden";
+    if (expanded || i < SHOWN_PHONE) return "lg:grid";
+    return i < SHOWN_WIDE ? "hidden sm:block lg:grid" : "hidden";
   };
 
   return (
-    <section className="px-5 py-5 border-t border-ast-border lg:col-start-1 lg:row-start-2" data-testid="drawer-earnings-changes">
+    <section className="px-5 py-5 border-t border-ast-border lg:col-span-2" data-testid="drawer-earnings-changes">
       <h3 className="flex items-center gap-2 text-xs text-ast-accent uppercase font-semibold">
         {document === "shareholder letter" ? "Letter" : "Earnings release"} changes
         <span className="rounded border border-ast-gold/60 px-1.5 py-0.5 text-[10px] leading-none text-ast-gold">Pro</span>
@@ -77,10 +78,12 @@ export default function EarningsChanges({
       {note}
       <ul className="divide-y divide-ast-border">
         {changes.map((c, i) => (
-          <li key={c.title} className={`py-3 first:pt-0 ${visibility(i)}`}>
-            <div className={`text-[11px] uppercase ${c.kind === "Dropped" ? "text-ast-gold" : "text-ast-muted"}`}>{c.kind}</div>
-            <div className="text-sm text-ast-text font-medium">{c.title}</div>
-            <dl className="mt-1.5 grid sm:grid-cols-2 gap-x-6 gap-y-1.5 text-xs leading-relaxed">
+          <li key={c.title} className={`py-3 first:pt-0 lg:grid-cols-3 lg:gap-x-8 ${visibility(i)}`}>
+            <div>
+              <div className={`text-[11px] uppercase ${c.kind === "Dropped" ? "text-ast-gold" : "text-ast-muted"}`}>{c.kind}</div>
+              <div className="text-sm text-ast-text font-medium">{c.title}</div>
+            </div>
+            <dl className="mt-1.5 grid sm:grid-cols-2 gap-x-6 gap-y-1.5 text-xs leading-relaxed lg:col-span-2 lg:mt-0 lg:gap-x-8">
               <div>
                 <dt className="text-ast-muted">{previous.period}</dt>
                 <dd className="text-ast-muted">{c.before}</dd>

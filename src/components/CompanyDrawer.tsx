@@ -11,10 +11,12 @@ import type { StockResponse, StockHistory } from "@/app/api/stock/[ticker]/route
 import { marketCapRate, resolveUsdDisplay, type FxRate } from "@/lib/fx";
 import type { CompanyStory } from "@/lib/company-news";
 import { rangeChangePercent } from "@/lib/companies-list";
+import { fundChangeOver, GAME_STOCKS_FUND } from "@/lib/benchmarks";
+import { fetchStock as fetchSharedStock } from "@/lib/stock-client";
 import { controllingOwner } from "@/lib/ownership";
 import CompanyOwnership from "@/components/CompanyOwnership";
 import CompanyEarningsChanges from "@/components/CompanyEarningsChanges";
-import CompanyNews, { useCompanyNews } from "@/components/CompanyNews";
+import { CompanyCoverage, CompanySignals, useCompanyNews } from "@/components/CompanyNews";
 
 /** localStorage key for the persisted "Show in USD" preference. */
 const SHOW_USD_STORAGE_KEY = "ast-drawer-show-usd";
@@ -902,6 +904,27 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
   const storiesInRange =
     showFigures && chartStories.some((c) => c.published_at && markerPoint(c.published_at, chartHistory) !== null);
 
+  // How game stocks did over the same days: is a move the company's own?
+  const [fund, setFund] = useState<{ range: ChartRange; data: StockResponse } | null>(null);
+  useEffect(() => {
+    if (!listed) return;
+    let current = true;
+    fetchSharedStock(GAME_STOCKS_FUND, RANGE_CONFIG[chartRange].range).then(({ data }) => {
+      // Without it the line is left out: it is context, not the price itself.
+      if (current && data) setFund({ range: chartRange, data });
+    });
+    return () => {
+      current = false;
+    };
+  }, [listed, chartRange, stockAttempt]);
+  const fundChange =
+    fund?.range === chartRange && showFigures ? fundChangeOver(chartRange, { quote, history }, fund.data) : null;
+
+  // With two signals or more, they fill the space beside the chart and the
+  // headlines run across the full width below. Otherwise the headlines stay up
+  // beside the chart, so neither side is left empty.
+  const coverageWide = news.stories.length > 0 && (!listed || news.signals.length > 1);
+
   // Drop a lingering hover readout when the currency flips so a stale price is
   // never formatted with the new currency symbol.
   useEffect(() => {
@@ -1032,10 +1055,11 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
         </div>
 
         {/* One order everywhere: news, then the chart, then the letter changes,
-            which are deeper reading. Wide screens put the chart beside the news. */}
+            which are deeper reading. Wide screens put the chart beside the news
+            and use the full width below it (decision 056). */}
         <div className="flex-1 overflow-y-auto relative">
-          <div className={listed ? "lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:grid-rows-[auto_1fr] lg:min-h-full" : ""}>
-            <div className="px-5 pt-5 pb-6 space-y-5">
+          <div className={listed ? "lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:grid-rows-[auto_1fr]" : ""}>
+            <div className={`px-5 pt-5 space-y-5 ${listed && coverageWide ? "lg:pb-6" : ""}`}>
               {resolving && !companyData && <p className="text-sm text-ast-muted">Loading {companyName}...</p>}
               {!resolving && !companyData && <p className="text-sm text-ast-muted">Couldn&apos;t load a page for &quot;{companyName}&quot;.</p>}
               {companyData && !listed && (
@@ -1066,12 +1090,26 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
                   )}
                 </div>
               )}
-              {companyData && <CompanyNews key={companyData.id} news={news} onRetry={news.retry} />}
+              <CompanySignals signals={news.signals} stacked={listed} />
             </div>
+
+            {/* One place in the tree for both layouts, so focus and an opened
+                list survive the headlines moving. */}
+            {companyData && (
+              <div
+                className={`px-5 pb-6 ${news.signals.length > 0 ? "pt-6" : listed ? "" : "pt-5"} ${
+                  listed ? "lg:row-start-2" : ""
+                } ${listed && coverageWide ? "lg:col-span-2 lg:border-t lg:border-ast-border lg:pt-5" : ""}`}
+              >
+                <CompanyCoverage key={companyData.id} news={news} onRetry={news.retry} wide={coverageWide} />
+              </div>
+            )}
 
             {listed && (
               <div
-                className="px-5 py-5 border-t border-ast-border lg:border-t-0 lg:border-l lg:col-start-2 lg:row-start-1 lg:row-span-2"
+                className={`px-5 py-5 border-t border-ast-border lg:flex lg:flex-col lg:border-t-0 lg:border-l lg:col-start-2 lg:row-start-1 ${
+                  coverageWide ? "" : "lg:row-span-2"
+                }`}
                 data-testid="drawer-chart-section"
               >
                 <div className="flex items-baseline justify-between mb-2">
@@ -1084,24 +1122,27 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
                   )}
                 </div>
                 {/* The chart fills this box, so it can't overflow and overlay
-                    the range buttons below (that swallowed clicks). */}
-                <div className="relative h-44 sm:h-52" data-testid="drawer-chart-box">
+                    the range buttons below (that swallowed clicks). On wide
+                    screens it grows to the height of the news beside it. */}
+                <div className="relative h-44 sm:h-52 lg:h-auto lg:min-h-52 lg:max-h-80 lg:flex-1" data-testid="drawer-chart-box">
                   {chartMissing ? (
                     <p className="flex h-full items-center justify-center text-xs text-ast-muted">{stockFailed ? "Price history didn't load. Pick a range to try again." : "No price history for this range."}</p>
                   ) : (
-                    <InteractiveChart
-                      history={chartHistory}
-                      isPositive={(rangeReturn ?? 0) >= 0}
-                      previousClose={chartRange === "1d" ? displayPreviousClose : undefined}
-                      newsItems={chartStories}
-                      isLoading={rangeLoading}
-                      onHover={(price, date) => {
-                        // While a range loads the old line is only a placeholder.
-                        if (rangeLoading) return;
-                        setHoverPrice(price);
-                        setHoverDate(date);
-                      }}
-                    />
+                    <div className="absolute inset-0">
+                      <InteractiveChart
+                        history={chartHistory}
+                        isPositive={(rangeReturn ?? 0) >= 0}
+                        previousClose={chartRange === "1d" ? displayPreviousClose : undefined}
+                        newsItems={chartStories}
+                        isLoading={rangeLoading}
+                        onHover={(price, date) => {
+                          // While a range loads the old line is only a placeholder.
+                          if (rangeLoading) return;
+                          setHoverPrice(price);
+                          setHoverDate(date);
+                        }}
+                      />
+                    </div>
                   )}
                   {showFigures && (
                     <>
@@ -1147,6 +1188,16 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
                     </button>
                   ))}
                 </div>
+
+                {fundChange !== null && (
+                  <p className="mt-3 flex justify-between border-t border-ast-border pt-3 text-xs text-ast-muted" data-testid="drawer-game-stocks">
+                    <span>Game stocks overall ({GAME_STOCKS_FUND} fund)</span>
+                    <span className="text-ast-text">
+                      {fundChange >= 0 ? "+" : ""}
+                      {fundChange.toFixed(1)}%
+                    </span>
+                  </p>
+                )}
 
                 {(companyData?.ir_url || companyData?.sec_url) && (
                   <div className="mt-3 flex gap-4 text-xs">
