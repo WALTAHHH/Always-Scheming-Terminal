@@ -7,7 +7,10 @@ import CompanyEarningsChanges from "./CompanyEarningsChanges";
 import { cutForFree } from "@/lib/earnings-changes";
 import { earningsComparisonFor } from "@/lib/earnings-written";
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+const account = vi.hoisted(() => ({ isAdmin: false }));
+vi.mock("@/components/useAccount", () => ({ useAccount: () => account }));
+
+afterEach(() => { cleanup(); account.isAdmin = false; vi.unstubAllGlobals(); });
 const serve = (body: unknown, status = 200) => {
   const f = vi.fn(async (..._args: Parameters<typeof fetch>) => Response.json(body, { status }));
   vi.stubGlobal("fetch", f);
@@ -75,4 +78,23 @@ it("starts folded again when the next company's changes arrive", async () => {
   serve({ comparison: earningsComparisonFor("PLTK"), locked: null });
   view.rerender(<CompanyEarningsChanges ticker="PLTK" />);
   await screen.findByRole("button", { name: /Show/ });
+});
+
+it("lets an admin switch to the free view and back, and nobody else", async () => {
+  serve({ comparison: full, locked: null });
+  account.isAdmin = true;
+  render(<CompanyEarningsChanges ticker="RBLX" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Show free view" }));
+  screen.getByText("4 more changes in this letter");
+  expect(screen.getAllByRole("listitem")).toHaveLength(1);
+  screen.getByText(/showing what free readers get/);
+  fireEvent.click(screen.getByRole("button", { name: "Show Pro view" }));
+  expect(screen.queryByTestId("earnings-locked")).toBeNull();
+  expect(screen.getAllByRole("listitem", { hidden: true })).toHaveLength(full.changes.length);
+  cleanup();
+
+  account.isAdmin = false;
+  render(<CompanyEarningsChanges ticker="RBLX" />);
+  await screen.findByText(full.changes[0].title);
+  expect(screen.queryByRole("button", { name: "Show free view" })).toBeNull();
 });

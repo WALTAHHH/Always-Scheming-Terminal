@@ -8,7 +8,7 @@
  */
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import InterestButton from "@/app/pricing/InterestButton";
 import type { EarningsComparison, EarningsDocument, LockedChanges } from "@/lib/earnings-changes";
 
@@ -45,9 +45,12 @@ function describeKinds(kinds: LockedChanges["kinds"]): string {
 export default function EarningsChanges({
   comparison,
   locked = null,
+  note = null,
 }: {
   comparison: EarningsComparison;
   locked?: LockedChanges | null;
+  /** A line under the heading, such as the admin's view switch. */
+  note?: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
   const { document, previous, current, changes } = comparison;
@@ -68,6 +71,7 @@ export default function EarningsChanges({
       <p className="text-xs text-ast-muted mt-1 mb-3">
         <DocumentLink doc={current} /> compared with <DocumentLink doc={previous} />
       </p>
+      {note}
       <ul className="divide-y divide-ast-border">
         {changes.map((c, i) => (
           <li key={c.title} className={`py-3 first:pt-0 ${visibility(i)}`}>
