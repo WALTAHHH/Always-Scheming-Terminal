@@ -4,7 +4,7 @@
  * the digest's look.
  */
 import type { Plan } from "@/app/pricing/plans";
-import { DIGEST_STYLE, escapeHtml, MONO_STACK } from "@/lib/email";
+import { DIGEST_STYLE, emailButton, escapeHtml, MONO_STACK } from "@/lib/email";
 
 export type Billing = "monthly" | "yearly";
 
@@ -52,7 +52,7 @@ export function renderPlanReceiptEmail(request: PlanRequest, siteUrl: string): P
   return render({
     subject: `We have your request for ${plan.name}`,
     title: `We have your request for ${plan.name}`,
-    intro: "We will email you to set it up. Nothing has been charged.",
+    intro: `We'll let you know when ${plan.name} is ready on your account. Nothing has been charged.`,
     rows: [["Plan", price(request)], ["Account", email]],
     button: { label: "Back to the terminal", url: `${siteUrl}/` },
     footer: "Questions, or not you? Reply to this email.",
@@ -84,7 +84,7 @@ function render({ subject, title, intro, rows, button, footer }: Content): PlanE
       "18px 24px 0",
     ),
     row(
-      `<table role="presentation" cellpadding="0" cellspacing="0" border="0" class="btn"><tr><td class="c-cta" bgcolor="#77c4d9" style="background:#77c4d9;border-radius:6px;"><a href="${escapeHtml(button.url)}" class="c-cta-txt" style="display:inline-block;padding:11px 20px;font-size:15px;font-weight:700;line-height:18px;color:#0a0a0f;text-decoration:none;">${escapeHtml(button.label)} &rarr;</a></td></tr></table>`,
+      emailButton(escapeHtml(button.url), button.label),
       "20px 24px 0",
     ),
     row(`<p class="c-mut" style="margin:0;font-size:12px;line-height:19px;color:#9ca3af;">${escapeHtml(footer)}</p>`, "24px 24px 28px"),

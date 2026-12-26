@@ -3,7 +3,7 @@
  * email a day (decision 045). What counts as serious is in company-watch.ts.
  */
 import type { WatchChange, WatchReport } from "@/lib/company-watch";
-import { clampHeadline, DIGEST_STYLE, escapeHtml, formatDigestDate, MONO_STACK, safeDigestHtmlUrl, safeDigestUrl } from "@/lib/email";
+import { clampHeadline, DIGEST_STYLE, emailButton, escapeHtml, formatDigestDate, MONO_STACK, safeDigestHtmlUrl, safeDigestUrl } from "@/lib/email";
 
 /** The cron's hour in vercel.json, after the night's collection and scoring. */
 export const MORNING_HOUR_UTC = 13;
@@ -114,7 +114,7 @@ export function renderWatchEmail(news: NewsItem[], report: WatchReport, siteUrl:
       ),
     ),
     row(
-      `<table role="presentation" cellpadding="0" cellspacing="0" border="0" class="btn"><tr><td class="c-cta" bgcolor="#77c4d9" style="background:#77c4d9;border-radius:6px;"><a href="${escapeHtml(watchUrl)}" class="c-cta-txt" style="display:inline-block;padding:11px 20px;font-size:15px;font-weight:700;line-height:18px;color:#0a0a0f;text-decoration:none;">Open company watch &rarr;</a></td></tr></table>`,
+      emailButton(escapeHtml(watchUrl), "Open company watch"),
       "26px 24px 0",
     ),
     row(muted(footer, "0"), "24px 24px 28px"),

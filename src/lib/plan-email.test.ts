@@ -16,7 +16,7 @@ it("tells the owner who, which plan, and how to answer", () => {
 
 it("tells the person nothing was charged, and links back", () => {
   const { html, text } = renderPlanReceiptEmail(request, "https://t.example");
-  expect(text).toContain("Nothing has been charged.");
+  expect(text).toContain("We'll let you know when API is ready on your account. Nothing has been charged.");
   expect(text).toContain("Back to the terminal: https://t.example/");
   expect(html).not.toContain("<b>");
 });
