@@ -106,6 +106,8 @@ function Draft({ item, onChanged }: { item: AdminComparison; onChanged: () => vo
   /** The change being reworded, by its place in the model's list. */
   const [editing, setEditing] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Publishing, unpublishing or deleting: nothing else may change until it ends. */
+  const [acting, setActing] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -163,7 +165,11 @@ function Draft({ item, onChanged }: { item: AdminComparison; onChanged: () => vo
   };
 
   async function act(work: () => Promise<void>) {
-    if (!busy && (await run(work))) onChanged();
+    if (busy) return;
+    setActing(true);
+    const ok = await run(work);
+    setActing(false);
+    if (ok) onChanged();
   }
 
   const publish = () => {
@@ -216,18 +222,18 @@ function Draft({ item, onChanged }: { item: AdminComparison; onChanged: () => vo
                 <li key={p.from} className="py-3">
                   <div className="flex items-start gap-3">
                     <label className="flex-1 flex items-start gap-2 text-xs text-ast-text cursor-pointer">
-                      <input type="checkbox" checked={p.picked} onChange={(e) => void change(p.from, { picked: e.target.checked })} className="mt-0.5 accent-[var(--ast-accent)]" />
+                      <input type="checkbox" disabled={acting} checked={p.picked} onChange={(e) => void change(p.from, { picked: e.target.checked })} className="mt-0.5 accent-[var(--ast-accent)]" />
                       <span>
                         {p.title} <span className="text-ast-muted">{found.kind}{!sameWording(p, found) && ", edited"}</span>
                       </span>
                     </label>
                     {editing === null && (
-                      <button type="button" onClick={() => setEditing(p.from)} aria-label={`Edit: ${p.title}`} className="text-[11px] text-ast-muted hover:text-ast-accent">
+                      <button type="button" disabled={acting} onClick={() => setEditing(p.from)} aria-label={`Edit: ${p.title}`} className="text-[11px] text-ast-muted hover:text-ast-accent">
                         Edit
                       </button>
                     )}
                     {i > 0 && (
-                      <button type="button" onClick={() => void moveUp(p.from)} aria-label={`Move up: ${p.title}`} className="text-[11px] text-ast-muted hover:text-ast-accent">
+                      <button type="button" disabled={acting} onClick={() => void moveUp(p.from)} aria-label={`Move up: ${p.title}`} className="text-[11px] text-ast-muted hover:text-ast-accent">
                         Move up
                       </button>
                     )}
@@ -263,7 +269,7 @@ function Draft({ item, onChanged }: { item: AdminComparison; onChanged: () => vo
               {confirming ? "Delete for good" : "Delete draft"}
             </button>
             <span role="status" className="text-[11px] text-ast-muted">
-              {editing !== null ? "Save or cancel your edit to publish." : busy ? "Saving..." : saved ? "Saved. Not published yet." : ""}
+              {editing !== null ? "Save or cancel your edit to publish." : acting ? "Working..." : busy ? "Saving..." : saved ? "Saved. Not published yet." : ""}
             </span>
           </div>
         </>

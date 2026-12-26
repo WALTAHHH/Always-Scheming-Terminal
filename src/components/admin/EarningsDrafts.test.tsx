@@ -53,6 +53,17 @@ it("keeps every tick and move made while a save is still on its way", async () =
   expect(writes()).toHaveLength(2);
 });
 
+it("holds every control while a publish is on its way", async () => {
+  const writes = serve([{ ...item, picks: [saved(0, { picked: true }), saved(1), saved(2)] }], () => new Promise((r) => setTimeout(() => r(Response.json({})), 30)));
+  render(<EarningsDrafts version={0} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Publish 1 picked" }));
+  screen.getByText("Working...");
+  const held = [screen.getByLabelText(/^Two/), screen.getByRole("button", { name: "Move up: Two" }), screen.getByRole("button", { name: "Edit: Two" })];
+  expect(held.map((el) => (el as HTMLInputElement).disabled)).toEqual([true, true, true]);
+  await waitFor(() => expect((held[0] as HTMLInputElement).disabled).toBe(false));
+  expect(writes()).toHaveLength(1);
+});
+
 it("saves an edit on Save, drops it on Cancel, and holds publishing until then", async () => {
   const writes = serve([{ ...item, picks: [saved(0, { picked: true }), saved(1), saved(2)] }]);
   render(<EarningsDrafts version={0} />);
