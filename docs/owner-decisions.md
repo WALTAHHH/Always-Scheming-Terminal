@@ -47,3 +47,4 @@ Append-only. One dated line per decision, newest last.
 2026-12-26  Closures of games and services get their own signal type, `shutdown`, instead of `platform_change`. See decisions/054.  (answered)
 2026-12-26  Markets lists open A to Z instead of by price change; the change, mentions and market cap sorts stay one tap away.  (default)
 2026-12-26  Markets lists sort from their column headings, on wide and narrow screens.  (answered)
+2026-12-26  Story search compares a short copy of each story first, then ranks the closest in full. See decisions/055.  (answered)
