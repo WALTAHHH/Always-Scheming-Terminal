@@ -12,11 +12,12 @@ describe('CompanyDrawer UX fixes', () => {
     // fixed-height child, the 320px chart overflowed 128px down and overlaid the
     // 1D/1W/1M/3M/YTD/1Y/ALL buttons, swallowing their clicks. The wrapper must
     // now set the chart's height itself (no clipping constraint), and the chart
-    // root fills it. The box is h-44 on phones and h-52 from sm up.
+    // root fills it. The box is h-44 on phones and h-52 from sm up;
+    // from lg it grows with the news beside it, up to h-80.
     expect(content).not.toMatch(
       /<div[^>]*className=["'][^"']*max-h-48[^"']*["'][^>]*>\s*<InteractiveChart/
     );
-    expect(content).toMatch(/className="relative h-44 sm:h-52" data-testid="drawer-chart-box"/);
+    expect(content).toMatch(/className="relative h-44 sm:h-52 lg:h-auto lg:min-h-52 lg:max-h-80 lg:flex-1" data-testid="drawer-chart-box"/);
     // The chart root fills that box, so the two heights always agree.
     expect(content).toContain(
       'className="h-full w-full relative select-none cursor-crosshair"'

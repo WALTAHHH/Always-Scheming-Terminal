@@ -2,8 +2,9 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { CompanyDrawerPortal, DrawerContent, openCompanyDrawer } from "./CompanyDrawer";
+import { resetStockClient } from "@/lib/stock-client";
 import { earningsComparisonFor } from "@/lib/earnings-written";
 import type { EntityData } from "@/lib/entity-client";
 
@@ -21,12 +22,16 @@ const quote = { ticker: "RBLX", price: 90, change: -5, changePercent: -5.3, mark
 const history = [{ date: "2026-11-23", close: 60 }, { date: "2026-12-10", close: 95 }, { date: "2026-12-22", close: 90 }];
 
 let news: () => Response;
+let fund: () => Response | Promise<Response>;
 let stock: () => Response | Promise<Response>;
 beforeEach(() => {
+  resetStockClient();
+  fund = () => Response.json({ quote: { ...quote, ticker: "ESPO", changePercent: 0.4 }, history: [{ date: "2026-11-23", close: 100 }, { date: "2026-12-22", close: 102 }] });
   stock = () => Response.json({ quote, history, fx: null });
   news = () => Response.json({ signals: [signal], stories: [1, 2, 3, 4, 5, 6, 7].map(story) });
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     if (url.startsWith("/api/company-news")) return news();
+    if (url.startsWith("/api/stock/ESPO")) return fund();
     if (url.startsWith("/api/stock")) return stock();
     return Response.json({ comparison: earningsComparisonFor("RBLX"), locked: null });
   }));
@@ -99,6 +104,92 @@ describe("company drawer order", () => {
     news = () => Response.json({ error: "Unauthorized" }, { status: 401 });
     open(company());
     await screen.findByText(/Sign in to see/);
+  });
+});
+
+describe("company drawer layout", () => {
+  const second = { ...signal, id: "g2", summary: "Second signal", url: "https://e.com/g2" };
+  const stories = (n: number) => Array.from({ length: n }, (_, i) => story(i + 1));
+  const beside = () => screen.getByTestId("drawer-chart-section").className.includes("lg:row-span-2");
+  const list = () => screen.getByTestId("drawer-coverage").querySelector("ul")!;
+
+  it("runs the headlines across the full width when two signals fill the space beside the chart", async () => {
+    news = () => Response.json({ signals: [signal, second], stories: stories(8) });
+    open(company());
+    await screen.findByText("Story 6");
+    expect(beside()).toBe(false);
+    expect(list().className).toContain("lg:grid-cols-2");
+    // Six on wide screens, five on phones, and each count is right.
+    expect(screen.getByText("Story 6").closest("li")!.className).toBe("hidden lg:block");
+    const coverage = within(screen.getByTestId("drawer-coverage"));
+    expect(coverage.getByText("Show 3 more").className).toBe("lg:hidden");
+    expect(coverage.getByText("Show 2 more").className).toBe("hidden lg:inline");
+    fireEvent.click(coverage.getByText("Show 2 more"));
+    expect(screen.getByText("Story 6").closest("li")!.className).toBe("");
+    screen.getByText("Story 8");
+  });
+
+  it("offers the sixth headline on phones only when there are just six", async () => {
+    news = () => Response.json({ signals: [signal, second], stories: stories(6) });
+    open(company());
+    expect((await screen.findByRole("button", { name: "Show 1 more" })).className).toContain("lg:hidden");
+  });
+
+  it("keeps the headlines beside the chart with one signal, or with none to run across", async () => {
+    open(company());
+    await screen.findByText("Story 5");
+    expect(beside()).toBe(true);
+    cleanup();
+    news = () => Response.json({ signals: [signal, second], stories: [] });
+    open(company());
+    await screen.findByText("No other stories about this company.");
+    expect(beside()).toBe(true);
+  });
+
+  it("uses the full width for a company with no chart", async () => {
+    open(company({ ticker: null, is_public: false }));
+    await screen.findByText("Story 5");
+    expect(list().className).toContain("lg:grid-cols-2");
+    expect(screen.queryByTestId("drawer-game-stocks")).toBeNull();
+  });
+});
+
+describe("game stocks line", () => {
+  const line = () => screen.queryByTestId("drawer-game-stocks")?.textContent;
+
+  it("shows how the fund did over the chart's range", async () => {
+    open(company());
+    await waitFor(() => expect(line()).toBe("Game stocks overall (ESPO fund)+2.0%"));
+    fireEvent.click(screen.getByRole("button", { name: "1D" }));
+    await waitFor(() => expect(line()).toBe("Game stocks overall (ESPO fund)+0.4%"));
+  });
+
+  it("never shows the last range's figure under a new range", async () => {
+    open(company());
+    await waitFor(() => expect(line()).toContain("+2.0%"));
+    fund = () => new Promise<Response>(() => {});
+    fireEvent.click(screen.getByRole("button", { name: "3M" }));
+    await screen.findByText("Price, 3 months");
+    await screen.findByText("High $95.00");
+    expect(line()).toBeUndefined();
+  });
+
+  it("asks for the fund again when a failed range is picked again", async () => {
+    const good = { stock, fund };
+    stock = fund = () => Response.json({ error: "busy" }, { status: 503 });
+    open(company());
+    await screen.findByText(/Price history didn't load/);
+    ({ stock, fund } = good);
+    fireEvent.click(screen.getByRole("button", { name: "1M" }));
+    await waitFor(() => expect(line()).toContain("+2.0%"));
+  });
+
+  it("is left out when the fund doesn't load, and the chart still shows", async () => {
+    fund = () => Response.json({ error: "busy" }, { status: 503 });
+    open(company());
+    await screen.findByText("High $95.00");
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/stock/ESPO?range=1mo", expect.anything()));
+    expect(line()).toBeUndefined();
   });
 });
 
