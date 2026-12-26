@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chartPaths, equalWeightChange, equalWeightSeries, normalizedSeries, previousClose, seriesChange } from "./benchmarks";
+import { chartPaths, equalWeightChange, equalWeightSeries, fundChangeOver, normalizedSeries, previousClose, seriesChange } from "./benchmarks";
 
 const h = (...closes: number[]) => closes.map((close, i) => ({ date: `d${i}`, close }));
 
@@ -57,5 +57,30 @@ describe("previousClose", () => {
   });
   it("rebases a 1D line to it", () => {
     expect(normalizedSeries(h(102, 105), 2, 100)).toEqual([102, 105]);
+  });
+});
+
+describe("fundChangeOver", () => {
+  const on = (...points: [string, number][]) => points.map(([date, close]) => ({ date, close }));
+  const usd = { changePercent: 9, currency: "USD" };
+  const fund = { quote: { changePercent: 0.5, currency: "USD" }, history: on(["2024-01-01", 50], ["2026-01-01", 100], ["2026-02-01", 110]) };
+
+  it("starts where the company's own chart starts, not where the fund's does", () => {
+    const company = { quote: usd, history: on(["2026-01-02", 10], ["2026-02-01", 5]) };
+    expect(fundChangeOver("all", company, fund)).toBeCloseTo(10);
+  });
+  it("uses the first point of the first day and the last of the last on an hourly chart", () => {
+    const hourly = { history: on(["2026-02-02", 100], ["2026-02-02", 101], ["2026-02-06", 103], ["2026-02-06", 104]) };
+    expect(fundChangeOver("1w", { quote: usd, history: on(["2026-02-02", 1], ["2026-02-06", 2]) }, hourly)).toBeCloseTo(4);
+  });
+  it("is null when the fund has no price near either end", () => {
+    expect(fundChangeOver("1mo", { history: on(["2025-12-20", 1], ["2026-02-01", 2]) }, fund)).toBeNull();
+    expect(fundChangeOver("1mo", { history: on(["2026-01-01", 1], ["2026-02-20", 2]) }, fund)).toBeNull();
+    expect(fundChangeOver("1mo", { history: on(["2026-02-01", 1]) }, fund)).toBeNull();
+  });
+  it("compares one day only for US dollar listings", () => {
+    expect(fundChangeOver("1d", { quote: usd, history: [] }, fund)).toBe(0.5);
+    expect(fundChangeOver("1d", { quote: usd, history: [] }, { ...fund, quote: { changePercent: 0, currency: "USD" } })).toBeNull();
+    expect(fundChangeOver("1d", { quote: { changePercent: 1, currency: "JPY" }, history: [] }, fund)).toBeNull();
   });
 });

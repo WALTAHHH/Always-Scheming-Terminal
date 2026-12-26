@@ -1,4 +1,4 @@
--- 048: keep an admin's ticks, order and wording on an earnings draft (decision 056)
+-- 048: keep an admin's ticks, order and wording on an earnings draft (decision 057)
 --
 -- Adds earnings_comparisons.picks: what an admin has chosen and reworded so
 -- far, null until they save something. `found` (the model's list) stays as it

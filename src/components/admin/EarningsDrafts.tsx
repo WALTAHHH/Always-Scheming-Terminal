@@ -3,7 +3,7 @@
 /**
  * Drafts waiting for a pick, and what is published. Tick the changes to keep,
  * reword them if needed, and publish. Ticks, order and saved wording are kept
- * (decision 056). The model's own list stays as it was.
+ * (decision 057). The model's own list stays as it was.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";

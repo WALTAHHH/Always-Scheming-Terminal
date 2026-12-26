@@ -1,4 +1,4 @@
-# 056: Edits to an earnings draft are saved before publishing
+# 057: Edits to an earnings draft are saved before publishing
 
 Date: 2026-12-26. Matt asked for a save button for hand edits, and found the quotations under each change confusing.
 
