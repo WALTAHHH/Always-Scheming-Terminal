@@ -100,7 +100,7 @@ Matt suggested the model was the limit. The same prompt ran on two Gemini 4 mode
 - Two identical documents give no changes.
 - Matt marks each change in the first five comparisons useful or noise. Under half useful means it does not ship. On 2026-12-22 he marked all 8 Roblox and Take-Two changes useful; the 12 for Unity, Playtika and NetEase are not marked yet.
 
-Drafts are stored in `earnings_comparisons` and published from admin (decision 027). The daily check (decision 028) was tested on real filings on 2026-12-23: for each of the five companies it found all six quarterly reports from mid-2025 to November 2026 (30 of 30), each with the right quarter.
+Drafts are stored in `earnings_comparisons` and published from admin (decision 027). An admin's ticks, order and wording are saved with the draft (decision 057). The daily check (decision 028) was tested on real filings on 2026-12-23: for each of the five companies it found all six quarterly reports from mid-2025 to November 2026 (30 of 30), each with the right quarter.
 
 ## Later investigation: full call transcripts
 They add analyst questions and unscripted answers. Before any use, AST needs a licence that covers showing derived output to paying users.

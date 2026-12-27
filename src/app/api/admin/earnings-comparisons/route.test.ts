@@ -31,7 +31,7 @@ const call = (name: string) => m.calls.find((c) => c[0] === name);
 beforeEach(() => {
   m.admin = true;
   m.calls = [];
-  m.result = { data: { id: ID }, error: null };
+  m.result = { data: { id: ID, found: [change] }, error: null };
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -72,6 +72,34 @@ describe("/api/admin/earnings-comparisons", () => {
     expect((await PATCH(req("PATCH", { id: ID, changes: [] }))).status).toBe(400);
     expect((await PATCH(req("PATCH", { id: ID }))).status).toBe(400);
     expect(m.calls).toEqual([]);
+  });
+
+  it("saves picks on an unpublished draft only, and publishes with them", async () => {
+    const picks = [{ from: 0, picked: true, title: "T2", before: "b", after: "a" }];
+    m.result = { data: { id: ID, found: [change] }, error: null };
+    expect((await PATCH(req("PATCH", { id: ID, picks }))).status).toBe(200);
+    expect(call("update")![1]).toEqual({ picks });
+    expect(call("is")).toEqual(["is", "published_at", null]);
+    m.calls = [];
+    await PATCH(req("PATCH", { id: ID, picks, changes: [change] }));
+    expect(call("update")![1]).toEqual({ picks, changes: [change], published_at: expect.any(String) });
+    expect(call("is")).toBeUndefined();
+  });
+
+  it("refuses picks that don't cover each of the model's changes once", async () => {
+    const pick = { from: 0, picked: true, title: "T", before: "b", after: "a" };
+    m.result = { data: { id: ID, found: [change, change] }, error: null };
+    for (const picks of [null, [], [pick], [pick, pick], [pick, { ...pick, from: 2 }], [pick, { ...pick, from: 1, title: " " }]]) {
+      expect((await PATCH(req("PATCH", { id: ID, picks }))).status).toBe(400);
+    }
+    expect(call("update")).toBeUndefined();
+  });
+
+  it("says which migration is missing when picks can't be stored", async () => {
+    m.result = { data: null, error: { code: "PGRST204", message: "" } };
+    const res = await PATCH(req("PATCH", { id: ID, picks: [] }));
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toContain("048");
   });
 
   it("deletes only unpublished drafts", async () => {
