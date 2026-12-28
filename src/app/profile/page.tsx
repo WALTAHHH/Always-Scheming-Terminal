@@ -22,7 +22,7 @@ import ApiKeysCard from "@/components/profile/ApiKeysCard";
 import ConnectedAppsCard from "@/components/profile/ConnectedAppsCard";
 import DisplayCard from "@/components/profile/DisplayCard";
 import { avatarIconFromStored, type AvatarIconId } from "@/lib/avatar-icons";
-import { announceAvatar } from "@/components/useAccount";
+import { announceProfile } from "@/components/useAccount";
 import { validateDisplayName } from "@/lib/display-name";
 import { useUnsavedGuard } from "@/components/profile/useUnsavedGuard";
 import { Header } from "@/components/Header";
@@ -263,6 +263,7 @@ export default function ProfilePage() {
       // Reflect the trimmed value the server stored.
       setDisplayName(validation.value);
       setSavedDisplayName(validation.value);
+      announceProfile({ displayName: validation.value });
       setProfile((prev) => prev ? { ...prev, display_name: validation.value } : null);
       setDisplayNameStatus("saved");
     } catch (err) {
@@ -418,7 +419,7 @@ export default function ProfilePage() {
   const saveAvatar = async (next: AvatarIconId | null): Promise<void> => {
     if (loadState !== "ready") return;
     await saveNotificationPrefs({ avatar_icon: next });
-    announceAvatar(next);
+    announceProfile({ avatarIcon: next });
   };
 
   // Commit-on-click autosave + 5 s Undo (spec §3 / §4). One hook per control so
