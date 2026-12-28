@@ -19,6 +19,7 @@ vi.mock("@/lib/supabase", () => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh: vi.fn() }) }));
 
 import { HeaderAccount } from "./HeaderAccount";
+import { announceProfile } from "./useAccount";
 
 beforeEach(() => {
   vi.stubGlobal(
@@ -28,6 +29,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
@@ -59,6 +61,74 @@ describe("HeaderAccount", () => {
     expect((await screen.findByText("Sign in")).getAttribute("href")).toBe("/auth/login");
     expect(await screen.findByLabelText("Switch to light mode")).toBeTruthy();
     expect(screen.queryByTestId("account-menu-button")).toBeNull();
+  });
+});
+
+describe("The avatar while the profile loads", () => {
+  const signIn = (id: string) =>
+    getSession.mockResolvedValue({ data: { session: { user: { id, email: "x@example.com" } } } });
+  const answer = (profile: object) => vi.fn(async () => Response.json({ profile }));
+  const pending = () => vi.fn(() => new Promise<Response>(() => {}));
+  const avatar = async () => {
+    const button = await screen.findByTestId("account-menu-button");
+    return button.querySelector("[data-avatar-icon]")?.getAttribute("data-avatar-icon") ?? button.textContent;
+  };
+  const visitOnce = async () => {
+    signIn("u1");
+    vi.stubGlobal("fetch", answer({ display_name: "Sam", avatar_url: "icon:rocket" }));
+    render(<HeaderAccount />);
+    await waitFor(async () => expect(await avatar()).toBe("rocket"));
+  };
+
+  it("is a blank circle on a first visit, not initials", async () => {
+    signIn("u1");
+    vi.stubGlobal("fetch", pending());
+    render(<HeaderAccount />);
+    expect(await avatar()).toBe("");
+  });
+
+  it("is the picked icon at once on the next page", async () => {
+    await visitOnce();
+    cleanup();
+    vi.stubGlobal("fetch", pending());
+    render(<HeaderAccount />);
+    expect(await avatar()).toBe("rocket");
+  });
+
+  it("is never another account's", async () => {
+    await visitOnce();
+    cleanup();
+    signIn("u2");
+    vi.stubGlobal("fetch", pending());
+    render(<HeaderAccount />);
+    expect(await avatar()).toBe("");
+  });
+
+  it("is forgotten on sign-out", async () => {
+    await visitOnce();
+    fireEvent.click(screen.getByTestId("account-menu-button"));
+    fireEvent.click(screen.getByText("Sign out"));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(localStorage.getItem("ast-account-profile")).toBeNull();
+  });
+
+  it("falls back to the email's initials when the profile does not load", async () => {
+    signIn("u1");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({}, { status: 500 })));
+    render(<HeaderAccount />);
+    await waitFor(async () => expect(await avatar()).toBe("X@"));
+  });
+
+  it("keeps a pick saved before the first answer arrives", async () => {
+    signIn("u1");
+    let reply = (_: Response) => {};
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((r) => (reply = r))));
+    render(<HeaderAccount />);
+    await avatar();
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    announceProfile({ avatarIcon: "star" });
+    reply(Response.json({ profile: { display_name: "Sam", avatar_url: null } }));
+    await waitFor(async () => expect(await avatar()).toBe("star"));
   });
 });
 
