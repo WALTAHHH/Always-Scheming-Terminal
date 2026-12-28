@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   getUser: vi.fn(),
   authFrom: vi.fn(),
   capturedPrefsUpdate: null as Record<string, unknown> | null,
+  capturedProfileUpdate: null as Record<string, unknown> | null,
   serviceClient: { rpc: vi.fn(), from: vi.fn() } as {
     rpc: ReturnType<typeof vi.fn>;
     from: ReturnType<typeof vi.fn>;
@@ -54,6 +55,7 @@ function wireAuthClient(
     update: vi.fn((payload: Record<string, unknown>) => ({
       eq: vi.fn(() => {
         if (table === "user_preferences") mocks.capturedPrefsUpdate = payload;
+        if (table === "profiles") mocks.capturedProfileUpdate = payload;
         return Promise.resolve({ data: null, error: null });
       }),
     })),
@@ -76,6 +78,7 @@ const signedIn = () => ({
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.capturedPrefsUpdate = null;
+  mocks.capturedProfileUpdate = null;
   mocks.getUser.mockResolvedValue(signedIn());
   // Happy path: catalogue contains "mobile" and "AI".
   mocks.serviceClient.rpc.mockResolvedValue({
@@ -191,6 +194,34 @@ describe("PATCH /api/user/preferences — display-name validation (F4 / #34)", (
     const res = await PATCH(patchRequest({ display_name: 42 }));
     expect(res.status).toBe(400);
   });
+});
+
+describe("PATCH /api/user/preferences — avatar icon", () => {
+  it("stores a known icon and leaves the name alone", async () => {
+    wireAuthClient(null);
+    const res = await PATCH(patchRequest({ avatar_icon: "rocket" }));
+    expect(res.status).toBe(200);
+    expect(mocks.capturedProfileUpdate?.avatar_url).toBe("icon:rocket");
+    expect(mocks.capturedProfileUpdate).not.toHaveProperty("display_name");
+  });
+
+  it("goes back to initials with null", async () => {
+    wireAuthClient(null);
+    const res = await PATCH(patchRequest({ avatar_icon: null }));
+    expect(res.status).toBe(200);
+    expect(mocks.capturedProfileUpdate?.avatar_url).toBeNull();
+  });
+
+  it.each(["https://example.com/a.png", "icon:rocket", "", 3, ["rocket"]])(
+    "refuses %j before touching the DB",
+    async (avatar_icon) => {
+      wireAuthClient(null);
+      const res = await PATCH(patchRequest({ avatar_icon, display_name: "Ada" }));
+      expect(res.status).toBe(400);
+      expect((await res.json()).field).toBe("avatar_icon");
+      expect(mocks.authFrom).not.toHaveBeenCalled();
+    }
+  );
 });
 
 describe("PATCH /api/user/preferences — segments validation (R7)", () => {

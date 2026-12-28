@@ -3,6 +3,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 
+import type { AvatarIconId } from "@/lib/avatar-icons";
+
+import { AvatarIcon } from "./AvatarIcon";
 import { useTheme } from "./ThemeProvider";
 
 /**
@@ -16,6 +19,8 @@ import { useTheme } from "./ThemeProvider";
  */
 export interface AccountMenuProps {
   initials: string;
+  /** The icon the person picked, shown instead of their initials. */
+  avatarIcon?: AvatarIconId | null;
   displayName: string | null;
   email: string | null;
   isAdmin: boolean;
@@ -31,6 +36,7 @@ const ITEM =
 
 export function AccountMenu({
   initials,
+  avatarIcon = null,
   displayName,
   email,
   isAdmin,
@@ -91,7 +97,7 @@ export function AccountMenu({
         title={displayName || email || "Account"}
         data-testid="account-menu-button"
       >
-        {initials}
+        {avatarIcon ? <AvatarIcon id={avatarIcon} className="w-4 h-4" /> : initials}
       </button>
       {open && (
         <div

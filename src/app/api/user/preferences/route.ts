@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAuthServerClient } from "@/lib/supabase-server";
 import { createServerClient } from "@/lib/supabase";
+import { avatarIconToStored, isAvatarIconId } from "@/lib/avatar-icons";
 import { validateDisplayName } from "@/lib/display-name";
 import { isKnownSegmentId } from "@/lib/segments";
 
@@ -127,6 +128,7 @@ export async function PATCH(req: NextRequest) {
   const body = await req.json();
   const {
     display_name,
+    avatar_icon,
     interests,
     segments,
     notification_prefs,
@@ -279,13 +281,14 @@ export async function PATCH(req: NextRequest) {
     };
   }
 
-  // Update profile if display_name is provided.
+  // Update the profile's display name and avatar when provided.
   //
   // F4 / issue #34: the display name is validated here too, using the same
   // rules the client applies (`lib/display-name.ts`). The client gates its Save
   // button, but the server is the authority — a value sent by a stale tab or a
   // direct request must not reach the DB unvalidated. The trimmed value is what
   // gets stored, so "Tester" and "Tester " are the same name.
+  const profileUpdate: Record<string, unknown> = {};
   if (display_name !== undefined) {
     const name = validateDisplayName(display_name);
     if (!name.ok) {
@@ -294,10 +297,24 @@ export async function PATCH(req: NextRequest) {
         { status: 400 }
       );
     }
+    profileUpdate.display_name = name.value;
+  }
 
+  // The avatar is one of the app's own icons, or null for initials.
+  if (avatar_icon !== undefined) {
+    if (avatar_icon !== null && !isAvatarIconId(avatar_icon)) {
+      return NextResponse.json(
+        { error: "Unknown avatar icon", field: "avatar_icon" },
+        { status: 400 }
+      );
+    }
+    profileUpdate.avatar_url = avatarIconToStored(avatar_icon);
+  }
+
+  if (Object.keys(profileUpdate).length > 0) {
     const { error: profileError } = await (supabase as any)
       .from("profiles")
-      .update({ display_name: name.value, updated_at: new Date().toISOString() })
+      .update({ ...profileUpdate, updated_at: new Date().toISOString() })
       .eq("id", user.id);
 
     if (profileError) {

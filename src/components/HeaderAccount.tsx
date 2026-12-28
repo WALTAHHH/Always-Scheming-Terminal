@@ -12,12 +12,13 @@ import { useAccount } from "./useAccount";
  * visitors, who can open /developers, get the theme switch and a sign-in link.
  */
 export function HeaderAccount() {
-  const { email, displayName, isAdmin, sessionChecked, initials, signOut } = useAccount();
+  const { email, displayName, isAdmin, sessionChecked, initials, avatarIcon, signOut } = useAccount();
 
   if (email) {
     return (
       <AccountMenu
         initials={initials}
+        avatarIcon={avatarIcon}
         displayName={displayName}
         email={email}
         isAdmin={isAdmin}
