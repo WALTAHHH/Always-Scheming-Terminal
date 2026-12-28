@@ -27,6 +27,7 @@ import IdentityCard from "./IdentityCard";
 import type { IdentityCardProps } from "./IdentityCard";
 import NotificationsCard from "./NotificationsCard";
 import type { SaveField } from "./useSaveField";
+import type { AvatarIconId } from "@/lib/avatar-icons";
 import ProfilePage from "@/app/profile/page";
 
 /**
@@ -57,6 +58,7 @@ function renderIdentity(overrides: Partial<IdentityCardProps> = {}) {
   const base: Omit<IdentityCardProps, "displayName" | "status"> = {
     email: "tester@example.com",
     initials: "TE",
+    avatar: saveField<AvatarIconId | null>(null),
     writesDisabled: false,
     onDisplayNameChange: () => {},
     onSave: () => {},

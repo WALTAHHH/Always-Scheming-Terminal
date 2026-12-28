@@ -115,7 +115,7 @@ export function ThemeToggle() {
 }
 
 export function Header() {
-  const { email: userEmail, displayName, isAdmin, sessionChecked, initials, signOut } = useAccount();
+  const { email: userEmail, displayName, isAdmin, sessionChecked, initials, avatarIcon, signOut } = useAccount();
   const [unread, setUnread] = useState(0);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [alerts, setAlerts] = useState<AlertRow[]>([]);
@@ -362,6 +362,7 @@ export function Header() {
             {userEmail ? (
               <AccountMenu
                 initials={initials}
+                avatarIcon={avatarIcon}
                 displayName={displayName}
                 email={userEmail}
                 isAdmin={isAdmin}

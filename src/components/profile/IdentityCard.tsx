@@ -3,7 +3,7 @@
 /**
  * E1 — `IdentityCard` (spec §7 E1, IA §2 "Basics").
  *
- * The /profile "Identity" section: avatar initials, the editable display name
+ * The /profile "Identity" section: the avatar (initials or an icon), the editable display name
  * with its explicit Save button, and the read-only email field.
  *
  * F4 (#34) layers client validation + save feedback onto the same markup:
@@ -19,9 +19,11 @@
  * receives the value, the save lifecycle, and the callbacks as props.
  */
 
+import AvatarPicker from "./AvatarPicker";
 import ProfileCard from "./ProfileCard";
 import SaveStatus from "./SaveStatus";
-import type { SaveFieldStatus } from "./useSaveField";
+import type { SaveField, SaveFieldStatus } from "./useSaveField";
+import type { AvatarIconId } from "@/lib/avatar-icons";
 import { validateDisplayName } from "@/lib/display-name";
 import { BTN_PRIMARY, BTN_SECONDARY_LG, FIELD_LABEL, TEXT_INPUT } from "./styles";
 
@@ -32,6 +34,8 @@ export interface IdentityCardProps {
   email: string;
   /** Pre-computed avatar initials (from the display name, else the email). */
   initials: string;
+  /** The picked avatar icon (null is initials), saved on click. */
+  avatar: SaveField<AvatarIconId | null>;
   /** P0-1: true while writes are gated off (load failed) — every control is inert. */
   writesDisabled: boolean;
   /** F4: save lifecycle for the display name (`idle`/`saving`/`saved`/`error`). */
@@ -50,6 +54,7 @@ export default function IdentityCard({
   displayName,
   email,
   initials,
+  avatar,
   writesDisabled,
   status,
   error = null,
@@ -69,15 +74,7 @@ export default function IdentityCard({
 
   return (
     <ProfileCard title="Identity">
-      <div className="flex items-center gap-4 mb-4">
-        <div className="w-12 h-12 sm:w-14 sm:h-14 shrink-0 rounded-full bg-ast-accent/20 border-2 border-ast-accent/40 flex items-center justify-center text-ast-accent text-base font-mono font-semibold">
-          {initials}
-        </div>
-        <div className="flex-1">
-          <div className="text-[10px] font-mono uppercase tracking-wider text-ast-muted mb-1">Avatar</div>
-          <div className="text-xs text-ast-muted">Initials from your name or email</div>
-        </div>
-      </div>
+      <AvatarPicker avatar={avatar} initials={initials} writesDisabled={writesDisabled} />
 
       <div className="space-y-4">
         <div>

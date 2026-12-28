@@ -6,6 +6,11 @@ import type { IdentityCardProps } from "./IdentityCard";
 const base: Omit<IdentityCardProps, "displayName" | "status"> = {
   email: "tester@example.com",
   initials: "TE",
+  avatar: {
+    value: null, serverValue: null, status: "idle", error: null, dirty: false,
+    canUndo: false, canRetry: false, faded: false,
+    setValue: () => {}, commit: () => {}, undo: () => {}, retry: () => {},
+  },
   writesDisabled: false,
   onDisplayNameChange: () => {},
   onSave: () => {},

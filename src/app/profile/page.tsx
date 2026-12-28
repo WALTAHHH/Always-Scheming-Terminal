@@ -21,6 +21,8 @@ import AccountCard from "@/components/profile/AccountCard";
 import ApiKeysCard from "@/components/profile/ApiKeysCard";
 import ConnectedAppsCard from "@/components/profile/ConnectedAppsCard";
 import DisplayCard from "@/components/profile/DisplayCard";
+import { avatarIconFromStored, type AvatarIconId } from "@/lib/avatar-icons";
+import { announceAvatar } from "@/components/useAccount";
 import { validateDisplayName } from "@/lib/display-name";
 import { useUnsavedGuard } from "@/components/profile/useUnsavedGuard";
 import { Header } from "@/components/Header";
@@ -412,9 +414,21 @@ export default function ProfilePage() {
     return next;
   };
 
+  // Avatar: one of a few icons, or null for initials (decision 059).
+  const saveAvatar = async (next: AvatarIconId | null): Promise<void> => {
+    if (loadState !== "ready") return;
+    await saveNotificationPrefs({ avatar_icon: next });
+    announceAvatar(next);
+  };
+
   // Commit-on-click autosave + 5 s Undo (spec §3 / §4). One hook per control so
   // each renders its own status line next to itself. Writes are gated on a
   // successful load (rule 5), so a failed GET leaves both controls read-only.
+  const avatarField = useSaveField<AvatarIconId | null>({
+    initialValue: avatarIconFromStored(profile?.avatar_url),
+    save: saveAvatar,
+    enabled: loadState === "ready",
+  });
   const digestField = useSaveField<boolean>({
     initialValue: digestEnabled,
     save: saveDigest,
@@ -470,6 +484,7 @@ export default function ProfilePage() {
             displayName={displayName}
             email={email}
             initials={getInitials(displayName || email)}
+            avatar={avatarField}
             writesDisabled={writesDisabled}
             status={displayNameStatus}
             error={displayNameError}
