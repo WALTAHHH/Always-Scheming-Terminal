@@ -111,6 +111,25 @@ describe("TagsPanel", () => {
     expect(rows.find((r) => r.startsWith("earnings"))).toMatch(/name used by signals or scores/);
   });
 
+  it("starts with every section closed, showing its count, and keeps one open after a tag is saved", async () => {
+    const writes = serve({ tags: [added, { ...added, id: "t2", slug: "old-idea", status: "dismissed" }] });
+    render(<TagsPanel />);
+    const themes = (await screen.findByText(/Themes .* · 4$/)).closest("details")!;
+    const categories = screen.getByText(/Categories .* · 1$/).closest("details")!;
+    const dismissed = screen.getByText("Dismissed (1)").closest("details")!;
+    expect([themes, categories, dismissed].map((d) => d.open)).toEqual([false, false, false]);
+
+    fireEvent.click(themes.querySelector("summary")!);
+    await waitFor(() => expect(themes.open).toBe(true));
+    expect(categories.open).toBe(false);
+
+    const row = within(themes).getByText("Tools for developers").closest("li")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Rename or edit" }));
+    fireEvent.click(within(row).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(writes("GET")).toHaveLength(2));
+    expect(themes.isConnected && themes.open).toBe(true);
+  });
+
   it("renames a built-in tag by its code name, turns one off after a second click, and turns one back on", async () => {
     const writes = serve();
     render(<TagsPanel />);

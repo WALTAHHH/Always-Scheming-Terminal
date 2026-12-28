@@ -7,7 +7,8 @@
  * added or dismissed. "All tags" lists every theme and category, built-in
  * and added, with how many items carry it: each can be renamed (every item
  * follows) or reworded; added tags can be removed and built-in ones turned
- * off (decision 043). Signal categories can only be reworded.
+ * off (decision 043). Signal categories can only be reworded. Themes,
+ * categories and dismissed tags are sections that start closed.
  */
 
 import { useCallback, useEffect, useState } from "react";
@@ -15,6 +16,9 @@ import AdminCard from "@/components/admin/AdminCard";
 import { BTN_DANGER, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL, TEXT_INPUT } from "@/components/ui/styles";
 import { normalizeSlug, type BuiltinTagView, type CustomTag, type CustomTagDimension } from "@/lib/custom-tags-shared";
 import type { TagSuggestion } from "@/lib/tag-suggestions";
+
+const SECTION_SUMMARY =
+  "cursor-pointer rounded py-3 text-[11px] font-mono uppercase tracking-wide text-ast-muted hover:text-ast-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ast-accent";
 
 const TAGS_API = "/api/admin/custom-tags";
 const SUGGEST_API = "/api/admin/tag-suggestions";
@@ -375,22 +379,24 @@ export default function TagsPanel() {
         {(["theme", "category"] as const).map((dim) => {
           const group = lines.filter((l) => l.dimension === dim);
           return (
-            <section key={dim} className="mb-4 last:mb-0">
-              <h3 className="text-[11px] font-mono uppercase tracking-wide text-ast-muted mb-1">
-                {dim === "theme" ? "Themes (what it is about)" : "Categories (kind of story)"} · {group.length}
-              </h3>
+            <details key={dim} className="border-t border-ast-border">
+              <summary className={SECTION_SUMMARY}>
+                <h3 className="inline">
+                  {dim === "theme" ? "Themes (what it is about)" : "Categories (kind of story)"} · {group.length}
+                </h3>
+              </summary>
               <ul>
                 {group.map((l) => (
                   <TagRow key={l.key} tag={l} canEdit={!missing && (l.kind === "added" || builtinsEditable)} onChanged={load} />
                 ))}
               </ul>
-            </section>
+            </details>
           );
         })}
         {dismissed.length > 0 ? (
-          <details className="mt-4 text-xs font-mono text-ast-muted">
-            <summary className="cursor-pointer">Dismissed ({dismissed.length})</summary>
-            <ul className="mt-2 space-y-1">
+          <details className="border-t border-ast-border">
+            <summary className={SECTION_SUMMARY}>Dismissed ({dismissed.length})</summary>
+            <ul className="space-y-1 text-xs font-mono text-ast-muted">
               {dismissed.map((t) => (
                 <li key={t.id} className="flex items-center justify-between gap-2">
                   <span>{t.slug} · {t.dimension}</span>
