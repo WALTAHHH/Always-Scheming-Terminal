@@ -1,8 +1,8 @@
 /**
  * How long the daily extraction keeps trying an item whose scoring call or
- * signal insert failed. Three days gives about three daily runs, which covers
+ * signal insert failed. Three days gives about six runs, which covers
  * a model outage, and stops an item that can never be scored from costing a
- * call every day. Decision 042.
+ * call every run. Decision 042.
  */
 export const RETRY_DAYS = 3;
 

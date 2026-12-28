@@ -633,7 +633,7 @@
       "get": {
         "summary": "Get only what is new since your last run",
         "operationId": "list_new_stories",
-        "description": "For agents that run on a schedule. Returns the stories that reached AST after `cursor`, one entry per story, oldest arrival first. Keep the `cursor` from each answer and send it next time with the same filters. New reports of stories that arrived earlier are only counted. Stories appear about 30 minutes after AST stores them, once they are tagged.",
+        "description": "For agents that run on a schedule. Returns the stories that reached AST after `cursor`, one entry per story, oldest arrival first. Keep the `cursor` from each answer and send it next time with the same filters. New reports of stories that arrived earlier are only counted. Stories appear a little over two hours after AST stores them, once they are tagged and scored.",
         "security": [
           {
             "apiKey": []

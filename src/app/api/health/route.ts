@@ -10,7 +10,7 @@ function getSupabase() {
   );
 }
 
-// Health thresholds (in hours) — tuned for daily ingestion
+// Health thresholds (in hours) — ingestion runs twice a day, so these allow one missed run
 const HEALTHY_HOURS = 26; // ~1 day + buffer
 const STALE_HOURS = 50; // ~2 days
 // Anything beyond STALE_HOURS = dead

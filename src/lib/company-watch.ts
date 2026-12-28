@@ -14,8 +14,11 @@ import { displayIdForEntitySegment, entitySegmentsForUser } from "@/lib/segments
 import { loadStorySizes, shapeSignals, SIGNAL_SELECT, type RawSignalRow } from "@/lib/signals-api";
 
 const DAY = 86_400_000;
-/** Collection runs once a day; past this, a quiet company was not checked. */
-export const STALE_AFTER_HOURS = 28;
+/**
+ * Collection runs twice a day, 12 hours apart, each starting at any time within
+ * its hour; past this, a run was missed and a quiet company was not checked.
+ */
+export const STALE_AFTER_HOURS = 14;
 /** Product and platform news needs this score. The other kinds always count. */
 export const PRODUCT_MIN_SCORE = 0.65;
 /** A material event with this score is serious: worth an email the next morning (decision 045). */

@@ -2,7 +2,11 @@
   "crons": [
     {
       "path": "/api/ingest",
-      "schedule": "0 8 * * *"
+      "schedule": "0 10 * * *"
+    },
+    {
+      "path": "/api/ingest",
+      "schedule": "0 22 * * *"
     },
     {
       "path": "/api/admin/refresh-market-caps",
@@ -10,7 +14,11 @@
     },
     {
       "path": "/api/admin/extract-signals",
-      "schedule": "15 8 * * *"
+      "schedule": "0 11 * * *"
+    },
+    {
+      "path": "/api/admin/extract-signals",
+      "schedule": "0 23 * * *"
     },
     {
       "path": "/api/admin/check-earnings",

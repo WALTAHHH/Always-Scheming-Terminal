@@ -234,5 +234,5 @@ export const LIMITS: string[] = [
   `No key, or the demo key: ${VISITOR_REQUESTS_PER_MINUTE} requests a minute, and stories and signals from the last ${RECENT_DAYS} days.`,
   `Up to ${MAX_ACTIVE_KEYS} active keys per account. Revoke one to make another.`,
   `Page size: up to ${maxLimit("/signals")} signals, ${maxLimit("/items")} items, and ${BRIEF_MAX} sources per brief. Over MCP, up to 50 signals and 100 items.`,
-  "Data refreshes once a day, from 08:00 UTC for news and 08:15 UTC for signals. A run can take over an hour. Polling more often returns the same data, so please cache it.",
+  "Data refreshes twice a day: news from 10:00 and 22:00 UTC, signals from 11:00 and 23:00 UTC. Each can start up to an hour later. Polling more often returns the same data, so please cache it.",
 ];

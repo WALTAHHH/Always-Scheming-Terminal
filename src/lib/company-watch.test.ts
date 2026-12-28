@@ -128,11 +128,11 @@ describe("loadWatchReport", () => {
     expect((await loadWatchReport(missing, "me", 7, NOW)).quiet).toHaveLength(1);
   });
 
-  it("is stale once no source has been read for over a day, and counts failing sources", async () => {
+  it("is stale once a run has been missed, and counts failing sources", async () => {
     const at = (sources: unknown) => loadWatchReport(db({ sources: ok(sources) }), "me", 7, NOW);
-    expect(await at([{ last_success_at: ago(1), consecutive_errors: 0 }, { last_success_at: ago(9), consecutive_errors: 4 }]))
-      .toMatchObject({ stale: false, lastChecked: ago(1), sources: { total: 2, failing: 1 } });
-    expect((await at([{ last_success_at: ago(1.5), consecutive_errors: 0 }])).stale).toBe(true);
+    expect(await at([{ last_success_at: ago(0.5), consecutive_errors: 0 }, { last_success_at: ago(9), consecutive_errors: 4 }]))
+      .toMatchObject({ stale: false, lastChecked: ago(0.5), sources: { total: 2, failing: 1 } });
+    expect((await at([{ last_success_at: ago(0.6), consecutive_errors: 0 }])).stale).toBe(true);
     expect(await at([])).toMatchObject({ stale: true, lastChecked: null });
   });
 

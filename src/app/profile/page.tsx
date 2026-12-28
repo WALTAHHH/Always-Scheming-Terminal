@@ -22,7 +22,7 @@ import ApiKeysCard from "@/components/profile/ApiKeysCard";
 import ConnectedAppsCard from "@/components/profile/ConnectedAppsCard";
 import DisplayCard from "@/components/profile/DisplayCard";
 import { avatarIconFromStored, type AvatarIconId } from "@/lib/avatar-icons";
-import { announceProfile } from "@/components/useAccount";
+import { announceProfile, forgetStoredProfile } from "@/components/useAccount";
 import { validateDisplayName } from "@/lib/display-name";
 import { useUnsavedGuard } from "@/components/profile/useUnsavedGuard";
 import { Header } from "@/components/Header";
@@ -231,6 +231,7 @@ export default function ProfilePage() {
 
   const handleSignOut = async () => {
     await supabase.auth.signOut();
+    forgetStoredProfile();
     router.push("/auth/login");
     router.refresh();
   };

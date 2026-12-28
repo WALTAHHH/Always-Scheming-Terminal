@@ -139,10 +139,10 @@ function timeAgo(dateStr: string | null): string {
   return d.toLocaleDateString();
 }
 
-// Health thresholds — tuned for daily ingestion (cron runs once/day at 8am UTC)
-const HEALTHY_HOURS = 26; // fetched within ~1 day + buffer
-const STALE_HOURS = 50;   // missed one run (~2 days)
-// Beyond STALE_HOURS = dead (missed 2+ runs)
+// Health thresholds — ingestion runs twice a day (vercel.json), so these allow one missed run
+const HEALTHY_HOURS = 26; // at most one run missed
+const STALE_HOURS = 50;   // ~2 days
+// Beyond STALE_HOURS = dead
 
 function healthColor(lastFetched: string | null): string {
   if (!lastFetched) return "text-ast-pink";

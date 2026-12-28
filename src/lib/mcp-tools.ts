@@ -53,7 +53,7 @@ export const MCP_TOOLS = {
     summary:
       "Get only the stories that reached AST since your last run, one entry per story",
     detail:
-      ", oldest arrival first, with source URL, companies, the strongest signal, report_count and links to the other new reports. Made for scheduled agents: keep the cursor from each answer and pass it on the next run with the same filters. An empty list means nothing new. When has_more is true, call again now with the new cursor. New reports of stories that arrived before your last run are only counted (repeats_left_out). Stories appear about 30 minutes after AST stores them, once they are tagged.",
+      ", oldest arrival first, with source URL, companies, the strongest signal, report_count and links to the other new reports. Made for scheduled agents: keep the cursor from each answer and pass it on the next run with the same filters. An empty list means nothing new. When has_more is true, call again now with the new cursor. New reports of stories that arrived before your last run are only counted (repeats_left_out). Stories appear a little over two hours after AST stores them, once they are tagged and scored.",
   },
   ast_get_entities: {
     title: "Tracked companies",
