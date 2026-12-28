@@ -11,7 +11,7 @@
  * categories and dismissed tags are sections that start closed.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import AdminCard from "@/components/admin/AdminCard";
 import { BTN_DANGER, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL, TEXT_INPUT } from "@/components/ui/styles";
 import { normalizeSlug, type BuiltinTagView, type CustomTag, type CustomTagDimension } from "@/lib/custom-tags-shared";
@@ -173,42 +173,55 @@ function SuggestionCard({ s, index, disabled, onDone }: { s: TagSuggestion; inde
   );
 }
 
-function TagRow({ tag, canEdit, onChanged }: { tag: TagLine; canEdit: boolean; onChanged: () => void }) {
+/** `onChanged` reloads the list and says whether that worked. */
+function TagRow({ tag, canEdit, onChanged }: { tag: TagLine; canEdit: boolean; onChanged: () => Promise<boolean> }) {
   const [editing, setEditing] = useState(false);
   const [slug, setSlug] = useState(tag.slug);
   const [meaning, setMeaning] = useState(tag.meaning);
   const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
+  /** What is being done, shown in place of the row until the reloaded list is in. */
+  const [working, setWorking] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const domId = tag.key.replace(/[^a-z0-9-]/gi, "-");
 
-  async function act(work: () => Promise<unknown>) {
-    setBusy(true);
+  async function act(label: string, work: () => Promise<unknown>) {
+    setWorking(label);
     setError(null);
     try {
       await work();
       setEditing(false);
       setConfirming(false);
-      onChanged();
+      if (!(await onChanged())) setError("Saved, but the list did not reload, so this may be out of date. Refresh the page.");
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed");
     } finally {
-      setBusy(false);
+      setWorking(null);
     }
   }
 
-  const patch = (body: Record<string, unknown>) =>
-    act(() => send(TAGS_API, { method: "PATCH", body: JSON.stringify({ ...tag.target, ...body }) }));
-  const save = () => patch(tag.locked ? { meaning } : { slug: normalizeSlug(slug), meaning });
+  const newName = normalizeSlug(slug);
+  const patch = (label: string, body: Record<string, unknown>) =>
+    act(label, () => send(TAGS_API, { method: "PATCH", body: JSON.stringify({ ...tag.target, ...body }) }));
+  const save = () =>
+    patch(
+      !tag.locked && newName !== tag.slug ? `Renaming ${tag.slug} to ${newName} on ${tag.items} items…` : `Saving ${tag.slug}…`,
+      tag.locked ? { meaning } : { slug: newName, meaning }
+    );
   const remove = () =>
     tag.kind === "added" && "id" in tag.target
-      ? act(() => send(`${TAGS_API}?id=${encodeURIComponent((tag.target as { id: string }).id)}`, { method: "DELETE" }))
-      : patch({ status: "off" });
+      ? act(`Removing ${tag.slug} from ${tag.items} items…`, () =>
+          send(`${TAGS_API}?id=${encodeURIComponent((tag.target as { id: string }).id)}`, { method: "DELETE" }))
+      : patch(`Turning off ${tag.slug} on ${tag.items} items…`, { status: "off" });
   const off = tag.status === "off";
 
   return (
     <li className={`py-3 border-b border-ast-border last:border-b-0 space-y-2 ${off ? "opacity-60" : ""}`} data-testid="tag-row">
-      {editing ? (
+      {working ? (
+        <p role="status" className="flex items-center gap-2 py-1 text-xs font-mono text-ast-text">
+          <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full border-2 border-ast-border border-t-ast-accent motion-safe:animate-spin" />
+          <span className="min-w-0 break-words">{working}</span>
+        </p>
+      ) : editing ? (
         <div className="space-y-2">
           <div>
             <label htmlFor={`tag-name-${domId}`} className={FIELD_LABEL}>Name</label>
@@ -221,9 +234,9 @@ function TagRow({ tag, canEdit, onChanged }: { tag: TagLine; canEdit: boolean; o
             />
             {tag.locked ? (
               <p className="mt-1 text-[11px] font-mono text-ast-muted">Signals or importance scores read this category by name, so its name stays.</p>
-            ) : normalizeSlug(slug) !== tag.slug ? (
+            ) : newName !== tag.slug ? (
               <p className="mt-1 text-[11px] font-mono text-ast-muted">
-                Renames it to {normalizeSlug(slug) || "…"} on all {tag.items} items.
+                Renames it to {newName || "…"} on all {tag.items} items.
               </p>
             ) : null}
           </div>
@@ -232,10 +245,10 @@ function TagRow({ tag, canEdit, onChanged }: { tag: TagLine; canEdit: boolean; o
             <textarea id={`tag-meaning-${domId}`} value={meaning} onChange={(e) => setMeaning(e.target.value)} rows={3} className={TEXT_INPUT} />
           </div>
           <div className="flex gap-2">
-            <button type="button" className={BTN_PRIMARY} disabled={busy || !normalizeSlug(slug)} onClick={save}>
-              {busy ? "Saving…" : "Save"}
+            <button type="button" className={BTN_PRIMARY} disabled={!newName} onClick={save}>
+              Save
             </button>
-            <button type="button" className={BTN_SECONDARY} disabled={busy} onClick={() => { setEditing(false); setSlug(tag.slug); setMeaning(tag.meaning); }}>
+            <button type="button" className={BTN_SECONDARY} onClick={() => { setEditing(false); setSlug(tag.slug); setMeaning(tag.meaning); }}>
               Cancel
             </button>
           </div>
@@ -256,8 +269,8 @@ function TagRow({ tag, canEdit, onChanged }: { tag: TagLine; canEdit: boolean; o
           </div>
           <div className="flex flex-wrap gap-2">
             {off ? (
-              <button type="button" className={BTN_SECONDARY} disabled={!canEdit || busy} onClick={() => patch({ status: "active" })}>
-                {busy ? "Turning on…" : "Turn on"}
+              <button type="button" className={BTN_SECONDARY} disabled={!canEdit} onClick={() => patch(`Turning on ${tag.slug}…`, { status: "active" })}>
+                Turn on
               </button>
             ) : (
               <>
@@ -266,10 +279,10 @@ function TagRow({ tag, canEdit, onChanged }: { tag: TagLine; canEdit: boolean; o
                 </button>
                 {tag.locked ? null : confirming ? (
                   <>
-                    <button type="button" className={BTN_DANGER} disabled={busy} onClick={remove}>
-                      {busy ? "Working…" : `${tag.kind === "added" ? "Remove" : "Turn off"}: take off ${tag.items} items`}
+                    <button type="button" className={BTN_DANGER} onClick={remove}>
+                      {`${tag.kind === "added" ? "Remove" : "Turn off"}: take off ${tag.items} items`}
                     </button>
-                    <button type="button" className={BTN_SECONDARY} disabled={busy} onClick={() => setConfirming(false)}>Keep</button>
+                    <button type="button" className={BTN_SECONDARY} onClick={() => setConfirming(false)}>Keep</button>
                   </>
                 ) : (
                   <button type="button" className={BTN_DANGER} disabled={!canEdit} onClick={() => setConfirming(true)}>
@@ -297,16 +310,25 @@ export default function TagsPanel() {
   const [suggesting, setSuggesting] = useState(false);
   const [suggestError, setSuggestError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  // Two saves close together reload twice, and the older answer can arrive last. It must not put old names back.
+  const asked = useRef(0);
+  const shown = useRef(0);
+
+  const load = useCallback(async (): Promise<boolean> => {
+    const turn = ++asked.current;
     try {
       const data = await send<{ tags: AddedTag[]; builtins?: BuiltinTag[]; builtinsEditable?: boolean; missing: boolean }>(TAGS_API, { method: "GET" });
+      if (turn < shown.current) return true;
+      shown.current = turn;
       setTags(data.tags);
       setBuiltins(data.builtins ?? []);
       setBuiltinsEditable(data.builtinsEditable ?? false);
       setMissing(data.missing);
       setLoadError(null);
+      return true;
     } catch (e: unknown) {
       setLoadError(e instanceof Error ? e.message : "Failed");
+      return false;
     }
   }, []);
 

@@ -127,7 +127,8 @@ describe("TagsPanel", () => {
     fireEvent.click(within(row).getByRole("button", { name: "Rename or edit" }));
     fireEvent.click(within(row).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(writes("GET")).toHaveLength(2));
-    expect(themes.isConnected && themes.open).toBe(true);
+    expect(themes.isConnected).toBe(true);
+    expect(themes.open).toBe(true);
   });
 
   it("renames a built-in tag by its code name, turns one off after a second click, and turns one back on", async () => {
@@ -152,6 +153,46 @@ describe("TagsPanel", () => {
     fireEvent.click(within(screen.getByText("web3 games").closest("li")!).getByRole("button", { name: "Turn on" }));
     await waitFor(() => expect(writes("PATCH")).toHaveLength(3));
     expect(JSON.parse(String((writes("PATCH")[2][1] as RequestInit).body))).toEqual({ id: "b2", status: "active" });
+  });
+
+  it("says a rename is running and hides the old name until the reloaded list is in", async () => {
+    const answers: ((r: Response) => void)[] = [];
+    let name = "dev-tools";
+    let held = false;
+    const list = () => Response.json({ tags: [{ ...added, slug: name }], builtins, builtinsEditable: true, missing: false });
+    vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) =>
+      held ? new Promise<Response>((done) => answers.push(done)) : Promise.resolve(init?.method === "GET" ? list() : Response.json({ ok: true }))
+    ));
+    render(<TagsPanel />);
+    const row = (await screen.findByText("Tools for developers")).closest("li")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Rename or edit" }));
+    fireEvent.change(within(row).getByLabelText("Name"), { target: { value: "creator tools" } });
+    held = true;
+    fireEvent.click(within(row).getByRole("button", { name: "Save" }));
+    const running = "Renaming dev-tools to creator-tools on 12 items…";
+    expect(row.textContent).toBe(running);
+
+    name = "creator-tools";
+    answers[0](Response.json({ ok: true }));
+    await waitFor(() => expect(answers).toHaveLength(2));
+    // Saved, but the list on screen is still the old one.
+    expect(row.textContent).toBe(running);
+
+    answers[1](list());
+    await waitFor(() => expect(row.textContent).toMatch(/^creator-tools · added · 12 items/));
+    expect(screen.queryByText(running)).toBeNull();
+  });
+
+  it("puts the form back with the reason when a rename is refused", async () => {
+    serve();
+    render(<TagsPanel />);
+    const row = (await screen.findByText("Tools for developers")).closest("li")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Rename or edit" }));
+    fireEvent.change(within(row).getByLabelText("Name"), { target: { value: "esports" } });
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "That name is already used" }, { status: 409 })));
+    fireEvent.click(within(row).getByRole("button", { name: "Save" }));
+    expect((await within(row).findByRole("alert")).textContent).toBe("That name is already used");
+    expect((within(row).getByLabelText("Name") as HTMLInputElement).value).toBe("esports");
   });
 
   it("lets a signal category be reworded only", async () => {
