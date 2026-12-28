@@ -244,11 +244,21 @@ describe("ticker aliases", () => {
     expect(names("an ea of sorts", [EA])).toEqual([]);
   });
 
-  it("matches 4+ letter tickers in title case, not lower case", () => {
+  it("does not read an ordinary word as a ticker, such as Coin in Coin Master", () => {
+    const COIN = ticker("COIN", "Coinbase");
+    const COINBASE: AliasCandidate = { ...COIN, alias: "Coinbase", alias_type: "canonical" };
+    expect(names("Moon Active looks beyond its flagship coin looter Coin Master", [COIN, COINBASE])).toEqual([]);
+    expect(names("Coin pusher roguelike Raccoin sells 100K", [COIN, COINBASE])).toEqual([]);
+    expect(names("Shares of COIN fell 4%", [COIN, COINBASE])).toEqual(["Coinbase"]);
+    expect(names("Coinbase opens a games fund", [COIN, COINBASE])).toEqual(["Coinbase"]);
+  });
+
+  it("finds Sony by its name alias, not by its ticker in title case", () => {
     const SONY = ticker("SONY", "Sony Interactive Entertainment");
-    const META = ticker("META", "Meta");
-    expect(names("Sony announced a new PS5", [SONY])).toEqual(["Sony Interactive Entertainment"]);
-    expect(names("the current meta favours tanks", [META])).toEqual([]);
+    expect(names("Sony announced a new PS5", [SONY])).toEqual([]);
+    expect(names("Sony announced a new PS5", [SONY, { ...SONY, alias: "Sony", alias_type: "common" }])).toEqual([
+      "Sony Interactive Entertainment",
+    ]);
   });
 
   it("keeps other alias types case-insensitive, including a missing type", () => {

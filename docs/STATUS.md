@@ -34,7 +34,7 @@ As of 2026-12-28. Last merge to `main`: 2026-12-28 (news and signals refresh twi
 - Live on Vercel; `main` deploys to production.
 
 ## Checks
-- `npm test`: 225 Vitest files, 2,623 tests, all pass (2026-12-28).
+- `npm test`: 225 Vitest files, 2,624 tests, all pass (2026-12-28).
 - `npm run typecheck` passes.
 - `npm run build` passes with placeholder Supabase variables (68 routes); it fails with none set.
 - `npm run lint`: ESLint with Next's recommended rules (`eslint.config.mjs`, decision 013). 0 errors, 220 warnings (2026-12-25): `any` types, unused variables, and 69 from the React rules that came with Next 16 (decision 044). `npm run build` also runs it, so a lint error fails the Vercel check.
