@@ -300,3 +300,67 @@ describe("abbreviation aliases", () => {
     expect(names("From Raleigh, NC: NC opens a studio")).toEqual(["NCSoft"]);
   });
 });
+
+// Decision 062. Headlines are from stories AST stored.
+describe("company names that are ordinary words", () => {
+  const name = (alias: string, company: string): AliasCandidate => ({
+    alias,
+    entity_id: `ent-${company}`,
+    canonical_name: company,
+    entity_type: "company",
+    alias_type: "common",
+  });
+  const ALIASES = [
+    name("King", "Activision Blizzard"),
+    name("DICE", "Electronic Arts"),
+    name("Epic", "Epic Games"),
+    name("Epic Games", "Epic Games"),
+    name("Snap", "Snap"),
+    name("Meta", "Meta"),
+    name("Apple", "Apple"),
+    name("Marvel", "Disney"),
+    name("Unity", "Unity Technologies"),
+  ];
+  const names = (text: string) => resolveAliasMatches(text, ALIASES).map((m) => m.canonical_name);
+
+  it.each([
+    "Before Dark Souls there was King's Field",
+    "Inside RetroEngine, the Custom Engine Behind The King\u2019s Surveyor",
+    "Bowen Yang as Beedle and Sam Neill as King Rhoam",
+    "Jordan Esports Federation signs partnership with King Hussein Business Park",
+    "Amazon Games shuts down online multiplayer King of Meat",
+    "The King is Watching revels in magic",
+    "Win a Steam Key for JUMP KING QUEST",
+    "why Capcom is the king of modern horror games",
+    "Shinji Mikami to join AIAS Hall of Fame at 2026 DICE Awards",
+    "Dice Throne launches Kickstarter for digital adaptation",
+    "Zynga's dice game",
+    "Turns Game of Thrones Into an Epic RTS",
+    "Dave the Diver, Knightica, Epic Mickey: Rebrushed",
+    "COD MW4 Multiplayer: Best meta M4 build",
+    "a fifth bite of the apple",
+    "historical buildings people marvel at",
+    "Assassin's Creed Unity gets a patch",
+  ])("finds no company in: %s", (text) => {
+    expect(names(text)).toEqual([]);
+  });
+
+  it.each([
+    ["King signs collective agreement", "Activision Blizzard"],
+    ["King\u2019s Minecraft Blast is back", "Activision Blizzard"],
+    ["Stillfront names former King executive Marcus Jacobs as CEO", "Activision Blizzard"],
+    ["DICE and Respawn are teaming up", "Electronic Arts"],
+    ["Epic says Drake's Fortnite concert broke records", "Epic Games"],
+    ["An Epic Games spokesperson said", "Epic Games"],
+    ["Snap Announces New Specs", "Snap"],
+    ["Meta Brings Photorealistic Avatars to Ray-Ban Display", "Meta"],
+    ["Marvel Snap studio insists", "Disney"],
+    ["Unity acquires Synty Studios", "Unity Technologies"],
+  ])("finds the company in: %s", (text, company) => {
+    expect(names(text)).toEqual([company]);
+  });
+
+  it("still finds the company when the text also uses the word", () => {
+    expect(names("King of Meat closes as King cuts jobs")).toEqual(["Activision Blizzard"]);
+  });
+});
