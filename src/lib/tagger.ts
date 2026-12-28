@@ -430,7 +430,7 @@ export interface BuiltinTagChange {
   meaning: string | null;
   /** Turned off: no rule or AI call gives it any more. */
   off: boolean;
-  /** Folded into another tag (decision 062): `slug` is that tag, and it carries its own meaning. */
+  /** Folded into another tag (decision 063): `slug` is that tag, and it carries its own meaning. */
   folded?: boolean;
 }
 

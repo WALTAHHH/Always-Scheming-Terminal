@@ -9,7 +9,7 @@
  * follows) or reworded; added tags can be removed and built-in ones turned
  * off (decision 043). Signal categories can only be reworded. Any other tag,
  * dismissed ones included, can be folded into another of the same type: its
- * items move over and its old name keeps working in the API (decision 062).
+ * items move over and its old name keeps working in the API (decision 063).
  * Themes, categories, folded and dismissed tags are sections that start closed.
  */
 

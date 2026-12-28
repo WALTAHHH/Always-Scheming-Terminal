@@ -34,7 +34,7 @@ export const maxDuration = 60;
  *   suggestion so it is not proposed again.
  * POST { action: "fold", from, into, meaning? }: move every item from one tag
  *   to another of the same type and keep the old name pointing at it (decision
- *   062). from and into are { id } or { dimension, builtin }; meaning rewords
+ *   063). from and into are { id } or { dimension, builtin }; meaning rewords
  *   the target. Needs migration 049.
  * PATCH { id, slug?, meaning?, status? }: rename (every item follows),
  *   reword, or turn a built-in tag off or back on. A built-in tag with no row

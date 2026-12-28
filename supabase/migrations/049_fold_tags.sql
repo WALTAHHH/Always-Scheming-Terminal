@@ -2,7 +2,7 @@
 --
 -- admin_fold_custom_tag(p_from, p_into, p_meaning) moves every item from one
 -- tag to another of the same type in one transaction, and remembers where the
--- old tag went in custom_tags.merged_into (decision 062):
+-- old tag went in custom_tags.merged_into (decision 063):
 --   a built-in tag   status 'off', merged_into set: keyword rules that still
 --                    produce its code name give the other tag instead
 --   an added tag, or status 'dismissed', merged_into set: the name is never

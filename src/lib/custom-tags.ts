@@ -114,7 +114,7 @@ export function meaningProblem(meaning: unknown): string | null {
  * The tags as the tagger reads them: added tags as slug -> meaning per
  * dimension, and changes to built-in ones keyed by code name. A built-in row
  * keeps the built-in wording unless the admin changed it. A tag folded into
- * another (decision 062) points at that tag's name.
+ * another (decision 063) points at that tag's name.
  */
 export function toTaxonomy(tags: CustomTag[]): CustomTaxonomy {
   const out: CustomTaxonomy = { themes: {}, categories: {} };

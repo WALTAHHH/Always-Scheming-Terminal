@@ -1,4 +1,4 @@
-# 062: One tag can be folded into another in Admin > Tags
+# 063: One tag can be folded into another in Admin > Tags
 
 Date: 2026-12-28. Matt asked to combine `ai-dev-tools` and `ai-game-creation`, and expects to combine tags again.
 

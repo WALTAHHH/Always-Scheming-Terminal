@@ -95,7 +95,7 @@ export function itemsCursorFilter(c: ItemsCursor): string {
  * built-in one to, `hidden` the built-in names an admin renamed or turned off
  * (decisions 040, 043). The old name of a renamed or folded theme gives the
  * theme that replaced it, so a caller's saved query keeps working
- * (decision 062).
+ * (decision 063).
  */
 export function parseTheme(raw: string | null, extra: readonly string[] = [], hidden: readonly HiddenTheme[] = []): ParamResult<string | null> {
   if (raw === null || raw === "") return { ok: true, value: null };
