@@ -14,6 +14,9 @@ import {
   applyTaxonomyToItems,
   type CustomTag,
 } from "./custom-tags";
+import { parseTheme } from "./items-api";
+import { currentTaxonomyLines } from "./tag-suggestions";
+import { applyBuiltinChanges, buildAITagPrompt } from "./tagger";
 
 vi.mock("./entity-resolver", () => ({ resolveCompanyNamesToEntityIds: async () => new Map() }));
 
@@ -160,9 +163,40 @@ describe("built-in tag changes (decision 043)", () => {
   });
 
   it("give the API the names to accept and the built-in names to refuse", () => {
-    expect(themeNames(toTaxonomy([ai, chain, tag({})]))).toEqual({ extra: ["dev-tools", "machine-learning"], hidden: ["ai", "blockchain"] });
+    expect(themeNames(toTaxonomy([ai, chain, tag({})]))).toEqual({ extra: ["dev-tools", "machine-learning"], hidden: [{ name: "ai", now: "machine-learning" }, { name: "blockchain", now: null }] });
     const reworded = tag({ id: "b3", dimension: "category", slug: "release", meaning: "a launch or a date", builtin: "release" });
     expect(hiddenBuiltins(toTaxonomy([ai, chain, reworded]))).toEqual({ theme: ["ai", "blockchain"], category: [] });
+  });
+
+  it("send a folded tag's old names to the tag it joined, and leave it out of the prompt", () => {
+    const dev = tag({ id: "b4", slug: "ai-tools", meaning: "making games with AI", builtin: "ai-dev-tools" });
+    const creation = tag({ id: "b5", slug: "prompt-games", meaning: "x", status: "off", builtin: "ai-game-creation", merged_into: "b4" });
+    const vrGames = tag({ id: "d1", slug: "vr-games", status: "dismissed", merged_into: "b4" });
+    const custom = toTaxonomy([dev, creation, vrGames]);
+    const { extra, hidden } = themeNames(custom);
+    expect(extra).toEqual(["ai-tools"]);
+    for (const old of ["ai-dev-tools", "ai-game-creation", "prompt-games", "vr-games"]) {
+      expect(parseTheme(old, extra, hidden), old).toEqual({ ok: true, value: "ai-tools" });
+    }
+    expect(applyBuiltinChanges({ theme: ["ai-game-creation", "ai-dev-tools"], category: [] }, custom).theme).toEqual(["ai-tools"]);
+    const prompt = buildAITagPrompt("t", "b", custom);
+    expect(prompt.match(/^- ai-tools: .*$/gm)).toEqual(["- ai-tools: making games with AI"]);
+    expect(prompt).not.toMatch(/prompt-games|ai-game-creation|vr-games/);
+    expect(currentTaxonomyLines(custom)).not.toMatch(/prompt-games|ai-game-creation|ai-dev-tools/);
+    expect(builtinViews([dev, creation]).find((v) => v.builtin === "ai-game-creation")).toMatchObject({ status: "off", foldedInto: "ai-tools" });
+  });
+
+  it("a plain built-in theme folded into another leaves the prompt's list too", () => {
+    const vr = tag({ id: "b6", slug: "vr-ar", meaning: "x", builtin: "vr-ar" });
+    const indie = tag({ id: "b7", slug: "indie", meaning: "x", status: "off", builtin: "indie", merged_into: "b6" });
+    const plain = /^Valid themes: (.*)$/m.exec(buildAITagPrompt("t", "b", toTaxonomy([vr, indie])))![1].split(", ");
+    expect(plain).not.toContain("indie");
+    expect(plain.filter((t) => t === "vr-ar").length).toBeLessThanOrEqual(1);
+  });
+
+  it("a folded tag is plainly off again when the tag it joined is turned off or removed", () => {
+    const from = tag({ id: "b7", slug: "indie", status: "off", builtin: "indie", merged_into: "gone" });
+    expect(themeNames(toTaxonomy([from])).hidden).toEqual([{ name: "indie", now: null }]);
   });
 
   it("show every built-in tag with its current name, wording and lock", () => {

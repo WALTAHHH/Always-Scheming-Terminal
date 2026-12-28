@@ -430,6 +430,8 @@ export interface BuiltinTagChange {
   meaning: string | null;
   /** Turned off: no rule or AI call gives it any more. */
   off: boolean;
+  /** Folded into another tag (decision 062): `slug` is that tag, and it carries its own meaning. */
+  folded?: boolean;
 }
 
 /**
@@ -442,6 +444,8 @@ export interface CustomTaxonomy {
   themes: Record<string, string>;
   categories: Record<string, string>;
   builtins?: { theme?: Record<string, BuiltinTagChange>; category?: Record<string, BuiltinTagChange> };
+  /** Added or dismissed tags folded into another: old name -> the name items carry now. */
+  folded?: { theme?: Record<string, string>; category?: Record<string, string> };
 }
 
 type BuiltinDimension = "theme" | "category";
@@ -468,10 +472,14 @@ export function applyBuiltinChanges<T extends { theme: string[]; category: strin
   };
 }
 
-/** code name -> meaning, renamed and reworded as an admin set them, turned-off ones left out. */
-function liveMeanings(dimension: BuiltinDimension, base: Record<string, string>, custom?: CustomTaxonomy): Record<string, string> {
+const isFolded = (dimension: BuiltinDimension, code: string, custom?: CustomTaxonomy) =>
+  custom?.builtins?.[dimension]?.[code]?.folded === true;
+
+/** code name -> meaning, renamed and reworded as an admin set them, turned-off and folded ones left out. */
+export function liveMeanings(dimension: BuiltinDimension, base: Record<string, string>, custom?: CustomTaxonomy): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [code, meaning] of Object.entries(base)) {
+    if (isFolded(dimension, code, custom)) continue;
     const name = builtinName(dimension, code, custom);
     if (name) out[name] = custom?.builtins?.[dimension]?.[code]?.meaning ?? meaning;
   }
@@ -488,7 +496,7 @@ export function buildAITagPrompt(title: string, excerpt: string, custom?: Custom
     ? `Editor-added themes (use one only when the article is mainly about it):\n${meanings(custom!.themes)}\n`
     : "";
   // Plain built-in themes go in by name; one an admin reworded goes in with its meaning.
-  const plain = AI_THEMES.filter((t) => !(t in FRONTIER_THEMES));
+  const plain = AI_THEMES.filter((t) => !(t in FRONTIER_THEMES) && !isFolded("theme", t, custom));
   const reworded = plain.filter((t) => custom?.builtins?.theme?.[t]?.meaning && builtinName("theme", t, custom));
   const plainThemes = liveBuiltins("theme", plain.filter((t) => !reworded.includes(t)), custom);
   const rewordedThemes = reworded.length

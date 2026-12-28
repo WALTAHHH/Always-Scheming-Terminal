@@ -53,3 +53,4 @@ Append-only. One dated line per decision, newest last.
 2026-12-26  Company drawer: the chart comes first, before signals and coverage, on every screen. See decisions/058.  (answered)
 2026-12-27  People can pick their avatar from a small set of plain icons; nothing fancy. See decisions/059.  (answered)
 2026-12-28  News and signals refresh twice a day instead of once, always as a pair. See decisions/060.  (answered)
+2026-12-28  Tags that overlap are combined: any tag can be folded into another on Admin > Tags, starting with ai-game-creation into ai-dev-tools. Keeping the name ai-dev-tools is a default Claude took; easy to undo, by renaming. See decisions/062.  (answered; name defaulted)

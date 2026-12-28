@@ -1,4 +1,5 @@
 import { unknownParam, type ParamResult } from "./api-params";
+import type { HiddenTheme } from "./custom-tags";
 import { KNOWN_THEMES } from "./tagger";
 
 /**
@@ -92,15 +93,17 @@ export function itemsCursorFilter(c: ItemsCursor): string {
  * Theme filter: missing means no filter; unknown values are an error that
  * lists the known ones. `extra` is the themes an admin added or renamed a
  * built-in one to, `hidden` the built-in names an admin renamed or turned off
- * (decisions 040, 043).
+ * (decisions 040, 043). The old name of a renamed or folded theme gives the
+ * theme that replaced it, so a caller's saved query keeps working
+ * (decision 062).
  */
-export function parseTheme(raw: string | null, extra: readonly string[] = [], hidden: readonly string[] = []): ParamResult<string | null> {
+export function parseTheme(raw: string | null, extra: readonly string[] = [], hidden: readonly HiddenTheme[] = []): ParamResult<string | null> {
   if (raw === null || raw === "") return { ok: true, value: null };
   const theme = raw.trim().toLowerCase();
-  const builtIn = KNOWN_THEMES.filter((t) => !hidden.includes(t));
+  const builtIn = KNOWN_THEMES.filter((t) => !hidden.some((h) => h.name === t));
   const known = [...builtIn, ...extra.filter((t) => !builtIn.includes(t))];
-  if (!known.includes(theme)) {
-    return { ok: false, error: `Unknown theme "${raw}". Use one of: ${known.join(", ")}` };
-  }
-  return { ok: true, value: theme };
+  if (known.includes(theme)) return { ok: true, value: theme };
+  const now = hidden.find((h) => h.name === theme)?.now;
+  if (now && known.includes(now)) return { ok: true, value: now };
+  return { ok: false, error: `Unknown theme "${raw}". Use one of: ${known.join(", ")}` };
 }

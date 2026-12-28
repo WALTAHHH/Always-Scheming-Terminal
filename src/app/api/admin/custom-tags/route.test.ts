@@ -79,7 +79,7 @@ describe("/api/admin/custom-tags", () => {
     expect(body.tags).toEqual([{ ...devTools, items: 4 }]);
     expect(body.builtinsEditable).toBe(true);
     expect(body.builtins.find((b: { builtin: string }) => b.builtin === "ai")).toEqual({
-      dimension: "theme", builtin: "ai", slug: "machine-learning", meaning: "AI and ML", status: "active", locked: false, id: "b1", items: 4,
+      dimension: "theme", builtin: "ai", slug: "machine-learning", meaning: "AI and ML", status: "active", locked: false, id: "b1", foldedInto: null, items: 4,
     });
     expect(body.builtins.find((b: { builtin: string }) => b.builtin === "earnings")).toMatchObject({ slug: "earnings", locked: true, id: null });
     expect(body.builtins.length).toBeGreaterThan(20);
@@ -150,6 +150,48 @@ describe("/api/admin/custom-tags", () => {
     expect((await PATCH(req("PATCH", { id: "b1", slug: "esports" }))).status).toBe(400);
     expect((await PATCH(req("PATCH", { dimension: "theme", builtin: "nope" }))).status).toBe(404);
     expect(m.calls.find((c) => c[0] === "rpc")).toBeUndefined();
+  });
+
+  it("folds one tag into another, making the built-in rows it needs", async () => {
+    const into = { id: "b2", dimension: "theme", slug: "ai-dev-tools", meaning: "x", status: "active", builtin: "ai-dev-tools" };
+    m.tables.custom_tags = { data: [into] };
+    m.tables["custom_tags:insert"] = { data: { id: "b1", dimension: "theme", slug: "ai-game-creation", meaning: "x", status: "active", builtin: "ai-game-creation" } };
+    const res = await POST(req("POST", { action: "fold", from: { dimension: "theme", builtin: "ai-game-creation" }, into: { id: "b2" }, meaning: " Making games with AI " }));
+    expect(await res.json()).toEqual({ ok: true, into: "ai-dev-tools", moved: 3 });
+    expect(m.calls).toContainEqual(["rpc", "admin_fold_custom_tag", { p_from: "b1", p_into: "b2", p_meaning: "Making games with AI" }]);
+  });
+
+  it("refuses a fold that crosses types, targets itself or an off tag, or moves a tag code reads by name", async () => {
+    const off = { id: "o1", dimension: "theme", slug: "indie", meaning: "x", status: "off", builtin: "indie" };
+    const roundup = { id: "c1", dimension: "category", slug: "roundup", meaning: "x", status: "active" };
+    m.tables.custom_tags = { data: [devTools, off, roundup] };
+    const tries = [
+      [{ id: "t1" }, { id: "c1" }],
+      [{ id: "t1" }, { id: "t1" }],
+      [{ id: "t1" }, { id: "o1" }],
+      [{ dimension: "category", builtin: "earnings" }, { id: "c1" }],
+      [{ dimension: "category", builtin: "podcast" }, { id: "c1" }],
+      [{ id: "t1" }, undefined],
+    ];
+    for (const [from, into] of tries) expect((await POST(req("POST", { action: "fold", from, into }))).status, JSON.stringify([from, into])).toBe(400);
+    expect(m.calls.find((c) => c[0] === "rpc" || c[1] === "insert")).toBeUndefined();
+  });
+
+  it("says to run migration 049 when folding is not in the database yet", async () => {
+    m.tables.custom_tags = { data: [devTools, { ...devTools, id: "t2", slug: "tools" }] };
+    m.rpc = { data: null, error: { code: "PGRST202", message: "Could not find the function" } };
+    const res = await POST(req("POST", { action: "fold", from: { id: "t1" }, into: { id: "t2" } }));
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toMatch(/migration 049/);
+  });
+
+  it("turning a folded built-in tag back on, or adding a folded name again, ends the fold", async () => {
+    m.tables.custom_tags = { data: [{ id: "b1", dimension: "theme", slug: "indie", meaning: "x", status: "off", builtin: "indie", merged_into: "t1" }] };
+    await PATCH(req("PATCH", { id: "b1", status: "active" }));
+    expect(call("custom_tags", "update")![2]).toMatchObject({ status: "active", merged_into: null });
+    m.tables.custom_tags = { data: [{ ...devTools, status: "dismissed", merged_into: "b1" }] };
+    await POST(req("POST", { dimension: "theme", slug: "dev-tools", meaning: "Tools for developers" }));
+    expect(call("custom_tags", "upsert")![2]).toMatchObject({ status: "active", merged_into: null });
   });
 
   it("says when migration 044 has not run", async () => {

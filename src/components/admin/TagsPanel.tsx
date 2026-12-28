@@ -7,14 +7,16 @@
  * added or dismissed. "All tags" lists every theme and category, built-in
  * and added, with how many items carry it: each can be renamed (every item
  * follows) or reworded; added tags can be removed and built-in ones turned
- * off (decision 043). Signal categories can only be reworded. Themes,
- * categories and dismissed tags are sections that start closed.
+ * off (decision 043). Signal categories can only be reworded. Any other tag,
+ * dismissed ones included, can be folded into another of the same type: its
+ * items move over and its old name keeps working in the API (decision 062).
+ * Themes, categories, folded and dismissed tags are sections that start closed.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import AdminCard from "@/components/admin/AdminCard";
 import { BTN_DANGER, BTN_PRIMARY, BTN_SECONDARY, FIELD_LABEL, TEXT_INPUT } from "@/components/ui/styles";
-import { normalizeSlug, type BuiltinTagView, type CustomTag, type CustomTagDimension } from "@/lib/custom-tags-shared";
+import { foldTarget, normalizeSlug, type BuiltinTagView, type CustomTag, type CustomTagDimension } from "@/lib/custom-tags-shared";
 import type { TagSuggestion } from "@/lib/tag-suggestions";
 
 const SECTION_SUMMARY =
@@ -44,7 +46,7 @@ interface TagLine {
 
 function toLines(builtins: BuiltinTag[], added: AddedTag[]): TagLine[] {
   return [
-    ...builtins.map((b): TagLine => ({
+    ...builtins.filter((b) => !b.foldedInto).map((b): TagLine => ({
       key: `b:${b.dimension}:${b.builtin}`,
       kind: "built-in",
       dimension: b.dimension,
@@ -173,8 +175,138 @@ function SuggestionCard({ s, index, disabled, onDone }: { s: TagSuggestion; inde
   );
 }
 
+type TagRef = TagLine["target"];
+
+/** Picks the tag to fold into, and lets its meaning be widened to cover both. */
+function FoldForm({ id, slug, items, choices, onFold, onCancel }: {
+  id: string;
+  slug: string;
+  items: number;
+  choices: TagLine[];
+  onFold: (into: TagLine, meaning: string) => void;
+  onCancel: () => void;
+}) {
+  const [key, setKey] = useState("");
+  const [meaning, setMeaning] = useState("");
+  const into = choices.find((c) => c.key === key);
+  return (
+    <div className="space-y-2">
+      <div>
+        <label htmlFor={`fold-into-${id}`} className={FIELD_LABEL}>Fold {slug} into</label>
+        <select
+          id={`fold-into-${id}`}
+          value={key}
+          onChange={(e) => {
+            setKey(e.target.value);
+            setMeaning(choices.find((c) => c.key === e.target.value)?.meaning ?? "");
+          }}
+          className={TEXT_INPUT}
+        >
+          <option value="">Pick a tag</option>
+          {choices.map((c) => <option key={c.key} value={c.key}>{c.slug}</option>)}
+        </select>
+      </div>
+      {into ? (
+        <>
+          <div>
+            <label htmlFor={`fold-meaning-${id}`} className={FIELD_LABEL}>What {into.slug} means now (the tagger reads this)</label>
+            <textarea id={`fold-meaning-${id}`} value={meaning} onChange={(e) => setMeaning(e.target.value)} rows={3} className={TEXT_INPUT} />
+          </div>
+          <p className="text-[11px] font-mono text-ast-muted">
+            {items > 0 ? `${items} items move to ${into.slug}. Undoing the fold later won't move them back. ` : ""}
+            The name {slug} keeps working in the API and gives {into.slug}.
+          </p>
+        </>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={BTN_PRIMARY} disabled={!into || !meaning.trim()} onClick={() => into && onFold(into, meaning)}>
+          {into ? `Fold into ${into.slug}` : "Fold"}
+        </button>
+        <button type="button" className={BTN_SECONDARY} onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
+  );
+}
+
+/** Sends the fold; the meaning goes along only when it was changed. */
+const sendFold = (from: TagRef, into: TagLine, meaning: string) =>
+  send(TAGS_API, {
+    method: "POST",
+    body: JSON.stringify({ action: "fold", from, into: into.target, ...(meaning.trim() !== into.meaning ? { meaning } : {}) }),
+  });
+
+function Working({ text }: { text: string }) {
+  return (
+    <p role="status" className="flex items-center gap-2 py-1 text-xs font-mono text-ast-text">
+      <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full border-2 border-ast-border border-t-ast-accent motion-safe:animate-spin" />
+      <span className="min-w-0 break-words">{text}</span>
+    </p>
+  );
+}
+
+const NOT_RELOADED = "Saved, but the list did not reload, so this may be out of date. Refresh the page.";
+
+/** A dismissed or folded tag: fold it into a tag in use, or undo. */
+function PastTagRow({ slug, dimension, foldedInto, from, choices, undoLabel, onUndo, onChanged }: {
+  slug: string;
+  dimension: CustomTagDimension;
+  foldedInto: string | null;
+  from: TagRef;
+  choices: TagLine[];
+  undoLabel: string;
+  onUndo: () => Promise<unknown>;
+  onChanged: () => Promise<boolean>;
+}) {
+  const [folding, setFolding] = useState(false);
+  const [working, setWorking] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function act(label: string, work: () => Promise<unknown>) {
+    setWorking(label);
+    setError(null);
+    try {
+      await work();
+      setFolding(false);
+      if (!(await onChanged())) setError(NOT_RELOADED);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Failed");
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  return (
+    <li className="space-y-2 py-1" data-testid="past-tag-row">
+      {working ? (
+        <Working text={working} />
+      ) : folding ? (
+        <FoldForm
+          id={`past-${dimension}-${slug}`}
+          slug={slug}
+          items={0}
+          choices={choices}
+          onFold={(into, meaning) => act(`Folding ${slug} into ${into.slug}…`, () => sendFold(from, into, meaning))}
+          onCancel={() => setFolding(false)}
+        />
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="min-w-0 break-words">{slug} · {dimension}{foldedInto ? ` · now ${foldedInto}` : ""}</span>
+          <div className="flex flex-wrap gap-2">
+            {foldedInto ? null : (
+              <button type="button" className={BTN_SECONDARY} onClick={() => setFolding(true)}>Fold into…</button>
+            )}
+            <button type="button" className={BTN_SECONDARY} onClick={() => act("Saving…", onUndo)}>{undoLabel}</button>
+          </div>
+        </div>
+      )}
+      {error ? <p role="alert" className="text-xs font-mono text-red-400">{error}</p> : null}
+    </li>
+  );
+}
+
 /** `onChanged` reloads the list and says whether that worked. */
-function TagRow({ tag, canEdit, onChanged }: { tag: TagLine; canEdit: boolean; onChanged: () => Promise<boolean> }) {
+function TagRow({ tag, choices, canEdit, onChanged }: { tag: TagLine; choices: TagLine[]; canEdit: boolean; onChanged: () => Promise<boolean> }) {
+  const [folding, setFolding] = useState(false);
   const [editing, setEditing] = useState(false);
   const [slug, setSlug] = useState(tag.slug);
   const [meaning, setMeaning] = useState(tag.meaning);
@@ -191,7 +323,8 @@ function TagRow({ tag, canEdit, onChanged }: { tag: TagLine; canEdit: boolean; o
       await work();
       setEditing(false);
       setConfirming(false);
-      if (!(await onChanged())) setError("Saved, but the list did not reload, so this may be out of date. Refresh the page.");
+      setFolding(false);
+      if (!(await onChanged())) setError(NOT_RELOADED);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed");
     } finally {
@@ -217,10 +350,16 @@ function TagRow({ tag, canEdit, onChanged }: { tag: TagLine; canEdit: boolean; o
   return (
     <li className={`py-3 border-b border-ast-border last:border-b-0 space-y-2 ${off ? "opacity-60" : ""}`} data-testid="tag-row">
       {working ? (
-        <p role="status" className="flex items-center gap-2 py-1 text-xs font-mono text-ast-text">
-          <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full border-2 border-ast-border border-t-ast-accent motion-safe:animate-spin" />
-          <span className="min-w-0 break-words">{working}</span>
-        </p>
+        <Working text={working} />
+      ) : folding ? (
+        <FoldForm
+          id={domId}
+          slug={tag.slug}
+          items={tag.items}
+          choices={choices.filter((c) => c.key !== tag.key)}
+          onFold={(into, m) => act(`Folding ${tag.slug} into ${into.slug} on ${tag.items} items…`, () => sendFold(tag.target, into, m))}
+          onCancel={() => setFolding(false)}
+        />
       ) : editing ? (
         <div className="space-y-2">
           <div>
@@ -277,6 +416,11 @@ function TagRow({ tag, canEdit, onChanged }: { tag: TagLine; canEdit: boolean; o
                 <button type="button" className={BTN_SECONDARY} disabled={!canEdit} onClick={() => setEditing(true)}>
                   {tag.locked ? "Edit meaning" : "Rename or edit"}
                 </button>
+                {tag.locked || confirming ? null : (
+                  <button type="button" className={BTN_SECONDARY} disabled={!canEdit} onClick={() => setFolding(true)}>
+                    Fold into…
+                  </button>
+                )}
                 {tag.locked ? null : confirming ? (
                   <>
                     <button type="button" className={BTN_DANGER} onClick={remove}>
@@ -350,8 +494,25 @@ export default function TagsPanel() {
     }
   }
 
-  const dismissed = tags.filter((t) => t.status === "dismissed");
   const lines = toLines(builtins, tags);
+  const choicesFor = (dim: CustomTagDimension) => lines.filter((l) => l.dimension === dim && l.status === "active");
+  // The server sends built-in rows separately, with the fold target already named.
+  const active = [
+    ...tags,
+    ...builtins.filter((b) => b.id).map((b): CustomTag => ({ ...b, id: b.id! })),
+  ];
+  const past = tags.filter((t) => t.status === "dismissed").map((t) => ({ ...t, foldedInto: foldTarget(t, active) }));
+  const dismissed = past.filter((t) => !t.foldedInto);
+  const forget = (id: string) => send(`${TAGS_API}?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+  const folded = [
+    ...builtins.filter((b) => b.foldedInto && b.id).map((b) => ({
+      id: b.id!, slug: b.slug, dimension: b.dimension, foldedInto: b.foldedInto, undoLabel: "Turn on",
+      undo: () => send(TAGS_API, { method: "PATCH", body: JSON.stringify({ id: b.id, status: "active" }) }),
+    })),
+    ...past.filter((t) => t.foldedInto).map((t) => ({
+      id: t.id, slug: t.slug, dimension: t.dimension, foldedInto: t.foldedInto, undoLabel: "Allow again", undo: () => forget(t.id),
+    })),
+  ].sort((a, b) => a.slug.localeCompare(b.slug));
 
   return (
     <div className="space-y-6">
@@ -391,7 +552,7 @@ export default function TagsPanel() {
       <AdminCard title="All tags" action={<span className="text-xs font-mono text-ast-muted tabular-nums">{lines.filter((l) => l.status === "active").length}</span>}>
         {loadError ? <p role="alert" className="text-xs font-mono text-red-400">{loadError}</p> : null}
         <p className="text-xs text-ast-muted mb-3">
-          Renaming changes the tag on every item. Turning a built-in tag off takes it off every item and stops the tagger giving it; its keyword rules stay in code.
+          Renaming changes the tag on every item. Turning a built-in tag off takes it off every item and stops the tagger giving it; its keyword rules stay in code. Folding a tag into another moves its items there.
         </p>
         {!missing && !builtinsEditable ? (
           <p role="status" className="text-xs font-mono text-amber-400 border border-amber-400/40 rounded p-3 mb-3">
@@ -409,27 +570,29 @@ export default function TagsPanel() {
               </summary>
               <ul>
                 {group.map((l) => (
-                  <TagRow key={l.key} tag={l} canEdit={!missing && (l.kind === "added" || builtinsEditable)} onChanged={load} />
+                  <TagRow key={l.key} tag={l} choices={choicesFor(dim)} canEdit={!missing && (l.kind === "added" || builtinsEditable)} onChanged={load} />
                 ))}
               </ul>
             </details>
           );
         })}
+        {folded.length > 0 ? (
+          <details className="border-t border-ast-border">
+            <summary className={SECTION_SUMMARY}>Folded into another tag ({folded.length})</summary>
+            <p className="text-xs text-ast-muted mb-2">Undoing one leaves its old items with the tag they moved to.</p>
+            <ul className="space-y-1 text-xs font-mono text-ast-muted">
+              {folded.map((t) => (
+                <PastTagRow key={t.id} slug={t.slug} dimension={t.dimension} foldedInto={t.foldedInto} from={{ id: t.id }} choices={[]} undoLabel={t.undoLabel} onUndo={t.undo} onChanged={load} />
+              ))}
+            </ul>
+          </details>
+        ) : null}
         {dismissed.length > 0 ? (
           <details className="border-t border-ast-border">
             <summary className={SECTION_SUMMARY}>Dismissed ({dismissed.length})</summary>
             <ul className="space-y-1 text-xs font-mono text-ast-muted">
               {dismissed.map((t) => (
-                <li key={t.id} className="flex items-center justify-between gap-2">
-                  <span>{t.slug} · {t.dimension}</span>
-                  <button
-                    type="button"
-                    className={BTN_SECONDARY}
-                    onClick={() => send(`${TAGS_API}?id=${encodeURIComponent(t.id)}`, { method: "DELETE" }).then(load, () => {})}
-                  >
-                    Allow again
-                  </button>
-                </li>
+                <PastTagRow key={t.id} slug={t.slug} dimension={t.dimension} foldedInto={null} from={{ id: t.id }} choices={choicesFor(t.dimension)} undoLabel="Allow again" onUndo={() => forget(t.id)} onChanged={load} />
               ))}
             </ul>
           </details>
