@@ -37,6 +37,13 @@ function store(userId: string, profile: AccountProfile) {
   } catch {}
 }
 
+/** Drop this browser's copy of the profile. Every sign-out calls it. */
+export function forgetStoredProfile() {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {}
+}
+
 /** Tell the header on this page that the name or avatar was saved, so it changes without a reload. */
 export function announceProfile(change: Partial<AccountProfile>) {
   window.dispatchEvent(new CustomEvent(PROFILE_CHANGED, { detail: change }));
@@ -105,9 +112,7 @@ export function useAccount() {
 
   const signOut = async () => {
     await supabase.auth.signOut();
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {}
+    forgetStoredProfile();
     router.push("/auth/login");
     router.refresh();
   };

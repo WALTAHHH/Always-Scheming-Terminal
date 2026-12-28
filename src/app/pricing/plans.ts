@@ -83,7 +83,7 @@ export const ROWS: [string, string, string, string][] = [
 
 export const FAQ: [string, string][] = [
   ["Which agents work?", "Claude Code, Claude Desktop, Cursor, and anything else that speaks MCP or REST."],
-  ["How fresh is the data?", "News and signals refresh once a day, in the morning UTC."],
+  ["How fresh is the data?", "News and signals refresh twice a day, around 10:00 and 22:00 UTC."],
   ["How do I subscribe?", "Press the button on the plan you want. We email you to set it up."],
   ["Is this investment advice?", "No. It is news and data about the games industry, with sources you can check."],
 ];

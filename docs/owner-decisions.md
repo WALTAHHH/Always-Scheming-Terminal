@@ -52,3 +52,4 @@ Append-only. One dated line per decision, newest last.
 2026-12-26  Company drawer: signals beside the chart, headlines and earnings changes across the full width, and one line under the chart for game stocks overall (ESPO). See decisions/056.  (answered)
 2026-12-26  Company drawer: the chart comes first, before signals and coverage, on every screen. See decisions/058.  (answered)
 2026-12-27  People can pick their avatar from a small set of plain icons; nothing fancy. See decisions/059.  (answered)
+2026-12-28  News and signals refresh twice a day instead of once, always as a pair. See decisions/060.  (answered)

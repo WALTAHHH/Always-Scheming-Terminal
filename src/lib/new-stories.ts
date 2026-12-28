@@ -15,10 +15,12 @@ import { isStoreDeal } from "./store-deal";
 
 /**
  * Items wait this long before they are reported. Tags, story grouping and
- * signals are added after an item is stored (ingest at 08:00 UTC, signals at
- * 08:15), and the cursor never goes back for an item it has passed.
+ * signals are added after an item is stored, and the cursor never goes back for
+ * an item it has passed. Signal extraction is scheduled an hour after ingest,
+ * and Vercel starts each at any time within its hour, so it can begin up to two
+ * hours after an item is stored and then runs up to three batches (decision 060).
  */
-export const SETTLE_MINUTES = 30;
+export const SETTLE_MINUTES = 135;
 /** How far back an answer goes when the caller names no starting point. */
 export const DEFAULT_HOURS = 24;
 export const DEFAULT_STORIES = 25;

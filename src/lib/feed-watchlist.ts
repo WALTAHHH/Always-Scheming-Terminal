@@ -90,7 +90,7 @@ export function itemMatchesWatchlist(
 
 /**
  * Items that reached the feed after `since` (ISO). Uses ingested_at, because
- * ingest runs once a day and a story published before the last look can
+ * ingest runs twice a day and a story published before the last look can
  * still arrive after it. Falls back to published_at; no date never counts.
  */
 export function countNewSince(items: FeedItem[], since: string | null): number {

@@ -52,7 +52,7 @@ describe("/developers sections", () => {
     [`MCP tools (${content.TOOLS.length})`, /ast_get_company/],
     [`REST endpoints (${content.ENDPOINTS.length})`, /\/api\/v1\/items/],
     ["Errors", /401/],
-    ["Rate limits, page sizes and refresh times", /08:00 UTC/],
+    ["Rate limits, page sizes and refresh times", /twice a day/],
     ["Status and help", /\/api\/v1\/health/],
   ])("has %s", (title, text) => {
     render(<DevelopersPage />);
@@ -242,9 +242,10 @@ describe("/developers matches the code", () => {
     expect(limits).toContain(`Over MCP, up to ${mcpCap("ast_get_signals")} signals and ${mcpCap("ast_get_items")} items`);
     expect(limits).toContain(`${cap("brief", /Math\.min\(limit, (\d+)\)/)} sources`);
     const crons = JSON.parse(readFileSync("vercel.json", "utf-8")).crons as { path: string; schedule: string }[];
-    const at = (path: string) => crons.find((c) => c.path === path)!.schedule;
-    expect(at("/api/ingest")).toBe("0 8 * * *");
-    expect(at("/api/admin/extract-signals")).toBe("15 8 * * *");
+    const at = (path: string) => crons.filter((c) => c.path === path).map((c) => c.schedule);
+    expect(at("/api/ingest")).toEqual(["0 10 * * *", "0 22 * * *"]);
+    expect(at("/api/admin/extract-signals")).toEqual(["0 11 * * *", "0 23 * * *"]);
+    expect(limits).toContain("news from 10:00 and 22:00 UTC, signals from 11:00 and 23:00 UTC");
   });
 
   it("makes no claim about scopes or price", () => {
