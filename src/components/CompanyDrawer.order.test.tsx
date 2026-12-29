@@ -15,7 +15,7 @@ vi.mock("@/lib/supabase", () => ({
 
 const company = (over: Partial<EntityData> = {}): EntityData => ({
   id: "e1", canonical_name: "Roblox", entity_type: "company", ticker: "RBLX", exchange: "NYSE", is_public: true,
-  description: "Platform", ir_url: null, sec_url: null, segment: null, market_cap_b: null, entity_aliases: [], ...over,
+  ir_url: null, sec_url: null, segment: null, market_cap_b: null, entity_aliases: [], ...over,
 });
 const story = (n: number) => ({ id: `s${n}`, title: `Story ${n}`, url: `https://e.com/${n}`, published_at: "2026-12-20T00:00:00Z", source: "Source", reports: 1 });
 const signal = { id: "g1", signal_type: "regulatory", summary: "Regulator sues", reasoning: null, url: "https://e.com/g", published_at: "2026-12-22T00:00:00Z", report_count: 2 };
