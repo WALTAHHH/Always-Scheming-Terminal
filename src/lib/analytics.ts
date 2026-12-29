@@ -13,6 +13,7 @@ export type AnalyticsEvents = {
   filter_saved: { saved_count: number };
   filter_applied: Record<string, never>;
   watchlist_changed: { action: "added" | "removed" };
+  tour_closed: { how: "finished" | "skipped" | "markets"; step: number };
   api_key_created: Record<string, never>;
   plan_interest: { plan: string; billing: "monthly" | "yearly"; from: string };
 };

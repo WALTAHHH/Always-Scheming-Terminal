@@ -109,6 +109,7 @@ export function TickerBar() {
 
   return (
     <div
+      data-tour="ticker"
       className={`hidden sm:flex items-center h-6 bg-ast-surface/60 border-b border-ast-border/40 font-mono overflow-hidden ${styles["ticker-bar"]}`}
     >
       <div
