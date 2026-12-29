@@ -227,6 +227,7 @@ export type Database = {
           meaning: string
           status: string
           builtin: string | null
+          merged_into: string | null
           created_at: string
           updated_at: string
         }
@@ -237,6 +238,7 @@ export type Database = {
           meaning: string
           status?: string
           builtin?: string | null
+          merged_into?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -247,6 +249,7 @@ export type Database = {
           meaning?: string
           status?: string
           builtin?: string | null
+          merged_into?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -781,6 +784,10 @@ export type Database = {
     Functions: {
       admin_rename_custom_tag: {
         Args: { p_id: string; p_slug: string }
+        Returns: Json
+      }
+      admin_fold_custom_tag: {
+        Args: { p_from: string; p_into: string; p_meaning?: string | null }
         Returns: Json
       }
       admin_remove_custom_tag: {

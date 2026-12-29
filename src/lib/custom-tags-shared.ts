@@ -15,6 +15,8 @@ export interface CustomTag {
   status: "active" | "dismissed" | "off";
   /** The code name of the built-in tag this row changes (migration 045), or null for an added tag. */
   builtin?: string | null;
+  /** The row this tag was folded into (migration 049), or null. */
+  merged_into?: string | null;
   created_at?: string;
 }
 
@@ -31,7 +33,16 @@ export interface BuiltinTagView {
   locked: boolean;
   /** The custom_tags row holding the admin's changes, if any. */
   id: string | null;
+  /** The name of the tag it was folded into, if any. */
+  foldedInto: string | null;
   items: number;
+}
+
+/** The name of the tag this one was folded into, or null when it was not or that tag is gone or off. */
+export function foldTarget(tag: CustomTag, all: CustomTag[]): string | null {
+  if (!tag.merged_into || tag.status === "active") return null;
+  const into = all.find((t) => t.id === tag.merged_into);
+  return into?.status === "active" ? into.slug : null;
 }
 
 export const SLUG_MAX = 40;

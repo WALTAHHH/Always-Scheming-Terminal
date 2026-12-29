@@ -12,6 +12,7 @@ import {
 import {
   MEANING_MAX,
   MEANING_MIN,
+  foldTarget,
   normalizeSlug,
   type BuiltinTagView,
   type CustomTag,
@@ -65,6 +66,7 @@ export function builtinViews(rows: CustomTag[]): Omit<BuiltinTagView, "items">[]
         status: row?.status === "off" ? "off" : "active",
         locked: LOCKED_BUILTINS[dimension].includes(code),
         id: row?.id ?? null,
+        foldedInto: row ? foldTarget(row, rows) : null,
       });
     }
   }
@@ -111,11 +113,24 @@ export function meaningProblem(meaning: unknown): string | null {
 /**
  * The tags as the tagger reads them: added tags as slug -> meaning per
  * dimension, and changes to built-in ones keyed by code name. A built-in row
- * keeps the built-in wording unless the admin changed it.
+ * keeps the built-in wording unless the admin changed it. A tag folded into
+ * another (decision 063) points at that tag's name.
  */
 export function toTaxonomy(tags: CustomTag[]): CustomTaxonomy {
   const out: CustomTaxonomy = { themes: {}, categories: {} };
   for (const t of tags) {
+    const into = foldTarget(t, tags);
+    if (into && t.builtin) {
+      out.builtins ??= {};
+      (out.builtins[t.dimension] ??= {})[t.builtin] = { slug: into, meaning: null, off: false, folded: true };
+      // A built-in tag renamed before it was folded: its last name works too.
+      if (t.slug === t.builtin) continue;
+    }
+    if (into) {
+      out.folded ??= {};
+      (out.folded[t.dimension] ??= {})[t.slug] = into;
+      continue;
+    }
     if (t.builtin) {
       const change: BuiltinTagChange = {
         slug: t.slug,
@@ -140,19 +155,25 @@ export function hiddenBuiltins(custom: CustomTaxonomy): { theme: string[]; categ
   return { theme: pick(custom.builtins?.theme), category: pick(custom.builtins?.category) };
 }
 
+/** A theme name no item carries any more, and what it is called now (null when turned off). */
+export interface HiddenTheme {
+  name: string;
+  now: string | null;
+}
+
 /**
  * Theme names for the API theme check: `extra` are names to accept beyond the
  * built-in list (added themes, built-ins under a new name), `hidden` are
- * built-in names no item carries any more (renamed or turned off).
+ * names no item carries any more (renamed, turned off or folded).
  */
-export function themeNames(custom: CustomTaxonomy): { extra: string[]; hidden: string[] } {
+export function themeNames(custom: CustomTaxonomy): { extra: string[]; hidden: HiddenTheme[] } {
   const extra = Object.keys(custom.themes);
-  const hidden: string[] = [];
+  const hidden: HiddenTheme[] = Object.entries(custom.folded?.theme ?? {}).map(([name, now]) => ({ name, now }));
   for (const [code, change] of Object.entries(custom.builtins?.theme ?? {})) {
-    if (change.off || change.slug !== code) hidden.push(code);
+    if (change.off || change.slug !== code) hidden.push({ name: code, now: change.off ? null : change.slug });
     if (!change.off && change.slug !== code) extra.push(change.slug);
   }
-  return { extra, hidden };
+  return { extra: [...new Set(extra)], hidden };
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
