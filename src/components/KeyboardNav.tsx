@@ -10,8 +10,10 @@ import { isStoryPlace, track } from "@/lib/analytics";
  *   o / Enter — open selected item in new tab
  *   /  — focus search
  *   s  — toggle/focus Source filter
- *   c  — toggle/focus Company filter
+ *   m  — toggle/focus Company filter (not c, so copying never opens it)
  *   Esc — clear focus / close dropdowns
+ *
+ * Keys held with Ctrl, Cmd or Alt are left to the browser (copy, save, find).
  */
 export function KeyboardNav() {
   useEffect(() => {
@@ -63,6 +65,8 @@ export function KeyboardNav() {
         return;
       }
 
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
       const items = getItems();
       const current = getActiveIndex(items);
 
@@ -101,18 +105,11 @@ export function KeyboardNav() {
           dispatchShortcut("source");
           break;
         }
-        case "c": {
+        case "m": {
           e.preventDefault();
           dispatchShortcut("company");
           break;
         }
-
-        
-        
-        
-        
-        
-        
       }
     }
 

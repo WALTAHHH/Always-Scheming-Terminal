@@ -55,3 +55,4 @@ Append-only. One dated line per decision, newest last.
 2026-12-28  News and signals refresh twice a day instead of once, always as a pair. See decisions/060.  (answered)
 2026-12-28  Tags that overlap are combined: any tag can be folded into another on Admin > Tags, starting with ai-game-creation into ai-dev-tools. Keeping the name ai-dev-tools is a default Claude took; easy to undo, by renaming. See decisions/063.  (answered; name defaulted)
 2026-12-29  Admins can add a story by dropping in its link. See decisions/064.  (answered)
+2026-12-29  The Company filter opens with M instead of C, and no shortcut fires while Ctrl, Cmd or Alt is held, so copy and save work. M is a default Claude picked; easy to undo.  (answered; key defaulted)

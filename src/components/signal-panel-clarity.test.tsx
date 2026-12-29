@@ -8,6 +8,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 import { SignalPanel, relevancePercent } from "./SignalPanel";
 import { orderedTagChips } from "./FeedRow";
+import { SIGNAL_MIN_SCORE } from "@/lib/signal-scoring";
 
 const signals = [
   { id: "s1", signal_type: "earnings", summary: "Take-Two lifts guidance", investment_relevance_score: 0.734, companies: ["Take-Two"], title: "", url: "https://example.com/1", published_at: null, created_at: null },
@@ -143,5 +144,7 @@ describe("signals briefing", () => {
     expect(btn.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByText("How signals are ranked")).toBeTruthy();
     expect(screen.getByText(/halves every 36 hours/)).toBeTruthy();
+    expect(screen.getByText(new RegExp(`relevance of ${SIGNAL_MIN_SCORE * 100} or more out of\\s+100`))).toBeTruthy();
+    expect(screen.getByText(/about importance, not age/)).toBeTruthy();
   });
 });
