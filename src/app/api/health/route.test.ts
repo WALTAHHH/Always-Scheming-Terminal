@@ -12,6 +12,8 @@ vi.mock("@/lib/admin-auth", () => ({
 const sources = [
   { id: "s1", name: "Feed A", active: true, last_fetched_at: new Date().toISOString(), last_error: "HTTP 500 from feed", consecutive_errors: 2, last_success_at: null },
   { id: "s2", name: "Feed B", active: true, last_fetched_at: new Date().toISOString(), last_error: null, consecutive_errors: 0, last_success_at: null },
+  // Made for stories added by link: never fetched, so it must not count as dead.
+  { id: "s3", name: "By link", feed_url: "manual:e.com", active: true, last_fetched_at: null, last_error: null, consecutive_errors: 0, last_success_at: null },
 ];
 
 vi.mock("@supabase/supabase-js", () => ({
@@ -48,5 +50,6 @@ describe("GET /api/health", () => {
     expect(body.status).toBe("degraded");
     expect(body.errors.details).toEqual([{ name: "Feed A", consecutive_errors: 2, last_error: "HTTP 500 from feed" }]);
     expect(body.sources.total).toBe(2);
+    expect(body.deadSources).toEqual([]);
   });
 });
