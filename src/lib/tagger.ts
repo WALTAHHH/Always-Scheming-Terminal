@@ -639,12 +639,15 @@ export async function tagItemWithAIDetailed(
 
 /**
  * AI-based tagging using Google Gemini Flash.
- * Falls back to empty arrays on any failure or timeout.
+ * Falls back to empty arrays on any failure or timeout. `custom` is required:
+ * without the tags as an admin named them (getActiveTaxonomy), an item gets
+ * names that were renamed, folded or turned off.
  */
 export async function tagItemWithAI(
   title: string,
-  content: string | null
+  content: string | null,
+  custom: CustomTaxonomy
 ): Promise<{ company: string[]; theme: string[] }> {
-  const { company, theme } = await tagItemWithAIDetailed(title, content);
+  const { company, theme } = await tagItemWithAIDetailed(title, content, custom);
   return { company, theme };
 }

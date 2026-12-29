@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { ingestAll } from "@/lib/ingest";
 import { createClient } from "@supabase/supabase-js";
 import { tagItemWithAI } from "@/lib/tagger";
+import { getActiveTaxonomy } from "@/lib/custom-tags";
 import { hasValidCronSecret } from "@/lib/cron-auth";
 
 export const maxDuration = 60; // Vercel function timeout
@@ -36,9 +37,10 @@ export async function POST(req: NextRequest) {
         }).slice(0, 20);
         if (!untagged?.length) return;
 
+        const custom = await getActiveTaxonomy(supabase);
         for (const item of untagged) {
           try {
-            const aiTags = await tagItemWithAI(item.title, item.body);
+            const aiTags = await tagItemWithAI(item.title, item.body, custom);
             const currentTags = item.tags as { category: string[]; platform: string[]; theme: string[]; company: string[] } | null;
             const baseTags = currentTags || { category: [], platform: [], theme: [], company: [] };
             const mergedTags = {
