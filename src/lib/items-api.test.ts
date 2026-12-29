@@ -49,15 +49,6 @@ describe("items cursor", () => {
 });
 
 describe("parseTheme", () => {
-  it("follows built-in themes an admin renamed or turned off", () => {
-    expect(parseTheme("machine-learning", ["machine-learning"], ["ai"])).toEqual({ ok: true, value: "machine-learning" });
-    const r = parseTheme("ai", ["machine-learning"], ["ai", "blockchain"]);
-    expect(r.ok).toBe(false);
-    if (!r.ok) {
-      expect(r.error).toContain("machine-learning");
-      expect(r.error).not.toMatch(/\bblockchain\b/);
-    }
-  });
   it("accepts themes an admin added, and lists them when a theme is unknown", () => {
     expect(parseTheme("dev-tools", ["dev-tools"])).toEqual({ ok: true, value: "dev-tools" });
     expect(parseTheme("dev-tools").ok).toBe(false);
@@ -68,6 +59,16 @@ describe("parseTheme", () => {
     expect(parseTheme("world-models")).toEqual({ ok: true, value: "world-models" });
     expect(parseTheme("ESPORTS")).toEqual({ ok: true, value: "esports" });
     expect(parseTheme(null)).toEqual({ ok: true, value: null });
+  });
+  it("takes the old name of a renamed theme, but not of one turned off", () => {
+    const hidden = [{ name: "voice-ai", now: "ai-voice" }, { name: "patents", now: null }];
+    expect(parseTheme("voice-ai", ["ai-voice"], hidden)).toEqual({ ok: true, value: "ai-voice" });
+    const off = parseTheme("patents", ["ai-voice"], hidden);
+    expect(off.ok).toBe(false);
+    if (!off.ok) {
+      expect(off.error).toContain("ai-voice");
+      expect(off.error).not.toMatch(/voice-ai|patents,|, patents$/);
+    }
   });
   it("rejects an unknown theme and lists the known ones", () => {
     const r = parseTheme("world-model");

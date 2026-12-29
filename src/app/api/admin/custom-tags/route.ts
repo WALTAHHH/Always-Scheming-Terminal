@@ -32,6 +32,10 @@ export const maxDuration = 60;
  *   row of the same name), then re-tag item_ids so they can get it now.
  * POST { action: "dismiss", dimension, slug, meaning }: remember a rejected
  *   suggestion so it is not proposed again.
+ * POST { action: "fold", from, into, meaning? }: move every item from one tag
+ *   to another of the same type and keep the old name pointing at it (decision
+ *   063). from and into are { id } or { dimension, builtin }; meaning rewords
+ *   the target. Needs migration 049.
  * PATCH { id, slug?, meaning?, status? }: rename (every item follows),
  *   reword, or turn a built-in tag off or back on. A built-in tag with no row
  *   yet is named by { dimension, builtin } instead of id. Signal categories
@@ -45,6 +49,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MISSING = "The tags table is missing. Run migration 044.";
 const MISSING_045 = "Editing built-in tags needs migration 045.";
 const LOCKED = "Signals or importance scores read this category by name, so it can be reworded but not renamed or turned off.";
+
+const MISSING_049 = "Folding tags needs migration 049.";
 
 /** Postgres "undefined column": the builtin column, before 045 runs. */
 const isMissingColumn = (error: { code?: string } | null | undefined) => error?.code === "42703";
@@ -94,6 +100,7 @@ export async function POST(req: NextRequest) {
   if (auth instanceof NextResponse) return auth;
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body) return bad("Send JSON");
+  if (body.action === "fold") return fold(body);
   const { dimension, meaning, action } = body;
   const slug = typeof body.slug === "string" ? body.slug.trim() : "";
   if (!isCustomTagDimension(dimension)) return bad("dimension must be theme or category");
@@ -114,7 +121,15 @@ export async function POST(req: NextRequest) {
   const nameErr = tagNameProblem(dimension, name, tags);
   if (nameErr) return bad(nameErr);
 
-  const row = { dimension, slug: name, meaning: (meaning as string).trim(), status: dismiss ? "dismissed" : "active", updated_at: new Date().toISOString() };
+  const row = {
+    dimension,
+    slug: name,
+    meaning: (meaning as string).trim(),
+    status: dismiss ? "dismissed" : "active",
+    updated_at: new Date().toISOString(),
+    // Adding a name that was folded into another tag makes it its own tag again.
+    ...(!dismiss && tags.some((t) => t.dimension === dimension && t.slug === name && t.merged_into) ? { merged_into: null } : {}),
+  };
   const { data, error: saveError } = await db
     .from("custom_tags")
     .upsert(row, { onConflict: "dimension,slug" })
@@ -134,6 +149,52 @@ export async function POST(req: NextRequest) {
     }
   }
   return NextResponse.json({ tag: data, applied }, { status: 201 });
+}
+
+async function fold(body: Record<string, unknown>) {
+  const { from, into, meaning } = body;
+  const isRef = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+  if (!isRef(from) || !isRef(into)) return bad("from and into are required");
+  if (meaning !== undefined) {
+    const meaningErr = meaningProblem(meaning);
+    if (meaningErr) return bad(meaningErr);
+  }
+  const db = createServerClient();
+  const { tags, missing, error } = await loadCustomTags(db);
+  if (missing) return bad(MISSING, 503);
+  if (error) return bad("Could not read the added tags", 500);
+
+  // Checked before findTag, which makes a row for a built-in tag that has none.
+  if (isLockedRef(from, tags)) return bad(LOCKED_FOLD);
+  const source = await findTag(db, tags, from);
+  if (source instanceof NextResponse) return source;
+  const target = await findTag(db, tags, into);
+  if (target instanceof NextResponse) return target;
+  if (source.id === target.id) return bad("Pick a different tag to fold into");
+  if (source.dimension !== target.dimension) return bad("A theme folds into a theme, and a category into a category");
+  if (target.status !== "active") return bad("The tag to fold into is not in use");
+
+  const { data, error: rpcError } = await db.rpc("admin_fold_custom_tag", {
+    p_from: source.id,
+    p_into: target.id,
+    p_meaning: typeof meaning === "string" ? meaning.trim() : null,
+  });
+  if (rpcError) {
+    if (rpcError.code === "PGRST202" || rpcError.code === "42883") return bad(MISSING_049, 503);
+    return failed(rpcError);
+  }
+  clearTaxonomyCache();
+  return NextResponse.json({ ok: true, into: target.slug, moved: (data as { items?: number } | null)?.items ?? 0 });
+}
+
+const LOCKED_FOLD = "Signals or importance scores read this category by name, so it can't be folded into another. Others can be folded into it.";
+
+/** True when a reference names a built-in tag whose name code reads. */
+function isLockedRef(ref: Record<string, unknown>, tags: CustomTag[]): boolean {
+  const row = tags.find((t) => t.id === ref.id);
+  const dimension = row ? row.dimension : ref.dimension;
+  const code = row ? row.builtin : ref.builtin;
+  return isCustomTagDimension(dimension) && typeof code === "string" && LOCKED_BUILTINS[dimension].includes(code);
 }
 
 export async function PATCH(req: NextRequest) {
@@ -175,9 +236,13 @@ export async function PATCH(req: NextRequest) {
     if (rpcError) return failed(rpcError);
     renamed = (data as { items?: number } | null)?.items ?? 0;
   }
-  const update: Record<string, string> = {};
+  const update: Record<string, string | null> = {};
   if (body.meaning !== undefined) update.meaning = (body.meaning as string).trim();
-  if (status === "active" && tag.status === "off") update.status = "active";
+  if (status === "active" && tag.status === "off") {
+    update.status = "active";
+    // A folded tag becomes its own tag again; its old items stay where they went.
+    if (tag.merged_into) update.merged_into = null;
+  }
   if (Object.keys(update).length > 0) {
     const { error: updError } = await db
       .from("custom_tags")

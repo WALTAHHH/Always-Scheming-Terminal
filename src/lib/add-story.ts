@@ -68,12 +68,20 @@ const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s
 async function findByLink(db: Db, url: string) {
   const key = storyUrlKey(url)!;
   const { pathname, search } = new URL(url);
-  const inUrl = `${hostOf(url)}${pathname.replace(/\/+$/, "")}`.replace(/[\\%_]/g, "\\$&");
+  const literal = (s: string) => s.replace(/[\\%_]/g, "\\$&");
+  let inUrl = literal(`${hostOf(url)}${pathname.replace(/\/+$/, "")}`);
+  // A link such as /?p=123 or /watch?v=x is told apart by its query, so the
+  // database must look for that too, or a busy site has too many matches.
+  const longest = search.slice(1).split("&").sort((a, b) => b.length - a.length)[0];
+  if (longest) inUrl += `%${literal(longest)}`;
   // Loose match in the database (feeds store links with tracking parameters),
   // exact match on the link key here.
-  let query = db.from("content").select("title, url, sources(name)").ilike("url", `%${inUrl}%`);
-  if (search) query = query.order("ingested_at", { ascending: false });
-  const { data, error } = await query.limit(1000);
+  const { data, error } = await db
+    .from("content")
+    .select("title, url, sources(name)")
+    .ilike("url", `%${inUrl}%`)
+    .order("ingested_at", { ascending: false })
+    .limit(1000);
   if (error) throw new Error(`Could not check for this story: ${error.message}`);
   const rows = (data ?? []) as unknown as { title: string; url: string; sources: { name: string } | null }[];
   const hit = rows.find((r) => storyUrlKey(r.url) === key);

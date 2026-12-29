@@ -23,6 +23,7 @@ function fakeDb(tables: Record<string, Row[]>, insertError: { code: string; mess
       let insert: Row | null = null;
       let del = false;
       let one = false;
+      let max = Infinity;
       const run = () => {
         if (insert) {
           if (insertError) return { data: null, error: insertError };
@@ -30,14 +31,14 @@ function fakeDb(tables: Record<string, Row[]>, insertError: { code: string; mess
           rows.push(row);
           return { data: row, error: null };
         }
-        const hits = rows.filter((r) => tests.every((t) => t(r)));
+        const hits = rows.filter((r) => tests.every((t) => t(r))).slice(0, max);
         if (del) tables[table] = rows.filter((r) => !hits.includes(r));
         return { data: one ? (hits[0] ?? null) : hits, error: null };
       };
       const q = {
         select: () => q,
         order: () => q,
-        limit: () => q,
+        limit: (n: number) => ((max = n), q),
         single: () => ((one = true), q),
         insert: (r: Row) => ((insert = r), q),
         delete: () => ((del = true), q),
@@ -123,6 +124,11 @@ describe("addStory", () => {
   it("does not take a longer link for the same story", async () => {
     tables.content = [{ id: "c1", title: "Other", url: `${LINK}-part-2`, sources: null }];
     expect(await addStory(fakeDb(tables), { url: LINK }, { fetcher: page(), now: NOW })).toMatchObject({ status: "added" });
+  });
+
+  it("tells links apart that differ only in their query, among over 1,000 from one site", async () => {
+    tables.content = [...Array(1200)].map((_, i) => ({ id: `c${i}`, title: `Story ${i}`, url: `https://example.com/?p=${i + 5000}&utm_source=rss`, sources: null }));
+    expect(await addStory(fakeDb(tables), { url: "https://example.com/?p=6199" }, { fetcher: page(), now: NOW })).toMatchObject({ status: "exists", story: { title: "Story 1199" } });
   });
 
   it("finds it by the address a short link leads to", async () => {
