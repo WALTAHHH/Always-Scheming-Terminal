@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { HeaderAccount } from "@/components/HeaderAccount";
+import AddStoryForm from "@/components/admin/AddStoryForm";
 import AdminCard, { Stat } from "@/components/admin/AdminCard";
 import EarningsDiffPreview from "@/components/admin/EarningsDiffPreview";
 import EntityResolutionPanel from "@/components/admin/EntityResolutionPanel";
@@ -12,6 +13,7 @@ import EntityEditForm from "@/components/admin/EntityEditForm";
 import EntityAliasList from "@/components/admin/EntityAliasList";
 import EntityMergeForm from "@/components/admin/EntityMergeForm";
 import EntityOwnershipEditor from "@/components/admin/EntityOwnershipEditor";
+import { isHandSource } from "@/lib/story-link";
 import { BTN_DANGER, BTN_PRIMARY, BTN_SECONDARY, BTN_SECONDARY_LG, FIELD_LABEL, TEXT_INPUT } from "@/components/ui/styles";
 
 interface SourceRow {
@@ -300,7 +302,8 @@ function HealthDashboard({ sources, logs, onRefresh }: { sources: SourceRow[]; l
   const [expandedSource, setExpandedSource] = useState<string | null>(null);
   const [hSortField, setHSortField] = useState<SortField>("last_fetch");
   const [hSortDir, setHSortDir] = useState<SortDir>("asc");
-  const activeSources = sources.filter((s) => s.active);
+  // Sources made for stories added by link have no feed, so no health.
+  const activeSources = sources.filter((s) => s.active && !isHandSource(s.feed_url));
   const totalArticles = sources.reduce((sum, s) => sum + s.article_count, 0);
 
   const healthy = activeSources.filter((s) => {
@@ -380,7 +383,7 @@ function HealthDashboard({ sources, logs, onRefresh }: { sources: SourceRow[]; l
       {/* Summary */}
       <AdminCard title="Summary">
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-          <Stat label="Sources" value={activeSources.length} sub={`${sources.length - activeSources.length} disabled`} />
+          <Stat label="Sources" value={activeSources.length} sub={`${sources.filter((s) => !s.active).length} disabled`} />
           <Stat label="Articles" value={totalArticles.toLocaleString()} />
           <Stat label="Healthy" value={healthy.length} tone="text-ast-mint" sub={`fetched <${HEALTHY_HOURS}h ago`} />
           <Stat
@@ -1970,6 +1973,8 @@ function PipelineDashboard({ onOpenEntities }: { onOpenEntities: () => void }) {
         </div>
       )}
 
+      <AddStoryForm onAdded={fetchStats} />
+
       {/* Manual digest trigger — sends one test email to the calling admin */}
       <DigestTestButton />
 
@@ -2607,12 +2612,13 @@ function SourceTableRow({
   onRefresh: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const byHand = isHandSource(source.feed_url);
 
   return (
     <li className={`px-5 py-3 grid grid-cols-[0.5rem_minmax(0,1fr)] ${SOURCE_GRID} gap-x-3 gap-y-2 items-center hover:bg-ast-bg/40 transition-colors`}>
       <span
-        className={`w-2 h-2 rounded-full ${healthDot(source.last_fetched_at)}`}
-        title={healthTooltip(source.last_fetched_at)}
+        className={`w-2 h-2 rounded-full ${byHand ? "bg-ast-border" : healthDot(source.last_fetched_at)}`}
+        title={byHand ? "No feed: stories are added by link" : healthTooltip(source.last_fetched_at)}
       />
 
       <div className="min-w-0">
@@ -2622,17 +2628,19 @@ function SourceTableRow({
             <OnOffBadge active={source.active} />
           </span>
         </div>
-        <div className="truncate text-[11px] text-ast-muted">{source.feed_url}</div>
+        <div className="truncate text-[11px] text-ast-muted">{byHand ? "Stories added by link" : source.feed_url}</div>
         <p className="sm:hidden mt-1 text-[11px] text-ast-muted tabular-nums">
-          {source.source_type} · {source.article_count.toLocaleString()} articles · fetched{" "}
-          <span className={healthColor(source.last_fetched_at)}>{timeAgo(source.last_fetched_at)}</span>
+          {source.source_type} · {source.article_count.toLocaleString()} articles
+          {!byHand && (
+            <> · fetched <span className={healthColor(source.last_fetched_at)}>{timeAgo(source.last_fetched_at)}</span></>
+          )}
         </p>
       </div>
 
       <span className="hidden sm:block truncate text-[11px] text-ast-muted">{source.source_type}</span>
       <span className="hidden sm:block text-right text-xs text-ast-text tabular-nums">{source.article_count.toLocaleString()}</span>
-      <span className={`hidden sm:block text-right text-xs ${healthColor(source.last_fetched_at)}`}>
-        {timeAgo(source.last_fetched_at)}
+      <span className={`hidden sm:block text-right text-xs ${byHand ? "text-ast-muted" : healthColor(source.last_fetched_at)}`}>
+        {byHand ? "—" : timeAgo(source.last_fetched_at)}
       </span>
       <span className="hidden sm:block text-right text-[11px] text-ast-muted">
         {source.latest_article_at ? timeAgo(source.latest_article_at) : "—"}
@@ -2642,7 +2650,7 @@ function SourceTableRow({
       </span>
 
       <div className="col-start-2 sm:col-start-auto flex flex-wrap items-center gap-1.5 sm:justify-end">
-        <FetchButton sourceId={source.id} onDone={onRefresh} />
+        {!byHand && <FetchButton sourceId={source.id} onDone={onRefresh} />}
         <button type="button" onClick={onToggle} className={BTN_SECONDARY}>
           {source.active ? "Disable" : "Enable"}
         </button>

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { requireAdmin } from "@/lib/admin-auth";
+import { isHandSource } from "@/lib/story-link";
 
 function getSupabase() {
   return createClient(
@@ -22,14 +23,17 @@ export async function GET() {
   const supabase = getSupabase();
 
   // Get all active sources with health info
-  const { data: sources, error: srcErr } = await supabase
+  const { data: activeSources, error: srcErr } = await supabase
     .from("sources")
-    .select("id, name, active, last_fetched_at, last_error, consecutive_errors, last_success_at")
+    .select("id, name, feed_url, active, last_fetched_at, last_error, consecutive_errors, last_success_at")
     .eq("active", true);
 
   if (srcErr) {
     return NextResponse.json({ error: isAdmin ? srcErr.message : "health check failed" }, { status: 500 });
   }
+
+  // Sources made for stories added by link have no feed to go stale.
+  const sources = (activeSources || []).filter((s) => !isHandSource(s.feed_url));
 
   // Get last 24h of ingestion logs
   const oneDayAgo = new Date(Date.now() - 24 * 3600000).toISOString();
