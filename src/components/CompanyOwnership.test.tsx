@@ -62,7 +62,6 @@ describe("drawer subsidiary note", () => {
     ticker: null,
     exchange: null,
     is_public: false,
-    description: null,
     ir_url: null,
     sec_url: null,
     segment: null,

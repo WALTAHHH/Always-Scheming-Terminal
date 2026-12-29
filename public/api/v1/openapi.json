@@ -1845,12 +1845,6 @@
               "null"
             ]
           },
-          "description": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "ir_url": {
             "type": [
               "string",
@@ -1899,7 +1893,6 @@
           "ticker",
           "exchange",
           "is_public",
-          "description",
           "ir_url",
           "sec_url",
           "segment",

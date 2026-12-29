@@ -963,11 +963,8 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
                 <span className="text-ast-muted text-sm">via {parent.entity.canonical_name} · {companyData.ticker}</span>
               )}
             </div>
-            {companyData?.description && (
-              <p className="text-xs text-ast-muted mt-1 line-clamp-2 max-w-prose" data-testid="drawer-description">
-                {companyData.description}
-                {companyData.segment && <span className="text-ast-muted/70"> · {companyData.segment}</span>}
-              </p>
+            {companyData?.segment && (
+              <p className="text-xs text-ast-muted mt-1" data-testid="drawer-segment">{companyData.segment}</p>
             )}
             {companyData && (
               <CompanyOwnership owners={companyData.owners} holdings={companyData.holdings} onOpen={openCompanyDrawer} />
@@ -1190,9 +1187,6 @@ export function DrawerContent({ companyName, companyData, resolving = false, onC
               {!resolving && !companyData && <p className="text-sm text-ast-muted">Couldn&apos;t load a page for &quot;{companyName}&quot;.</p>}
               {companyData && !listed && (
                 <div className="space-y-2" data-testid="drawer-unlisted">
-                  {companyData.segment && !companyData.description && (
-                    <div className="text-ast-muted text-xs uppercase tracking-wide">{companyData.segment}</div>
-                  )}
                   {parent ? (
                     <div className="text-sm text-ast-text">
                       Subsidiary of{" "}

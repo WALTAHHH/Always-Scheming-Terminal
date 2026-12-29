@@ -18,7 +18,6 @@ const entity: EntityData = {
   ticker: null,
   exchange: null,
   is_public: false,
-  description: null,
   ir_url: null,
   sec_url: null,
   segment: null,
@@ -41,6 +40,22 @@ const listedEntity: EntityData = {
   exchange: "NASDAQ",
   is_public: true,
 };
+
+describe("CompanyDrawer header line (decision 065)", () => {
+  it("shows the segment, for listed and private companies alike", () => {
+    for (const e of [listedEntity, entity]) {
+      const html = render({ ...e, segment: "Major Asian Publishers" });
+      expect(html.match(/Major Asian Publishers/g)).toHaveLength(1);
+      expect(html).toContain('data-testid="drawer-segment"');
+    }
+  });
+
+  it("never shows a stored description, and has no empty line without a segment", () => {
+    const html = render({ ...listedEntity, description: "sold western studios" } as EntityData);
+    expect(html).not.toContain("sold western studios");
+    expect(html).not.toContain("drawer-segment");
+  });
+});
 
 describe("CompanyDrawer watch star (spec §5.1)", () => {
   it("renders the watch star in the header when the entity id is known", () => {
