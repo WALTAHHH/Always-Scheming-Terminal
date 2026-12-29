@@ -7,6 +7,7 @@ config({ path: ".env.local" });
 
 import { createClient } from "@supabase/supabase-js";
 import { tagItem, tagItemWithAI } from "../src/lib/tagger";
+import { getActiveTaxonomy } from "../src/lib/custom-tags";
 
 async function main() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -26,13 +27,14 @@ async function main() {
 
   console.log(`⚡ Tagging ${items.length} items...\n`);
 
+  const custom = await getActiveTaxonomy(supabase);
   let tagged = 0;
   let tagCount = 0;
 
   for (const item of items) {
     const sourceType = (item as any).sources?.source_type || "news";
-    const ruleTags = tagItem(item.title, item.body, sourceType);
-    const aiTags = await tagItemWithAI(item.title, item.body);
+    const ruleTags = tagItem(item.title, item.body, sourceType, custom);
+    const aiTags = await tagItemWithAI(item.title, item.body, custom);
 
     const allTags = {
       category: ruleTags.category,

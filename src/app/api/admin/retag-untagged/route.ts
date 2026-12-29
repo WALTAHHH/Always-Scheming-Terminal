@@ -2,6 +2,7 @@ import { requireAdmin } from '@/lib/admin-auth'
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { tagItemWithAI } from '@/lib/tagger'
+import { getActiveTaxonomy } from '@/lib/custom-tags'
 import { hasValidCronSecret, chainDepth, chainHeaders, shouldChain } from '@/lib/cron-auth'
 
 export const runtime = 'nodejs'
@@ -52,9 +53,10 @@ export async function POST(req: Request) {
   let gainedCompany = 0
   let errors = 0
 
+  const custom = await getActiveTaxonomy(supabase)
   for (const item of untagged) {
     try {
-      const aiTags = await tagItemWithAI(item.title, item.body)
+      const aiTags = await tagItemWithAI(item.title, item.body, custom)
 
       // Merge AI tags with existing tags (same pattern as applyAITagsAsync)
       const currentTags = item.tags as {

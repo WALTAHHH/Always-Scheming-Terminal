@@ -10,6 +10,7 @@ config({ path: ".env.local" });
 
 import { createClient } from "@supabase/supabase-js";
 import { tagItem, tagItemWithAI } from "../src/lib/tagger";
+import { getActiveTaxonomy } from "../src/lib/custom-tags";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -24,6 +25,7 @@ async function backfill() {
   let total = 0;
   let tagged = 0;
   let aiCalls = 0;
+  const custom = await getActiveTaxonomy(supabase);
 
   console.log("Starting company backfill...\n");
 
@@ -49,7 +51,7 @@ async function backfill() {
       // If rule-based matching found no companies, try AI
       let finalCompanies = result.company;
       if (result.company.length === 0) {
-        const aiResult = await tagItemWithAI(item.title, item.body);
+        const aiResult = await tagItemWithAI(item.title, item.body, custom);
         finalCompanies = aiResult.company;
         aiCalls++;
         

@@ -29,6 +29,7 @@ vi.mock("@/lib/ingest", () => ({
   ingestOne: (id: string) => mocks.ingestOne(id),
 }));
 vi.mock("@/lib/tagger", () => ({ tagItemWithAI: () => mocks.tagItemWithAI() }));
+vi.mock("@/lib/custom-tags", () => ({ getActiveTaxonomy: async () => ({ themes: {}, categories: {} }) }));
 vi.mock("@/lib/alerts", () => ({
   fanOutAlerts: () => mocks.fanOutAlerts(),
   sendWeeklyDigests: () => mocks.sendWeeklyDigests(),
