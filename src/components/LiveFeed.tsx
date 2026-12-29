@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { FeedItem } from "@/lib/database.types";
 import { Feed, matchesFilter, parseFiltersFromParams } from "./Feed";
 import type { FilterState } from "./FilterBar";
@@ -11,6 +11,9 @@ import { CompanyTray } from "./CompanyTray";
 import { CompanyDrawerPortal } from "./CompanyDrawer";
 import { groupByStory } from "@/lib/cluster";
 import { MobileSwipeView } from "./MobileSwipeView";
+import { GuidedTour } from "./GuidedTour";
+import { track } from "@/lib/analytics";
+import { DESKTOP_STEPS, PHONE_STEPS, markTourSeen, tourSeen, type TourEnd } from "@/lib/tour";
 import {
   type PanelSide,
   DEFAULT_PANEL_SIDE,
@@ -32,6 +35,9 @@ interface LiveFeedProps {
   /** Built-in tag names the filter should not list (renamed or turned off in Admin > Tags). */
   hiddenTags?: { theme: string[]; category: string[] };
 }
+
+/** The page gets a moment to draw before the first-visit tour greys it out. */
+export const TOUR_DELAY_MS = 600;
 
 const POLL_INTERVAL = 60_000;
 const PAGE_SIZE = 50;
@@ -197,7 +203,11 @@ export function LiveFeed({ initialItems, initialHasMore, sources, hiddenTags }: 
   // Desktop layout: 'split' (default) or 'feed'. Panes are derived from this
   // single source of truth.
   const [layout, setLayout] = useState<LayoutMode>(requestedView ?? DEFAULT_LAYOUT);
-  const { feed: showFeed, signal: showSignal } = layoutToPanels(layout);
+  // First-visit tour (decision 066): the open step, or null when it is closed.
+  const [tourStep, setTourStep] = useState<number | null>(null);
+  const touring = tourStep !== null;
+  // The tour shows both columns, whatever the saved layout hides.
+  const { feed: showFeed, signal: showSignal } = layoutToPanels(touring ? "split" : layout);
   // Which side the feed is on. The saved split width is the left column's
   // width, whichever column that is.
   const [side, setSide] = useState<PanelSide>(DEFAULT_PANEL_SIDE);
@@ -241,6 +251,47 @@ export function LiveFeed({ initialItems, initialHasMore, sources, hiddenTags }: 
       })
     );
   }, [requestedView]);
+
+  // Open the tour on a first plain visit. A link that asks for something (a
+  // company, a filter) is left alone, and the tour waits for the next visit.
+  const router = useRouter();
+  const pathname = usePathname();
+  useEffect(() => {
+    if (searchParams.toString() !== "" || tourSeen()) return;
+    const timer = setTimeout(() => setTourStep((step) => step ?? 0), TOUR_DELAY_MS);
+    return () => clearTimeout(timer);
+    // Read once on mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // The account menu's "Take the tour" is a link to `/?tour=1`, dropped from
+  // the URL once read so a reload does not start it again.
+  const tourAsked = searchParams.get("tour") === "1";
+  useEffect(() => {
+    if (!tourAsked) return;
+    setTourStep(0);
+    const rest = new URLSearchParams(searchParams.toString());
+    rest.delete("tour");
+    const qs = rest.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tourAsked]);
+
+  const tourSteps = isMobile ? PHONE_STEPS : DESKTOP_STEPS;
+  // Phones: the tab the tour is on, then the one it leaves open.
+  const [tabAfterTour, setTabAfterTour] = useState<string | null>(null);
+  const endTour = useCallback(
+    (how: TourEnd) => {
+      markTourSeen();
+      track("tour_closed", { how, step: (tourStep ?? 0) + 1 });
+      setTabAfterTour(how === "markets" ? "companies" : "signal");
+      setTourStep(null);
+      if (how === "markets" && !isMobile) router.push("/companies");
+    },
+    [tourStep, isMobile, router]
+  );
+  const tour = tourStep !== null && (
+    <GuidedTour steps={tourSteps} index={tourStep} onStep={setTourStep} onEnd={endTour} />
+  );
 
   // Horizontal drag (left/right split)
   const handleMouseDownH = useCallback((e: React.MouseEvent) => {
@@ -601,8 +652,13 @@ export function LiveFeed({ initialItems, initialHasMore, sources, hiddenTags }: 
             Safe-area inset is owned here so the bottom bar extends to the screen
             edge on devices with a home indicator — no dead strip. */}
         <div className="flex-1 min-h-0 bg-ast-surface pb-[env(safe-area-inset-bottom)]">
-          <MobileSwipeView panels={mobilePanels} initialIndex={0} />
+          <MobileSwipeView
+            panels={mobilePanels}
+            initialIndex={0}
+            showId={tourStep !== null ? tourSteps[tourStep].tab : tabAfterTour}
+          />
         </div>
+        {tour}
         <CompanyDrawerPortal />
       </>
     );
@@ -623,6 +679,7 @@ export function LiveFeed({ initialItems, initialHasMore, sources, hiddenTags }: 
           <div
             className="overflow-y-auto"
             data-testid="feed-column"
+            data-tour="feed"
             style={{ width: `${feedWidth}%`, order: feedOrder }}
           >
             <Feed
@@ -663,6 +720,7 @@ export function LiveFeed({ initialItems, initialHasMore, sources, hiddenTags }: 
             ref={rightPaneRef}
             className="flex flex-col"
             data-testid="signals-column"
+            data-tour="signals"
             style={{ width: `${signalWidth}%`, order: signalOrder }}
           >
             <div
@@ -718,6 +776,7 @@ export function LiveFeed({ initialItems, initialHasMore, sources, hiddenTags }: 
         </div>
       </div>
       
+      {tour}
       <CompanyDrawerPortal />
 
     </>

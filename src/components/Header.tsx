@@ -262,6 +262,7 @@ export function Header() {
             )}
             <a
               href="/companies"
+              data-tour="markets"
               className="text-ast-muted hover:text-ast-mint text-xs transition-colors flex items-center gap-1"
               title="Markets"
               aria-label="Markets"

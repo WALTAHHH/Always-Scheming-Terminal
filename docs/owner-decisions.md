@@ -56,3 +56,4 @@ Append-only. One dated line per decision, newest last.
 2026-12-28  Tags that overlap are combined: any tag can be folded into another on Admin > Tags, starting with ai-game-creation into ai-dev-tools. Keeping the name ai-dev-tools is a default Claude took; easy to undo, by renaming. See decisions/063.  (answered; name defaulted)
 2026-12-29  Admins can add a story by dropping in its link. See decisions/064.  (answered)
 2026-12-29  The Company filter opens with M instead of C, and no shortcut fires while Ctrl, Cmd or Alt is held, so copy and save work. M is a default Claude picked; easy to undo.  (answered; key defaulted)
+2026-12-29  New people get a three-step guided tour of the home page, with a skip, instead of a "follow companies" strip. A Markets page tour may come later. Showing it once to existing accounts too is a default Claude took; easy to undo. See decisions/066.  (answered; audience defaulted)

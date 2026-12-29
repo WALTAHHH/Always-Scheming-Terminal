@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, ReactNode } from "react";
+import { useEffect, useState, ReactNode } from "react";
 import { useSwipeable } from "react-swipeable";
 
 interface Panel {
@@ -13,12 +13,21 @@ interface Panel {
 interface MobileSwipeViewProps {
   panels: Panel[];
   initialIndex?: number;
+  /** Moves to this panel whenever it changes (the first-visit tour uses it). */
+  showId?: string | null;
 }
 
-export function MobileSwipeView({ panels, initialIndex = 0 }: MobileSwipeViewProps) {
+export function MobileSwipeView({ panels, initialIndex = 0, showId = null }: MobileSwipeViewProps) {
   const [activeIndex, setActiveIndex] = useState(initialIndex);
   const [offsetX, setOffsetX] = useState(0);
   const [isSwiping, setIsSwiping] = useState(false);
+
+  useEffect(() => {
+    const at = panels.findIndex((panel) => panel.id === showId);
+    if (at !== -1) setActiveIndex(at);
+    // Only a new `showId` moves the view; `panels` changes with every poll.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showId]);
 
   const handlers = useSwipeable({
     onSwiping: (e) => {
@@ -66,6 +75,7 @@ export function MobileSwipeView({ panels, initialIndex = 0 }: MobileSwipeViewPro
           <button
             key={panel.id}
             onClick={() => setActiveIndex(idx)}
+            data-tour={`tab-${panel.id}`}
             className={`flex-1 py-2 text-xs font-medium transition-colors border-b-2 ${
               idx === activeIndex
                 ? `border-current text-${panel.color}`
@@ -79,7 +89,7 @@ export function MobileSwipeView({ panels, initialIndex = 0 }: MobileSwipeViewPro
       </div>
 
       {/* Swipeable content area */}
-      <div {...handlers} className="flex-1 overflow-hidden relative">
+      <div {...handlers} data-tour="panel" className="flex-1 overflow-hidden relative">
         <div
           className="absolute inset-0 flex transition-transform"
           style={{
