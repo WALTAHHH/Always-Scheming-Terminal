@@ -10,15 +10,23 @@ import { aiTagItems, sweepUntaggedItems } from "./ai-tagging";
 import { getActiveTaxonomy } from "./custom-tags";
 import { feedItemExcerpt, fillMissingBodies } from "./feed-text";
 import { cleanTitle, rawTitlesByExternalId } from "./title-clean";
+import { isGzipParseError, readFeedText } from "./feed-gzip";
 import { isRecentEnough, keepForSource } from "./source-filters";
 import { HAND_PREFIX, isHandSource, storyUrlKey } from "./story-link";
 
-const parser = new Parser({
-  timeout: 8000, // Reduced from 15s for faster failure on stale feeds
-  headers: {
-    "User-Agent": "AlwaysSchemingTerminal/1.0",
-  },
-});
+const FEED_TIMEOUT_MS = 8000; // Reduced from 15s for faster failure on stale feeds
+const FEED_HEADERS = { "User-Agent": "AlwaysSchemingTerminal/1.0" };
+
+const parser = new Parser({ timeout: FEED_TIMEOUT_MS, headers: FEED_HEADERS });
+
+async function parseFeed(url: string): Promise<Parser.Output<Record<string, unknown>>> {
+  try {
+    return await parser.parseURL(url);
+  } catch (err) {
+    if (!isGzipParseError(err)) throw err;
+    return await parser.parseString(await readFeedText(url, FEED_HEADERS, FEED_TIMEOUT_MS));
+  }
+}
 
 /**
  * Fetch RSS with exponential backoff retry.
@@ -28,7 +36,7 @@ async function fetchWithRetry(url: string, maxRetries = 2): Promise<Parser.Outpu
   let lastError: Error | null = null;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
-      return await parser.parseURL(url);
+      return await parseFeed(url);
     } catch (err) {
       lastError = err instanceof Error ? err : new Error(String(err));
       if (attempt < maxRetries) {
