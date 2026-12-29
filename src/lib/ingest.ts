@@ -115,7 +115,9 @@ async function ingestSource(source: SourceRow, aiDeadline: number): Promise<Inge
     result.fetched = feed.items?.length ?? 0;
 
     if (!feed.items?.length) {
-      // Successful fetch but empty feed — still counts as success
+      // Successful fetch but empty feed — still counts as success, and as a
+      // fetch: arXiv's feeds are empty on days it announces nothing.
+      await markFetched(supabase, source.id);
       await logIngestion(supabase, source.id, result, startTime, true);
       await updateSourceHealth(supabase, source.id, null);
       return result;
@@ -404,11 +406,7 @@ async function ingestSource(source: SourceRow, aiDeadline: number): Promise<Inge
       );
     }
 
-    // Update last_fetched_at
-    await supabase
-      .from("sources")
-      .update({ last_fetched_at: new Date().toISOString() })
-      .eq("id", source.id);
+    await markFetched(supabase, source.id);
 
     const success = result.errors.length === 0;
     await logIngestion(supabase, source.id, result, startTime, success);
@@ -421,6 +419,14 @@ async function ingestSource(source: SourceRow, aiDeadline: number): Promise<Inge
   }
 
   return result;
+}
+
+/** Record that the feed was read, whether or not it had items. Health checks read this. */
+async function markFetched(supabase: ReturnType<typeof getSupabase>, sourceId: string) {
+  await supabase
+    .from("sources")
+    .update({ last_fetched_at: new Date().toISOString() })
+    .eq("id", sourceId);
 }
 
 /**
