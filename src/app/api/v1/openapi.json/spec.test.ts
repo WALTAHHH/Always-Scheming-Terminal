@@ -52,9 +52,19 @@ describe("OpenAPI spec", () => {
     expect(inSpec.sort()).toEqual(inCode.filter((r) => !appOnly.includes(r.path)).map((r) => r.op).sort());
   });
 
+  it("does not hand out hand-written company descriptions (decision 065)", () => {
+    expect(spec.components.schemas.Entity.properties.description).toBeUndefined();
+    for (const f of ["src/app/api/v1/entities/route.ts", "src/lib/company-lookup.ts"]) {
+      const selects = readFileSync(f, "utf-8").split("\n").filter((l) => l.includes("canonical_name, entity_type"));
+      expect(selects.length, f).toBeGreaterThan(0);
+      for (const l of selects) expect(l, f).not.toMatch(/\bdescription\b/);
+    }
+  });
+
   it("describes what the live API sends", () => {
     // Answers saved from production on 2026-12-24, article text shortened.
-    // The entities were saved again on 2026-12-26.
+    // The entities were saved again on 2026-12-26, less the description removed
+    // from the answers on 2026-12-29 (decision 065).
     for (const [name, rows] of Object.entries(liveSample)) {
       expect(rows.length).toBeGreaterThan(0);
       for (const row of rows) expect(differences(spec, name, row)).toEqual([]);

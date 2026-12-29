@@ -32,7 +32,7 @@ export const MCP_TOOLS = {
     summary:
       "One gaming company's profile, known owners and holdings, and recent signals in one call",
     detail:
-      ". The profile has ticker, exchange, segment, description, aliases and, for listed companies, the market cap in billions of USD with the time it was read (market_cap_as_of, refreshed daily). Ownership can be incomplete. Recent signals can be months old: recent_signals_published gives the oldest and newest date among them, or null when there are none. News stories are not included: call ast_get_items for those. Accepts a name, alias or ticker.",
+      ". The profile has ticker, exchange, segment, aliases and, for listed companies, the market cap in billions of USD with the time it was read (market_cap_as_of, refreshed daily). Ownership can be incomplete. Recent signals can be months old: recent_signals_published gives the oldest and newest date among them, or null when there are none. News stories are not included: call ast_get_items for those. Accepts a name, alias or ticker.",
   },
   ast_get_signals: {
     title: "Investment signals",
