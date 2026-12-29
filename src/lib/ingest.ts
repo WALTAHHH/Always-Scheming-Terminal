@@ -12,6 +12,7 @@ import { feedItemExcerpt, fillMissingBodies } from "./feed-text";
 import { cleanTitle, rawTitlesByExternalId } from "./title-clean";
 import { isGzipParseError, readFeedText } from "./feed-gzip";
 import { isRecentEnough, keepForSource } from "./source-filters";
+import { HAND_PREFIX, isHandSource, storyUrlKey } from "./story-link";
 
 const FEED_TIMEOUT_MS = 8000; // Reduced from 15s for faster failure on stale feeds
 const FEED_HEADERS = { "User-Agent": "AlwaysSchemingTerminal/1.0" };
@@ -182,6 +183,11 @@ async function ingestSource(source: SourceRow, aiDeadline: number): Promise<Inge
 
     result.filtered = rows.length - filteredRows.length;
 
+    // A story added by link may turn up in its feed later. Keep the first copy.
+    const handAdded = await handAddedKeys(supabase, source.id);
+    const newRows =
+      handAdded.size === 0 ? filteredRows : filteredRows.filter((row) => !handAdded.has(storyUrlKey(row.url) ?? ""));
+
     // Rule tags read the feed's own title: suffixes such as "| Opinion" are
     // cut from the stored title but still say what kind of piece it is.
     const rawTitleByExternalId = rawTitlesByExternalId(feed.items);
@@ -189,7 +195,7 @@ async function ingestSource(source: SourceRow, aiDeadline: number): Promise<Inge
     // Upsert — on conflict (source_id, external_id) do nothing
     const { data, error } = await supabase
       .from("content")
-      .upsert(filteredRows, { onConflict: "source_id,external_id", ignoreDuplicates: true })
+      .upsert(newRows, { onConflict: "source_id,external_id", ignoreDuplicates: true })
       .select("id, title, body, external_id");
 
     if (error) {
@@ -197,206 +203,7 @@ async function ingestSource(source: SourceRow, aiDeadline: number): Promise<Inge
     } else {
       result.inserted = data?.length ?? 0;
 
-      // Tag newly inserted items (rule-based only, AI tags applied async)
-      if (data?.length) {
-        // Step 1: Apply rule-based tags immediately (no AI blocking)
-        // Admin > Tags changes: built-in tags renamed or turned off (decision 043).
-        const ruleTaxonomy = await getActiveTaxonomy(supabase);
-        const itemsWithRuleTags = data.map((item: { id: string; title: string; body: string | null; external_id: string }) => {
-          const tagTitle = rawTitleByExternalId.get(item.external_id) || item.title;
-          const ruleTags = tagItem(tagTitle, item.body, source.source_type, ruleTaxonomy);
-          return {
-            id: item.id,
-            title: item.title,
-            body: item.body,
-            tags: {
-              category: ruleTags.category,
-              platform: ruleTags.platform,
-              theme: ruleTags.theme,
-              company: ruleTags.company,
-            },
-          };
-        });
-
-        // Step 2: Batch update items.tags with rule-based tags (parallel DB writes)
-        await Promise.all(
-          itemsWithRuleTags.map((item: typeof itemsWithRuleTags[0]) =>
-            supabase.from("content").update({ tags: item.tags }).eq("id", item.id)
-          )
-        );
-
-        // Step 2b: Embed new items so ast_brief's vector search can find them.
-        // Awaited: Vercel stops work left running after the response.
-        await embedContentRows(supabase, data);
-
-        // Step 3: Collect all content_tags rows for single batch upsert
-        const allTagRows: { content_id: string; dimension: string; value: string; manual: boolean }[] = [];
-        for (const item of itemsWithRuleTags) {
-          for (const [dimension, values] of Object.entries(item.tags) as [string, string[]][]) {
-            for (const value of values) {
-              allTagRows.push({ content_id: item.id, dimension, value, manual: false });
-            }
-          }
-        }
-        if (allTagRows.length > 0) {
-          const { error: tagError } = await supabase
-            .from("content_tags")
-            .upsert(allTagRows, { onConflict: "content_id,dimension,value", ignoreDuplicates: true });
-          if (tagError) {
-            console.error("[ingest] Failed to upsert rule-based content_tags batch:", { error: tagError });
-          }
-        }
-
-        // Step 4: Entity resolution + signal extraction (uses rule-based tags)
-        for (const item of itemsWithRuleTags) {
-          const { id, tags } = item;
-          try {
-            const itemData = data.find((d: { id: string }) => d.id === id);
-            if (!itemData) continue;
-
-            // Compute importance score
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const score = scoreItem({
-                title: item.title,
-                body: item.body,
-                tags,
-                sources: { name: source.name, url: source.url, source_type: source.source_type }
-            } as any);
-            await supabase.from('content').update({ importance_score: score }).eq('id', id);
-
-            const text = `${itemData.title} ${itemData.body || ""}`;
-            
-            // Resolve entities two ways:
-            // 1. Direct lookup: match tagger-written company tag values against entity_aliases by name
-            //    (handles cases like "Blizzard" tagged by tagger but alias is "Activision Blizzard")
-            // 2. Text scan: find additional entities mentioned in the article text
-            const companyTagValues = ((tags as Record<string, string[]>).company || []);
-            const [directEntities, textEntities] = await Promise.all([
-              resolveCompanyNamesToEntityIds(companyTagValues),
-              resolveEntitiesFromText(text),
-            ]);
-
-            // Build merged set of resolved entities
-            const resolvedEntityMap = new Map<string, { entity_id: string; canonical_name: string; entity_type: string }>();
-            for (const textEntity of textEntities) {
-              resolvedEntityMap.set(textEntity.entity_id, textEntity);
-            }
-
-            // Direct: update existing content_tags rows that have entity_id = null
-            for (const [tagValue, entityId] of directEntities) {
-              const { error: directError } = await supabase
-                .from("content_tags")
-                .update({ entity_id: entityId })
-                .eq("content_id", id)
-                .eq("dimension", "company")
-                .eq("value", tagValue)
-                .is("entity_id", null);
-              if (directError) {
-                console.error(`[ingest] Failed to update entity_id for tag "${tagValue}":`, { error: directError });
-              }
-            }
-
-            const resolvedEntities = [...resolvedEntityMap.values()];
-            const hasResolvedEntity = directEntities.size > 0 || resolvedEntities.length > 0;
-
-            // Text-scan: upsert new rows for entities found in text but not already tagged
-            for (const entity of resolvedEntities) {
-              const { error: entityError } = await supabase
-                .from("content_tags")
-                .upsert({
-                  content_id: id,
-                  dimension: "company",
-                  value: entity.canonical_name,
-                  entity_id: entity.entity_id,
-                  manual: false,
-                }, { onConflict: "content_id,dimension,value", ignoreDuplicates: false });
-              if (entityError) {
-                console.error(`[ingest] Failed to upsert entity-resolved tag for ${id}:`, { error: entityError });
-              }
-            }
-
-            // Also update content.tags JSONB so chips appear in UI
-            if (resolvedEntities.length > 0) {
-              const resolvedCompanyNames = resolvedEntities
-                .filter(e => e.entity_type === 'company')
-                .map(e => e.canonical_name);
-              
-              if (resolvedCompanyNames.length > 0) {
-                const currentTags = tags as Record<string, string[]>;
-                const mergedCompanies = [...new Set([
-                  ...(currentTags.company || []),
-                  ...resolvedCompanyNames
-                ])];
-                await supabase
-                  .from('content')
-                  .update({ tags: { ...currentTags, company: mergedCompanies } })
-                  .eq('id', id);
-              }
-            }
-
-            // Try signal extraction (non-blocking, errors logged internally)
-            const itemForSignal = {
-              id,
-              title: item.title,
-              body: item.body,
-              tags,
-              sources: { source_type: source.source_type },
-            };
-
-            const signalCompanies = await extractSignal({
-              supabase,
-              item: itemForSignal,
-              hasResolvedEntity,
-              deadline: aiDeadline - TIME_KEPT_FOR_TAGGING_MS,
-            });
-
-            // Resolve signal company names and update content_tags
-            if (signalCompanies && signalCompanies.length > 0) {
-              const signalEntityMap = await resolveCompanyNamesToEntityIds(signalCompanies);
-              for (const [name, entityId] of signalEntityMap) {
-                await supabase.from("content_tags").upsert({
-                  content_id: id,
-                  dimension: "company",
-                  value: name,
-                  entity_id: entityId,
-                  manual: false,
-                }, { onConflict: "content_id,dimension,value", ignoreDuplicates: false });
-              }
-              // Also update content.tags JSONB if new companies were resolved
-              if (signalEntityMap.size > 0) {
-                const currentTags = tags as Record<string, string[]>;
-                const merged = [...new Set([...(currentTags.company || []), ...signalCompanies])];
-                await supabase.from("content").update({ tags: { ...currentTags, company: merged } }).eq("id", id);
-              }
-            }
-          } catch (err) {
-            // Entity resolution or signal extraction failed — log but don't break ingestion
-            console.warn(`[ingest] Entity resolution/signal extraction failed for item ${id}:`, err);
-          }
-        }
-
-        // Step 5: AI tags, awaited. (They were fire-and-forget until Dec 2026,
-        // and Vercel stops work left running after the response, so many
-        // items never got them.) The untagged sweep in ingestAll retries
-        // items that still have no tags.
-        // Admin-added tags (Admin > Tags, decision 040) join the built-in ones.
-        const custom = await getActiveTaxonomy(supabase);
-        const aiRun = await aiTagItems(supabase, itemsWithRuleTags, {
-          deadline: aiDeadline,
-          tagger: (title, body) => tagItemWithAIDetailed(title, body, custom),
-        });
-        result.aiTagFailed = aiRun.failed;
-        if (aiRun.failed > 0) {
-          result.notes = [
-            ...(result.notes ?? []),
-            `AI tagging: ${aiRun.failed} of ${aiRun.attempted} failed (${aiRun.errors.join("; ")})`,
-          ];
-        }
-        const skipped = itemsWithRuleTags.length - aiRun.attempted;
-        if (skipped > 0) {
-          result.notes = [...(result.notes ?? []), `AI tagging: ${skipped} skipped (time budget)`];
-        }
-      }
+      if (data?.length) await processNewItems(supabase, source, data, rawTitleByExternalId, aiDeadline, result);
     }
 
     if (!error) {
@@ -427,6 +234,239 @@ async function ingestSource(source: SourceRow, aiDeadline: number): Promise<Inge
   }
 
   return result;
+}
+
+interface NewItem {
+  id: string;
+  title: string;
+  body: string | null;
+  external_id: string;
+}
+
+/**
+ * Everything that happens to a row once it is stored: rule tags, embedding,
+ * companies, score, signal and AI tags. Feeds and stories added by link
+ * (add-story.ts) share it, so both are treated the same.
+ */
+export async function processNewItems(
+  supabase: ReturnType<typeof getSupabase>,
+  source: Pick<SourceRow, "name" | "url" | "source_type">,
+  data: NewItem[],
+  /** Titles before cleaning, by external_id. */
+  rawTitleByExternalId: Map<string, string>,
+  aiDeadline: number,
+  result: IngestResult
+): Promise<void> {
+  // Step 1: Apply rule-based tags immediately (no AI blocking)
+  // Admin > Tags changes: built-in tags renamed or turned off (decision 043).
+  const ruleTaxonomy = await getActiveTaxonomy(supabase);
+  const itemsWithRuleTags = data.map((item: { id: string; title: string; body: string | null; external_id: string }) => {
+    const tagTitle = rawTitleByExternalId.get(item.external_id) || item.title;
+    const ruleTags = tagItem(tagTitle, item.body, source.source_type, ruleTaxonomy);
+    return {
+      id: item.id,
+      title: item.title,
+      body: item.body,
+      tags: {
+        category: ruleTags.category,
+        platform: ruleTags.platform,
+        theme: ruleTags.theme,
+        company: ruleTags.company,
+      },
+    };
+  });
+
+  // Step 2: Batch update items.tags with rule-based tags (parallel DB writes)
+  await Promise.all(
+    itemsWithRuleTags.map((item: typeof itemsWithRuleTags[0]) =>
+      supabase.from("content").update({ tags: item.tags }).eq("id", item.id)
+    )
+  );
+
+  // Step 2b: Embed new items so ast_brief's vector search can find them.
+  // Awaited: Vercel stops work left running after the response.
+  await embedContentRows(supabase, data);
+
+  // Step 3: Collect all content_tags rows for single batch upsert
+  const allTagRows: { content_id: string; dimension: string; value: string; manual: boolean }[] = [];
+  for (const item of itemsWithRuleTags) {
+    for (const [dimension, values] of Object.entries(item.tags) as [string, string[]][]) {
+      for (const value of values) {
+        allTagRows.push({ content_id: item.id, dimension, value, manual: false });
+      }
+    }
+  }
+  if (allTagRows.length > 0) {
+    const { error: tagError } = await supabase
+      .from("content_tags")
+      .upsert(allTagRows, { onConflict: "content_id,dimension,value", ignoreDuplicates: true });
+    if (tagError) {
+      console.error("[ingest] Failed to upsert rule-based content_tags batch:", { error: tagError });
+    }
+  }
+
+  // Step 4: Entity resolution + signal extraction (uses rule-based tags)
+  for (const item of itemsWithRuleTags) {
+    const { id, tags } = item;
+    try {
+      const itemData = data.find((d: { id: string }) => d.id === id);
+      if (!itemData) continue;
+
+      // Compute importance score
+      const score = scoreItem({
+          title: item.title,
+          body: item.body,
+          tags,
+          sources: { name: source.name, url: source.url, source_type: source.source_type }
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      } as any);
+      await supabase.from('content').update({ importance_score: score }).eq('id', id);
+
+      const text = `${itemData.title} ${itemData.body || ""}`;
+      
+      // Resolve entities two ways:
+      // 1. Direct lookup: match tagger-written company tag values against entity_aliases by name
+      //    (handles cases like "Blizzard" tagged by tagger but alias is "Activision Blizzard")
+      // 2. Text scan: find additional entities mentioned in the article text
+      const companyTagValues = ((tags as Record<string, string[]>).company || []);
+      const [directEntities, textEntities] = await Promise.all([
+        resolveCompanyNamesToEntityIds(companyTagValues),
+        resolveEntitiesFromText(text),
+      ]);
+
+      // Build merged set of resolved entities
+      const resolvedEntityMap = new Map<string, { entity_id: string; canonical_name: string; entity_type: string }>();
+      for (const textEntity of textEntities) {
+        resolvedEntityMap.set(textEntity.entity_id, textEntity);
+      }
+
+      // Direct: update existing content_tags rows that have entity_id = null
+      for (const [tagValue, entityId] of directEntities) {
+        const { error: directError } = await supabase
+          .from("content_tags")
+          .update({ entity_id: entityId })
+          .eq("content_id", id)
+          .eq("dimension", "company")
+          .eq("value", tagValue)
+          .is("entity_id", null);
+        if (directError) {
+          console.error(`[ingest] Failed to update entity_id for tag "${tagValue}":`, { error: directError });
+        }
+      }
+
+      const resolvedEntities = [...resolvedEntityMap.values()];
+      const hasResolvedEntity = directEntities.size > 0 || resolvedEntities.length > 0;
+
+      // Text-scan: upsert new rows for entities found in text but not already tagged
+      for (const entity of resolvedEntities) {
+        const { error: entityError } = await supabase
+          .from("content_tags")
+          .upsert({
+            content_id: id,
+            dimension: "company",
+            value: entity.canonical_name,
+            entity_id: entity.entity_id,
+            manual: false,
+          }, { onConflict: "content_id,dimension,value", ignoreDuplicates: false });
+        if (entityError) {
+          console.error(`[ingest] Failed to upsert entity-resolved tag for ${id}:`, { error: entityError });
+        }
+      }
+
+      // Also update content.tags JSONB so chips appear in UI
+      if (resolvedEntities.length > 0) {
+        const resolvedCompanyNames = resolvedEntities
+          .filter(e => e.entity_type === 'company')
+          .map(e => e.canonical_name);
+        
+        if (resolvedCompanyNames.length > 0) {
+          const currentTags = tags as Record<string, string[]>;
+          const mergedCompanies = [...new Set([
+            ...(currentTags.company || []),
+            ...resolvedCompanyNames
+          ])];
+          await supabase
+            .from('content')
+            .update({ tags: { ...currentTags, company: mergedCompanies } })
+            .eq('id', id);
+        }
+      }
+
+      // Try signal extraction (non-blocking, errors logged internally)
+      const itemForSignal = {
+        id,
+        title: item.title,
+        body: item.body,
+        tags,
+        sources: { source_type: source.source_type },
+      };
+
+      const signalCompanies = await extractSignal({
+        supabase,
+        item: itemForSignal,
+        hasResolvedEntity,
+        deadline: aiDeadline - TIME_KEPT_FOR_TAGGING_MS,
+      });
+
+      // Resolve signal company names and update content_tags
+      if (signalCompanies && signalCompanies.length > 0) {
+        const signalEntityMap = await resolveCompanyNamesToEntityIds(signalCompanies);
+        for (const [name, entityId] of signalEntityMap) {
+          await supabase.from("content_tags").upsert({
+            content_id: id,
+            dimension: "company",
+            value: name,
+            entity_id: entityId,
+            manual: false,
+          }, { onConflict: "content_id,dimension,value", ignoreDuplicates: false });
+        }
+        // Also update content.tags JSONB if new companies were resolved
+        if (signalEntityMap.size > 0) {
+          const currentTags = tags as Record<string, string[]>;
+          const merged = [...new Set([...(currentTags.company || []), ...signalCompanies])];
+          await supabase.from("content").update({ tags: { ...currentTags, company: merged } }).eq("id", id);
+        }
+      }
+    } catch (err) {
+      // Entity resolution or signal extraction failed — log but don't break ingestion
+      console.warn(`[ingest] Entity resolution/signal extraction failed for item ${id}:`, err);
+    }
+  }
+
+  // Step 5: AI tags, awaited. (They were fire-and-forget until Dec 2026,
+  // and Vercel stops work left running after the response, so many
+  // items never got them.) The untagged sweep in ingestAll retries
+  // items that still have no tags.
+  // Admin-added tags (Admin > Tags, decision 040) join the built-in ones.
+  const custom = await getActiveTaxonomy(supabase);
+  const aiRun = await aiTagItems(supabase, itemsWithRuleTags, {
+    deadline: aiDeadline,
+    tagger: (title, body) => tagItemWithAIDetailed(title, body, custom),
+  });
+  result.aiTagFailed = aiRun.failed;
+  if (aiRun.failed > 0) {
+    result.notes = [
+      ...(result.notes ?? []),
+      `AI tagging: ${aiRun.failed} of ${aiRun.attempted} failed (${aiRun.errors.join("; ")})`,
+    ];
+  }
+  const skipped = itemsWithRuleTags.length - aiRun.attempted;
+  if (skipped > 0) {
+    result.notes = [...(result.notes ?? []), `AI tagging: ${skipped} skipped (time budget)`];
+  }
+}
+
+/** Link keys of this source's stories that were added by hand (decision 064). */
+async function handAddedKeys(supabase: ReturnType<typeof getSupabase>, sourceId: string): Promise<Set<string>> {
+  const { data, error } = await supabase
+    .from("content")
+    .select("external_id")
+    .eq("source_id", sourceId)
+    .like("external_id", `${HAND_PREFIX}%`)
+    .order("ingested_at", { ascending: false })
+    .limit(500);
+  if (error) console.warn("[ingest] Could not look up stories added by hand:", error.message);
+  return new Set(((data ?? []) as { external_id: string }[]).map((r) => r.external_id.slice(HAND_PREFIX.length)));
 }
 
 /** Record that the feed was read, whether or not it had items. Health checks read this. */
@@ -527,6 +567,10 @@ export async function ingestOne(sourceId: string): Promise<IngestResult> {
     return { source: "unknown", fetched: 0, inserted: 0, filtered: 0, errors: [`Source not found: ${sourceId}`] };
   }
 
+  if (isHandSource(source.feed_url)) {
+    return { source: source.name, fetched: 0, inserted: 0, filtered: 0, errors: ["This source has no feed: its stories are added by link"] };
+  }
+
   return ingestSource(source as SourceRow, Date.now() + ONE_SOURCE_AI_DEADLINE_MS);
 }
 
@@ -535,13 +579,14 @@ export async function ingestOne(sourceId: string): Promise<IngestResult> {
  */
 export async function ingestAll(): Promise<IngestResult[]> {
   const supabase = getSupabase();
-  const { data: sources, error } = await supabase
+  const { data: active, error } = await supabase
     .from("sources")
     .select("*")
     .eq("active", true);
 
   if (error) throw new Error(`Failed to load sources: ${error.message}`);
-  if (!sources?.length) return [];
+  const sources = ((active ?? []) as SourceRow[]).filter((s) => !isHandSource(s.feed_url));
+  if (!sources.length) return [];
 
   const startedAt = Date.now();
 

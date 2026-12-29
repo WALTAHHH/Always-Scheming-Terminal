@@ -15,6 +15,8 @@ vi.mock("@supabase/supabase-js", () => ({
             data: { id: "s1", name: "DeepMind", url: "https://deepmind.google", feed_url: mocks.feedUrl, source_type: "news" },
             error: null,
           }),
+          // Stories added by hand: none.
+          like: () => ({ order: () => ({ limit: async () => ({ data: [], error: null }) }) }),
         }),
       }),
       insert: async (row: Record<string, unknown>) => {

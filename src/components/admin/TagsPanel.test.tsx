@@ -210,6 +210,54 @@ describe("TagsPanel", () => {
     });
   });
 
+  it("folds a tag into another of the same type and sends the target's new meaning", async () => {
+    const writes = serve();
+    render(<TagsPanel />);
+    const row = (await screen.findByText("Tools for developers")).closest("li")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Fold into…" }));
+    const select = within(row).getByLabelText("Fold dev-tools into") as HTMLSelectElement;
+    // Not itself, not a turned-off tag, not a category.
+    expect([...select.options].map((o) => o.text)).toEqual(["Pick a tag", "esports", "machine-learning"]);
+    expect((within(row).getByRole("button", { name: "Fold" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(select, { target: { value: select.options[2].value } });
+    expect(within(row).getByText(/12 items move to machine-learning/)).toBeTruthy();
+    const meaning = within(row).getByLabelText(/What machine-learning means now/) as HTMLTextAreaElement;
+    expect(meaning.value).toBe("AI in games");
+    fireEvent.change(meaning, { target: { value: "AI in games and tools for developers" } });
+    fireEvent.click(within(row).getByRole("button", { name: "Fold into machine-learning" }));
+    await waitFor(() => expect(writes("POST")).toHaveLength(1));
+    expect(JSON.parse(String((writes("POST")[0][1] as RequestInit).body))).toEqual({
+      action: "fold", from: { id: "t1" }, into: { id: "b1" }, meaning: "AI in games and tools for developers",
+    });
+  });
+
+  it("offers no fold for a tag whose name code reads", async () => {
+    serve();
+    render(<TagsPanel />);
+    const earnings = (await screen.findByText("financial results")).closest("li")!;
+    expect(within(earnings).queryByRole("button", { name: "Fold into…" })).toBeNull();
+  });
+
+  it("folds a dismissed tag, and lists folded ones apart with where they went", async () => {
+    const writes = serve({ tags: [added,
+      { id: "d1", dimension: "theme", slug: "vr-games", meaning: "VR games", status: "dismissed", items: 0 },
+      { id: "d2", dimension: "theme", slug: "ai-coding", meaning: "AI coding", status: "dismissed", merged_into: "b1", items: 0 }] });
+    render(<TagsPanel />);
+    await screen.findByText("Folded into another tag (1)");
+    expect(screen.getByText("Dismissed (1)")).toBeTruthy();
+    expect(screen.getByText("ai-coding · theme · now machine-learning")).toBeTruthy();
+    const row = screen.getByText("vr-games · theme").closest("li")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Fold into…" }));
+    const select = within(row).getByLabelText("Fold vr-games into") as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: [...select.options].find((o) => o.text === "esports")!.value } });
+    fireEvent.click(within(row).getByRole("button", { name: "Fold into esports" }));
+    await waitFor(() => expect(writes("POST")).toHaveLength(1));
+    // Meaning unchanged, so it is not sent.
+    expect(JSON.parse(String((writes("POST")[0][1] as RequestInit).body))).toEqual({
+      action: "fold", from: { id: "d1" }, into: { dimension: "theme", builtin: "esports" },
+    });
+  });
+
   it("before migration 045, built-in tags show but only added tags can be edited", async () => {
     serve({ editable: false });
     render(<TagsPanel />);

@@ -1,5 +1,5 @@
 import { normalizeSlug, isCustomTagDimension, type CustomTagDimension, MEANING_MAX } from "./custom-tags-shared";
-import { AI_CATEGORY_MEANINGS, AI_THEMES, FRONTIER_THEMES, type CustomTaxonomy } from "./tagger";
+import { AI_CATEGORY_MEANINGS, AI_THEMES, BUILTIN_THEME_MEANINGS, liveMeanings, type CustomTaxonomy } from "./tagger";
 
 /**
  * "Suggest tags" in Admin > Tags (decision 040): one Gemini call reads recent
@@ -36,10 +36,10 @@ export interface TagSuggestion {
 
 /** Every theme and category the tagger can assign now, with meanings where they exist. */
 export function currentTaxonomyLines(custom: CustomTaxonomy): string {
-  const themes = AI_THEMES.map((t) => (t in FRONTIER_THEMES ? `${t} (${FRONTIER_THEMES[t]})` : t));
-  const customThemes = Object.entries(custom.themes).map(([s, m]) => `${s} (${m})`);
-  const categories = Object.entries({ ...AI_CATEGORY_MEANINGS, ...custom.categories }).map(([s, m]) => `${s} (${m})`);
-  return `Themes: ${[...themes, ...customThemes].join("; ")}\nCategories: ${categories.join("; ")}`;
+  // As an admin renamed, reworded, turned off or folded them, so the names match the tags on the items.
+  const aiThemes = Object.fromEntries(AI_THEMES.map((t) => [t, BUILTIN_THEME_MEANINGS[t]]));
+  const lines = (m: Record<string, string>) => Object.entries(m).map(([s, meaning]) => `${s} (${meaning})`).join("; ");
+  return `Themes: ${lines({ ...liveMeanings("theme", aiThemes, custom), ...custom.themes })}\nCategories: ${lines({ ...liveMeanings("category", AI_CATEGORY_MEANINGS, custom), ...custom.categories })}`;
 }
 
 function line(ref: string, item: SuggestInputItem): string {

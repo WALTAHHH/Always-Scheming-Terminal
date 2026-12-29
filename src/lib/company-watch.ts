@@ -12,6 +12,7 @@ import { isMissingTable } from "@/lib/earnings-comparisons";
 import { isMissingOwnershipTable } from "@/lib/ownership-server";
 import { displayIdForEntitySegment, entitySegmentsForUser } from "@/lib/segments";
 import { loadStorySizes, shapeSignals, SIGNAL_SELECT, type RawSignalRow } from "@/lib/signals-api";
+import { isHandSource } from "@/lib/story-link";
 
 const DAY = 86_400_000;
 /**
@@ -296,11 +297,13 @@ export async function loadWatchReport(db: Db, userId: string, days: number, now:
   const since = new Date(now - days * DAY).toISOString();
   const [watchlist, sourceRows, controls] = await Promise.all([
     db.from("watchlists").select("entity_id").eq("user_id", userId),
-    db.from("sources").select("last_success_at, consecutive_errors").eq("active", true),
+    db.from("sources").select("feed_url, last_success_at, consecutive_errors").eq("active", true),
     loadControls(db),
   ]);
   const watchedIds = rows<{ entity_id: string }>("watchlist", watchlist).map((w) => w.entity_id);
-  const sources = rows<{ last_success_at: string | null; consecutive_errors: number | null }>("sources", sourceRows);
+  // Stories added by link can have a source with no feed: nothing to check there.
+  const sources = rows<{ feed_url?: string; last_success_at: string | null; consecutive_errors: number | null }>("sources", sourceRows)
+    .filter((s) => !isHandSource(s.feed_url));
 
   const lastSuccess = Math.max(0, ...sources.map((s) => Date.parse(s.last_success_at ?? "") || 0));
   const report: WatchReport = {
