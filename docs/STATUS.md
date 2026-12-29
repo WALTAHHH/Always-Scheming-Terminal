@@ -34,7 +34,7 @@ As of 2026-12-28. Last merge to `main`: 2026-12-28 (tags can be folded into anot
 - Live on Vercel; `main` deploys to production.
 
 ## Checks
-- `npm test`: 225 Vitest files, 2,662 tests, all pass (2026-12-28).
+- `npm test`: 226 Vitest files, 2,664 tests, all pass (2026-12-29).
 - `npm run typecheck` passes.
 - `npm run build` passes with placeholder Supabase variables (68 routes); it fails with none set.
 - `npm run lint`: ESLint with Next's recommended rules (`eslint.config.mjs`, decision 013). 0 errors, 220 warnings (2026-12-25): `any` types, unused variables, and 69 from the React rules that came with Next 16 (decision 044). `npm run build` also runs it, so a lint error fails the Vercel check.
@@ -44,6 +44,7 @@ As of 2026-12-28. Last merge to `main`: 2026-12-28 (tags can be folded into anot
 - Public repo. `main` is protected by ruleset `protect-main`: PR required, Code Owner review on the paths in `.github/CODEOWNERS`, Vercel check, squash only, linear history, no bypass.
 - Cloud PRs are authored as `WALTAHHH` and cannot get Code Owner approval; code-owned changes go through `waltahhh-claude` on Matt's PC.
 - Matt runs SQL on the live database. Migration files `003` to `049`, with `011` used twice; `030` to `035` are applied live (Matt; `035` dropped `entities.parent_id` on 2026-12-16). `036` (saved filters) and `037` (`content.origin_cluster_id`) applied by Matt on 2026-12-20. `039` (connected apps), `040` (`match_content` compares every item in range) and `042` (profiles: own row only) applied by Matt on 2026-12-24. `041` (earnings drafts) applied by Matt on 2026-12-24. `044` (added tags) applied by Matt on 2026-12-24, check passed. `045` (editing built-in tags) is applied (confirmed 2026-12-26); `043` (company facts, `entities.market_cap_as_of`) applied by Matt on 2026-12-25 UTC, checks passed. `046` (the `shutdown` signal type) applied by Matt on 2026-12-26; stored closures retyped the same day. `047` (faster story search) applied by Matt on 2026-12-26, check passed (300 of 300 stories found, 34 ms a search). `048` (saved edits on earnings drafts) must run before the app that uses it. `049` (folding tags) applied by Matt on 2026-12-28, check passed. The next free number is `050`.
+- `/api/health` says degraded when an active source errored on its last fetch or has not been read for 50 hours. A feed that answers with no items counts as read: arXiv's two feeds were empty from 2026-12-26 to 2026-12-28. So a feed that stays empty for good shows only in Admin > Sources, by the date of its latest article.
 - Ingestion runs at 10:00 and 22:00 UTC and signal extraction at 11:00 and 23:00 UTC (decision 060); the market value refresh and the earnings check run once a day, at 08:10 and 08:30 UTC. On Vercel's free plan each may start any time within its hour, so jobs that depend on each other sit in separate hours: the first market value refresh (2026-12-26, all 50 listed companies updated) ran at 08:58.
 - Supabase project ref `ekynojgesnxhjtblwbyq`.
 
