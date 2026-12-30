@@ -300,18 +300,26 @@ export default function EarningsDrafts({ version }: { version: number }) {
     void load();
   }, [load, version]);
 
+  // Newest report first from the server; the draft that has waited longest goes on top.
+  const waiting = items?.filter((i) => !i.changes).reverse();
+  const published = items?.filter((i) => i.changes);
+  const list = (title: string, shown: AdminComparison[]) => (
+    <>
+      <h4 className="text-[10px] font-mono text-ast-muted uppercase tracking-wider">{title} ({shown.length})</h4>
+      <div className="divide-y divide-ast-border">
+        {shown.map((item) => (
+          <Draft key={`${item.id} ${item.publishedAt}`} item={item} onChanged={load} />
+        ))}
+      </div>
+    </>
+  );
+
   return (
     <div className="border-t border-ast-border pt-3 mt-4">
-      <h4 className="text-[10px] font-mono text-ast-muted uppercase tracking-wider">Drafts and published</h4>
-      {error && <p role="alert" className="text-[11px] mt-2 text-ast-pink">{error}</p>}
-      {items?.length === 0 && <p className="text-xs text-ast-muted mt-2">No drafts yet.</p>}
-      {!!items?.length && (
-        <div className="divide-y divide-ast-border">
-          {items.map((item) => (
-            <Draft key={`${item.id} ${item.publishedAt}`} item={item} onChanged={load} />
-          ))}
-        </div>
-      )}
+      {error && <p role="alert" className="text-[11px] mb-2 text-ast-pink">{error}</p>}
+      {waiting && list("Waiting for you", waiting)}
+      {waiting?.length === 0 && <p className="text-xs text-ast-muted mt-2">No drafts waiting.</p>}
+      {!!published?.length && <div className="mt-4">{list("Published", published)}</div>}
     </div>
   );
 }

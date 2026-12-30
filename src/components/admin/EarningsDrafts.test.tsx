@@ -143,3 +143,17 @@ it("shows why a publish failed", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Publish 1 picked" }));
   await screen.findByText("Not found");
 });
+
+it("lists waiting drafts first, the longest waiting on top, apart from published ones", async () => {
+  const done = { changes: [{ kind: "New", title: "One", before: "b", after: "a" }], publishedAt: "x" };
+  // Newest report first, as the server sends them.
+  serve([{ ...item, id: "3", ticker: "SONY" }, { ...item, id: "2", ticker: "U", ...done }, { ...item, id: "1", ticker: "SE" }]);
+  const { container } = render(<EarningsDrafts version={0} />);
+  await screen.findByText("Waiting for you (2)");
+  screen.getByText("Published (1)");
+  expect([...container.querySelectorAll("summary > span:first-child")].map((s) => s.textContent)).toEqual(["SE", "SONY", "U"]);
+  cleanup();
+  serve([]);
+  render(<EarningsDrafts version={0} />);
+  await screen.findByText("No drafts waiting.");
+});

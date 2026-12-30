@@ -16,7 +16,7 @@ const USER_AGENT = `Always Scheming Terminal ${CONTACT_EMAIL}`;
 const REQUEST_GAP_MS = 150;
 const REQUEST_TIMEOUT_MS = 20_000;
 
-/** Every full report seen is over 16,000 characters; notices and previews are shorter. */
+/** Most full reports are over 16,000 characters; notices and previews are shorter. */
 const MIN_REPORT_CHARS = 14_000;
 
 export interface Filing {
@@ -101,11 +101,14 @@ export function parseFilings(xml: string): Filing[] {
     .sort((a, b) => b.date.localeCompare(a.date));
 }
 
-/** The link to exhibit 99.1, where companies file their earnings report. */
-export function exhibitUrl(indexHtml: string): string | null {
+const EXHIBIT = /^\s*EX-99(\.0?1)?\s*$/i;
+const MAIN_DOCUMENT = /^\s*(6|8)-K\s*$/i;
+
+/** The link to a filing's document of this type: by default exhibit 99.1, where most companies file their earnings report. */
+export function documentUrl(indexHtml: string, type = EXHIBIT): string | null {
   for (const [, row] of indexHtml.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
     const cells = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => m[1]);
-    if (!/^\s*EX-99(\.0?1)?\s*$/i.test(cells[3] ?? "")) continue;
+    if (!type.test(cells[3] ?? "")) continue;
     const href = cells[2].match(/href="(\/Archives\/[^"]+\.html?)"/i)?.[1];
     if (href) return SEC + href;
   }
@@ -123,22 +126,24 @@ function quarterIndex(date: string): number {
  * "Q2 FY2027". Reports come out within three months of the quarter's end, so
  * the date settles it and the wording of the headline does not matter.
  */
-export function periodFor(date: string, yearEnd: number): string {
-  const index = quarterIndex(date) + (12 - yearEnd) / 3;
+export function periodFor(date: string, yearEnd: number, yearNamedByStart = false): string {
+  const index = quarterIndex(date) + (12 - yearEnd) / 3 - (yearNamedByStart ? 4 : 0);
   return `Q${(index % 4) + 1} ${yearEnd === 12 ? "" : "FY"}${Math.floor(index / 4)}`;
 }
 
 /** Is this the full quarterly report, not a notice or a preview? */
-function isReport(text: string): boolean {
-  return text.length >= MIN_REPORT_CHARS && text.length <= MAX_DOCUMENT_CHARS && /quarter|\b[1-4]Q\d{2}\b/i.test(text.slice(0, 1500));
+function isReport(text: string, { mainDocument, minChars = MIN_REPORT_CHARS }: FilingCompany): boolean {
+  if (text.length < minChars || text.length > MAX_DOCUMENT_CHARS) return false;
+  // A main document opens with the SEC's cover page.
+  return mainDocument ? mainDocument.test(text.slice(0, 5000)) : /quarter|\b[1-4]Q\d{2}\b/i.test(text.slice(0, 1500));
 }
 
 async function readReport(filings: Filing[], company: FilingCompany, sec: SecFetch): Promise<Report | null> {
   for (const filing of filings) {
-    const url = exhibitUrl(await sec(filing.url));
+    const url = documentUrl(await sec(filing.url), company.mainDocument ? MAIN_DOCUMENT : EXHIBIT);
     if (!url) continue;
     const text = filingText(await sec(url));
-    if (isReport(text)) return { period: periodFor(filing.date, company.yearEnd), date: filing.date, url, text };
+    if (isReport(text, company)) return { period: periodFor(filing.date, company.yearEnd, company.yearNamedByStart), date: filing.date, url, text };
   }
   return null;
 }
