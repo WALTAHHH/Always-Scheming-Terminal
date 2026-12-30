@@ -89,7 +89,7 @@ describe("checkAll", () => {
     f.listFilings.mockRejectedValueOnce(new Error("SEC 503"));
     const first = await checkAll(FILING_COMPANIES, deps());
     expect(first.map((o) => o.ticker).sort()).toEqual(FILING_COMPANIES.map((c) => c.ticker).sort());
-    expect(first.map((o) => o.status)).toEqual(["failed", "drafted", "drafted", "drafted", "drafted"]);
+    expect(first.map((o) => o.status)).toEqual(["failed", ...Array(FILING_COMPANIES.length - 1).fill("drafted")]);
     const next = await checkAll(FILING_COMPANIES, deps({ now: () => NOW + 86_400_000, deadline: NOW + 2 * 86_400_000 }));
     expect(next[0].ticker).toBe(first[1].ticker);
   });

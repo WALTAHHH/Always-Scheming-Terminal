@@ -60,3 +60,4 @@ Append-only. One dated line per decision, newest last.
 2026-12-29  New people get a three-step guided tour of the home page, with a skip, instead of a "follow companies" strip. A Markets page tour may come later. Showing it once to existing accounts too is a default Claude took; easy to undo. See decisions/066.  (answered; audience defaulted)
 2026-12-30  Trailers for films and TV are not signals. The ranking stays as it is: slower fading in This week was offered and not picked. See decisions/068.  (answered)
 2026-12-30  Every page but the home page starts with "← logo Terminal | page name", linking home, instead of Feed and Markets tabs on every page. See decisions/067.  (answered)
+2026-12-30  Earnings changes add Sea, Sony and GDEV; the other 12 US filers say too little about games. No paid drafts now: the first come with the reports due from February 2027. See decisions/069.  (answered)

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { exhibitUrl, filingText, latestReport, listFilings, parseFilings, periodFor, reportBefore, secClient } from "./earnings-filings";
+import { documentUrl, filingText, latestReport, listFilings, parseFilings, periodFor, reportBefore, secClient } from "./earnings-filings";
 import { FILING_COMPANIES } from "./filing-companies";
 
 const base = "https://www.sec.gov/Archives/edgar/data/1";
@@ -33,6 +33,12 @@ describe("periodFor", () => {
   ])("%s with a year ending in month %i is %s", (date, yearEnd, period) => {
     expect(periodFor(date, yearEnd)).toBe(period);
   });
+
+  it("names the year the way the company does", () => {
+    // Sony's year to March 2027 is its FY2026.
+    expect(periodFor("2026-11-05", 3, true)).toBe("Q2 FY2026");
+    expect(periodFor("2026-05-08", 3, true)).toBe("Q4 FY2025");
+  });
 });
 
 describe("filingText", () => {
@@ -50,8 +56,35 @@ describe("reading the SEC's pages", () => {
   });
 
   it("finds exhibit 99.1 by its type, not its description", () => {
-    expect(exhibitUrl(index("r"))).toBe(`${base}/r.htm`);
-    expect(exhibitUrl(index("r", "EX-99.2"))).toBeNull();
+    expect(documentUrl(index("r"))).toBe(`${base}/r.htm`);
+    expect(documentUrl(index("r", "EX-99.2"))).toBeNull();
+  });
+
+  it("reads Sony's results presentation from the filing itself, past its other filings that day", async () => {
+    const sony = FILING_COMPANIES.find((c) => c.ticker === "SONY")!;
+    const main = (id: string) => index(id, "6-K").replace(/<tr><td>1<.*?<\/tr>/, "");
+    const cover = `<html><p>${"FORM 6-K cover page. ".repeat(60)}</p>`;
+    const body = "<p>Sales rose this quarter.</p>".repeat(900);
+    const feed = entry("2026-11-05", "s2", "") + entry("2026-11-05", "p2", "") + entry("2026-07-31", "p1", "");
+    const sec = pages({
+      feed,
+      "s2-index.htm": main("s2"), "s2.htm": `${cover}<p>Consolidated Financial Summary for the Second Quarter</p>${body}<p>See the presentation material for the earnings announcement.</p>`,
+      "p2-index.htm": main("p2"), "p2.htm": `${cover}<p>Results (the presentation material for the earnings announcement)</p>${body}`,
+      "p1-index.htm": main("p1"), "p1.htm": `${cover}<p>Results (the presentation material for the earnings announcement)</p>${body}`,
+    });
+    const filings = await listFilings(sony, sec);
+    const later = await latestReport(sony, filings, "", sec);
+    expect(later).toMatchObject({ period: "Q2 FY2026", url: `${base}/p2.htm` });
+    expect(await reportBefore(sony, filings, later!, sec)).toMatchObject({ period: "Q1 FY2026", date: "2026-07-31" });
+  });
+
+  it("accepts a shorter report only from a company known for them", async () => {
+    const short = `<html><p>Results for the third quarter</p>${"<p>Bookings rose again.</p>".repeat(520)}</html>`;
+    const sec = pages({ feed: entry("2026-11-19", "g"), "g-index.htm": index("g"), "g.htm": short });
+    const gdev = FILING_COMPANIES.find((c) => c.ticker === "GDEV")!;
+    const read = async (company: typeof gdev) => latestReport(company, await listFilings(company, sec), "", sec);
+    expect(await read(gdev)).toMatchObject({ period: "Q3 2026" });
+    expect(await read(foreign)).toBeNull();
   });
 
   it("keeps only US filings marked as results", async () => {
