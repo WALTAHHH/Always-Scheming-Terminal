@@ -43,7 +43,7 @@ export default async function CompaniesPage() {
   const items = await getRecentItems();
   return (
     <main className="min-h-[100dvh] flex flex-col bg-ast-bg">
-      <Header />
+      <Header page="Markets" />
       <div className="flex-1 w-full max-w-[1400px] mx-auto px-0 lg:px-6 py-0 lg:py-5">
         <h1 className="sr-only">Markets</h1>
         <CompaniesView items={items} />

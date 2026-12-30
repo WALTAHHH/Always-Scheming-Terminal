@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { HeaderAccount } from "@/components/HeaderAccount";
+import { HeaderHome } from "@/components/HeaderHome";
 import AddStoryForm from "@/components/admin/AddStoryForm";
 import AdminCard, { Stat } from "@/components/admin/AdminCard";
 import EarningsDiffPreview from "@/components/admin/EarningsDiffPreview";
@@ -2330,25 +2331,14 @@ export default function AdminPage() {
     <div className="min-h-screen">
       {/* Header */}
       <header className="border-b border-ast-border sticky top-0 z-50 bg-ast-bg/95 backdrop-blur-sm">
-        <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <Link href="/" className="text-ast-muted hover:text-ast-accent transition-colors text-xs">
-              ← Terminal
-            </Link>
-            <span className="text-ast-border">|</span>
-            <div className="flex items-center gap-2">
-              <span aria-hidden="true" className="text-ast-accent text-lg">⚙</span>
-              <h1 className="font-semibold text-lg tracking-tight">
-                <span className="text-ast-text">Admin</span>
-              </h1>
-            </div>
-          </div>
+        <div className="max-w-5xl mx-auto px-4 h-12 sm:h-14 flex items-center justify-between">
+          <HeaderHome page="Admin" as="h1" />
           <HeaderAccount />
         </div>
       </header>
 
       {/* Tabs */}
-      <div className="border-b border-ast-border bg-ast-bg/95 sticky top-[53px] z-40">
+      <div className="border-b border-ast-border bg-ast-bg/95 sticky top-12 sm:top-14 z-40">
         <div role="tablist" aria-label="Admin sections" className="max-w-5xl mx-auto px-4 flex items-center gap-0 overflow-x-auto">
           <button
             role="tab"

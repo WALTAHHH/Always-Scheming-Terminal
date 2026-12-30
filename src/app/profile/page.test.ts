@@ -514,7 +514,7 @@ describe('R1 — IA shell (§2/§6/§7)', () => {
 
   test('mounts the existing site Header (§8: do not restyle it)', () => {
     expect(src).toContain('import { Header } from "@/components/Header"')
-    expect(src).toContain('<Header />')
+    expect(src).toContain('<Header page="Settings" />')
     // The bespoke back button is replaced by the mounted Header.
     expect(src).not.toContain('Back to Terminal')
   })
