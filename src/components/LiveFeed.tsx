@@ -13,6 +13,7 @@ import { groupByStory } from "@/lib/cluster";
 import { MobileSwipeView } from "./MobileSwipeView";
 import { GuidedTour } from "./GuidedTour";
 import { track } from "@/lib/analytics";
+import { replaceUrl } from "@/lib/replace-url";
 import { DESKTOP_STEPS, PHONE_STEPS, markTourSeen, tourSeen, type TourEnd } from "@/lib/tour";
 import {
   type PanelSide,
@@ -271,8 +272,7 @@ export function LiveFeed({ initialItems, initialHasMore, sources, hiddenTags }: 
     setTourStep(0);
     const rest = new URLSearchParams(searchParams.toString());
     rest.delete("tour");
-    const qs = rest.toString();
-    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    replaceUrl(pathname, rest);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tourAsked]);
 

@@ -20,6 +20,7 @@ const key = (k: string) => act(() => void fireEvent.keyDown(document.activeEleme
 
 function visit(query = "", width = 1280) {
   nav.query = query;
+  window.history.replaceState(null, "", query ? `/?${query}` : "/");
   Object.defineProperty(window, "innerWidth", { value: width, configurable: true });
   render(<LiveFeed initialItems={[]} initialHasMore={false} sources={[]} />);
   act(() => void vi.advanceTimersByTime(TOUR_DELAY_MS));
@@ -41,6 +42,7 @@ afterEach(() => {
   localStorage.clear();
   nav.push.mockClear();
   nav.replace.mockClear();
+  window.history.replaceState(null, "", "/");
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -93,7 +95,8 @@ describe("first-visit tour", () => {
     localStorage.setItem(TOUR_SEEN_KEY, "1");
     visit("tour=1&seg=Mobile");
     expect(tour()).toBeTruthy();
-    expect(nav.replace).toHaveBeenCalledWith("/?seg=Mobile", { scroll: false });
+    expect(window.location.pathname + window.location.search).toBe("/?seg=Mobile");
+    expect(nav.replace).not.toHaveBeenCalled(); // it would load the whole page again
   });
 
   it("shows a hidden column during the tour and hides it again after", () => {
