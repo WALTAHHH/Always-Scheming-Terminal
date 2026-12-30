@@ -1,4 +1,4 @@
-# 069: Earnings changes cover Sea, Sony and GDEV; big technology companies are left out
+# 070: Earnings changes cover Sea, Sony and GDEV; big technology companies are left out
 
 Date: 2026-12-30. Matt chose to add the three and to wait for their next reports instead of drafting the current ones.
 
