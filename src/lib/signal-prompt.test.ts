@@ -18,6 +18,12 @@ describe("buildSignalPrompt", () => {
     expect(prompt).not.toContain("investment_relevance_score");
   });
 
+  it("tells the model that film and TV trailers are never signals, and what stays news", () => {
+    expect(prompt).toContain('A trailer, teaser or first look for a film, TV series or streaming special is always "commentary"');
+    expect(prompt).toContain("a film or TV deal, or box office or viewing results, is news");
+    expect(prompt).toContain("a trailer for a game is judged like any other news");
+  });
+
   it("gives company context: listed or private, market cap, segment", () => {
     expect(prompt).toContain("Krafton (listed, market cap about $11B, Major Asian Publishers)");
     expect(prompt).toContain("Tiny Studio (private)");

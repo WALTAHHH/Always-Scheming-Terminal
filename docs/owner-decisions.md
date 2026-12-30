@@ -58,3 +58,4 @@ Append-only. One dated line per decision, newest last.
 2026-12-29  The Company filter opens with M instead of C, and no shortcut fires while Ctrl, Cmd or Alt is held, so copy and save work. M is a default Claude picked; easy to undo.  (answered; key defaulted)
 2026-12-29  The one-line company descriptions go; the segment stays. Taking them out of the API and MCP answers too is a default Claude took; easy to undo. See decisions/065.  (answered; API part defaulted)
 2026-12-29  New people get a three-step guided tour of the home page, with a skip, instead of a "follow companies" strip. A Markets page tour may come later. Showing it once to existing accounts too is a default Claude took; easy to undo. See decisions/066.  (answered; audience defaulted)
+2026-12-30  Trailers for films and TV are not signals. The ranking stays as it is: slower fading in This week was offered and not picked. See decisions/067.  (answered)
