@@ -22,9 +22,33 @@ export const SCORING_VERSION = "rubric-v2";
 /**
  * Signals scoring below this are not stored. Roundups and commentary are
  * capped at 0.35, so they never become signals; news that only involves
- * private companies tops out at 0.45.
+ * private companies tops out at 0.45 and mostly lands under the threshold
+ * (see liftPrivateNews).
  */
 export const SIGNAL_MIN_SCORE = 0.4;
+
+/** News about a big private company that counts as a signal. Launches are left out on purpose (decision 069). */
+const PRIVATE_NEWS_TYPES = new Set(["acquisition", "fundraising", "layoffs", "leadership", "regulatory", "shutdown"]);
+
+/**
+ * Raises news about a major private company to the threshold, so it is stored
+ * as the lowest-ranked kind of signal. The formula alone gives it 0.29 or 0.37
+ * when no listed company is affected. A story that also tags a listed company
+ * keeps its score: the model already rated the effect on that one as none.
+ */
+export function liftPrivateNews(scored: ScoredSignal, companies: CompanyContext[]): ScoredSignal {
+  const { listed_impact, scale, certainty, format } = scored.factors;
+  const lifts =
+    scored.investment_relevance_score < SIGNAL_MIN_SCORE &&
+    format === "news" &&
+    listed_impact === 0 &&
+    scale >= 2 &&
+    certainty >= 1 &&
+    PRIVATE_NEWS_TYPES.has(scored.signal_type) &&
+    companies.length > 0 &&
+    !companies.some((c) => c.isPublic === true);
+  return lifts ? { ...scored, investment_relevance_score: SIGNAL_MIN_SCORE } : scored;
+}
 
 export const SCORING_MODEL = HELIUM;
 const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${SCORING_MODEL}:generateContent`;
@@ -73,7 +97,7 @@ export async function scoreArticle(
     const data = await res.json();
     const parsed = parseScoredSignal(data?.candidates?.[0]?.content?.parts?.[0]?.text);
     if (!parsed) return { error: "Unreadable reply" };
-    return { scored: withFormatBackstop(parsed, article.title) };
+    return { scored: liftPrivateNews(withFormatBackstop(parsed, article.title), companies) };
   } catch (err) {
     return { error: (err as Error).name === "AbortError" ? "Timed out" : "Request failed" };
   } finally {
