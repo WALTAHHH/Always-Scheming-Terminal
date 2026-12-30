@@ -2,9 +2,9 @@
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import Image from "next/image";
 
 import { AccountMenu } from "./AccountMenu";
+import { HeaderHome } from "./HeaderHome";
 import { TickerBar } from "./TickerBar";
 import { useTheme } from "./ThemeProvider";
 import { useAccount } from "./useAccount";
@@ -114,7 +114,8 @@ export function ThemeToggle() {
   );
 }
 
-export function Header() {
+/** `page` is the name shown after the way back home; the home page passes none. */
+export function Header({ page }: { page?: string }) {
   const { email: userEmail, displayName, isAdmin, sessionChecked, initials, avatarIcon, signOut } = useAccount();
   const [unread, setUnread] = useState(0);
   const [alertsOpen, setAlertsOpen] = useState(false);
@@ -221,27 +222,7 @@ export function Header() {
       <div className="flex flex-col">
         {/* Top row */}
         <div className="h-12 sm:h-14 px-3 sm:px-4 flex items-center justify-between">
-          <Link
-            href="/"
-            className="flex items-center gap-2 shrink-0 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-ast-accent/50"
-            aria-label="Always Scheming Terminal, go to the feed"
-          >
-            <Image
-              src="/logo.png"
-              alt="Always Scheming"
-              width={24}
-              height={24}
-              className="w-5 h-5 sm:w-6 sm:h-6"
-            />
-            <h1 className="font-semibold text-sm sm:text-lg tracking-tight">
-              <span className="text-ast-text hidden sm:inline">
-                <span className="text-ast-accent">Always</span>{" "}
-                <span className="text-ast-pink">Scheming</span>{" "}
-              </span>
-              <span className="text-ast-text">Terminal</span>
-            </h1>
-            <span className="text-ast-muted text-xs hidden sm:inline">v0.1</span>
-          </Link>
+          <HeaderHome page={page} />
           <div className="flex items-center gap-3 sm:gap-4">
             
             {sessionChecked && !userEmail && (
@@ -260,7 +241,7 @@ export function Header() {
                 <ThemeToggle />
               </>
             )}
-            <a
+            {page !== "Markets" && (            <a
               href="/companies"
               data-tour="markets"
               className="text-ast-muted hover:text-ast-mint text-xs transition-colors flex items-center gap-1"
@@ -271,7 +252,7 @@ export function Header() {
                 <path d="M3 6v14h18V6H3zm16 12H5V8h14v10zM7 10h2v6H7v-6zm4 0h2v6h-2v-6zm4 0h2v6h-2v-6z"/>
               </svg>
               <span className="hidden sm:inline">Markets</span>
-            </a>
+            </a>)}
             {userEmail && (
               <div className="relative" ref={alertsRef}>
                 <button

@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { HeaderAccount } from "@/components/HeaderAccount";
+import { HeaderHome } from "@/components/HeaderHome";
 import { track } from "@/lib/analytics";
 import { RECENT_DAYS } from "@/lib/api-keys-shared";
 import { createAuthBrowserClient } from "@/lib/supabase";
@@ -289,19 +290,8 @@ export default function ApiExplorerPage() {
     <div className="min-h-screen">
       {/* Header */}
       <header className="border-b border-ast-border sticky top-0 z-50 bg-ast-bg/95 backdrop-blur-sm">
-        <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <Link href="/" className="text-ast-muted hover:text-ast-accent transition-colors text-xs">
-              ← Terminal
-            </Link>
-            <span className="text-ast-border">|</span>
-            <div className="flex items-center gap-2">
-              <span className="text-ast-accent text-lg">⚙</span>
-              <h1 className="font-semibold text-lg tracking-tight">
-                <span className="text-ast-text">API Explorer</span>
-              </h1>
-            </div>
-          </div>
+        <div className="max-w-5xl mx-auto px-4 h-12 sm:h-14 flex items-center justify-between">
+          <HeaderHome page="API explorer" as="h1" />
           <HeaderAccount />
         </div>
       </header>

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { HeaderAccount } from "@/components/HeaderAccount";
+import { HeaderHome } from "@/components/HeaderHome";
 import { QUESTIONS } from "../developers/content";
 import PlanCards from "./PlanCards";
 import { FAQ, PLANS, ROWS } from "./plans";
@@ -17,8 +18,8 @@ export default function PricingPage() {
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-40 border-b border-ast-border bg-ast-bg/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
-          <Link href="/" className="text-xs text-ast-muted transition-colors hover:text-ast-accent">← Terminal</Link>
+        <div className="mx-auto flex max-w-5xl h-12 items-center justify-between px-4 sm:h-14">
+          <HeaderHome page="Plans" />
           <HeaderAccount />
         </div>
       </header>
