@@ -1,4 +1,4 @@
-# 067: Film and TV trailers are not signals
+# 068: Film and TV trailers are not signals
 
 Date: 2026-12-30. Matt saw a trailer for Disney's three-episode Oswald special first in the week's signals: "this top signal feels weak. a trailer for a miniseries, really?"
 

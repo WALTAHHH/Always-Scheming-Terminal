@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { HeaderAccount } from "@/components/HeaderAccount";
+import { HeaderHome } from "@/components/HeaderHome";
 import { CONTACT_EMAIL } from "@/lib/contact";
 
 /**
@@ -54,10 +55,8 @@ export function LegalPage({ path, title, children }: { path: string; title: stri
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-40 border-b border-ast-border bg-ast-bg/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3">
-          <Link href="/" className="text-xs text-ast-muted hover:text-ast-accent transition-colors">
-            ← Terminal
-          </Link>
+        <div className="mx-auto flex max-w-3xl h-12 items-center justify-between px-4 sm:h-14">
+          <HeaderHome page={title} />
           <HeaderAccount />
         </div>
       </header>

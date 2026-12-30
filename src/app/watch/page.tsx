@@ -25,7 +25,7 @@ export default async function WatchPage({ searchParams }: { searchParams: Promis
     });
   return (
     <main className="min-h-[100dvh] bg-ast-bg">
-      <Header />
+      <Header page="Company watch" />
       <WatchView reports={{ 7: load(7), 30: load(30) }} initialDays={days} />
       <CompanyDrawerPortal />
     </main>
