@@ -44,6 +44,7 @@ beforeEach(() => {
   sessionStorage.clear();
   nav.query = "";
   nav.replace.mockClear();
+  window.history.replaceState(null, "", "/");
   watchlistStatus = 200;
   watchlist = [watchEntry("Roblox", "RBLX")];
   (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver ??= class {
@@ -137,7 +138,8 @@ describe("Feed watchlist view", () => {
     await waitFor(() =>
       expect(screen.getByTestId("feed-watchlist-button").getAttribute("aria-pressed")).toBe("true")
     );
-    expect(nav.replace).toHaveBeenCalledWith("/?company=Roblox", { scroll: false });
+    expect(window.location.pathname + window.location.search).toBe("/?company=Roblox");
+    expect(nav.replace).not.toHaveBeenCalled(); // it would load the whole page again
   });
 
   it("turns on when ?watch=1 arrives while the feed is already open (account menu link)", async () => {
@@ -145,9 +147,11 @@ describe("Feed watchlist view", () => {
     const button = screen.getByTestId("feed-watchlist-button");
     expect(button.getAttribute("aria-pressed")).toBe("false");
     nav.query = "watch=1";
+    window.history.replaceState(null, "", "/?watch=1");
     rerender(<Feed items={items} sources={[]} filters={EMPTY_FILTERS} />);
     await waitFor(() => expect(button.getAttribute("aria-pressed")).toBe("true"));
-    expect(nav.replace).toHaveBeenCalledWith("/", { scroll: false });
+    expect(window.location.pathname + window.location.search).toBe("/");
+    expect(nav.replace).not.toHaveBeenCalled(); // it would load the whole page again
   });
 
   it("shows the whole feed with a sign-in note when signed out", async () => {
