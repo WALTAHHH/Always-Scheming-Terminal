@@ -166,6 +166,9 @@ function ScoreBreakdownPanel({
 
 export type SourceFilter = "all" | "deals" | "watchlist";
 
+/** Waits before the second and third try at loading signals. */
+export const SIGNAL_RETRY_DELAYS_MS = [1_000, 3_000];
+
 /** Signal types the Deals chip keeps. */
 export const DEAL_SIGNAL_TYPES = new Set(["fundraising", "acquisition", "earnings"]);
 
@@ -249,13 +252,33 @@ export function SignalPanel({ items, initialFilter = "all", onHide, hideEdge = "
     });
   };
 
-  // Fetch DB signals
+  // Fetch DB signals. A dropped request is tried again before the panel says
+  // it failed, and "none" is only said once the server has answered.
+  const [load, setLoad] = useState<"loading" | "ready" | "failed">("loading");
+  const [loadRound, setLoadRound] = useState(0);
   useEffect(() => {
-    fetch("/api/v1/signals")
-      .then((r) => r.json())
-      .then((data) => setSignals(data.signals || []))
-      .catch(() => setSignals([]));
-  }, []);
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const attempt = async (n: number) => {
+      try {
+        const res = await fetch("/api/v1/signals");
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (cancelled) return;
+        setSignals(data.signals || []);
+        setLoad("ready");
+      } catch {
+        if (cancelled) return;
+        if (n < SIGNAL_RETRY_DELAYS_MS.length) timer = setTimeout(() => attempt(n + 1), SIGNAL_RETRY_DELAYS_MS[n]);
+        else setLoad("failed");
+      }
+    };
+    void attempt(0);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [loadRound]);
 
   // Fetch the user's watchlist so the "Watchlist" chip can match company names.
   // Degrades silently to an empty set for signed-out users / API failures.
@@ -385,7 +408,7 @@ export function SignalPanel({ items, initialFilter = "all", onHide, hideEdge = "
         <div className="max-w-5xl mx-auto w-full">
           <div className="sticky top-0 z-10 px-4 py-2 bg-ast-bg/95 backdrop-blur-sm border-b border-ast-border/50 flex items-center gap-1.5 flex-wrap">
             <span className="text-ast-accent text-xs font-semibold tracking-wide mr-1">
-              ⚡ SIGNALS · {inWindow}
+              ⚡ SIGNALS{load === "ready" ? ` · ${inWindow}` : ""}
             </span>
             <div className="inline-flex border border-ast-border rounded overflow-hidden mr-1" role="group" aria-label="Time window">
               {(
@@ -456,7 +479,31 @@ export function SignalPanel({ items, initialFilter = "all", onHide, hideEdge = "
           </div>
 
           <div className="px-4 pb-4">
-            {visibleSignals.length === 0 ? (
+            {load === "loading" ? (
+              <div role="status" aria-label="Loading signals" className="space-y-2.5 py-3 animate-pulse">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="space-y-2 rounded border border-ast-border px-3 py-3">
+                    <div className="h-3 w-1/4 rounded bg-ast-border" />
+                    <div className="h-4 w-5/6 rounded bg-ast-border" />
+                    <div className="h-3 w-2/3 rounded bg-ast-border/60" />
+                  </div>
+                ))}
+              </div>
+            ) : load === "failed" ? (
+              <p className="text-ast-muted text-xs py-3">
+                Couldn&apos;t load signals.{" "}
+                <button
+                  type="button"
+                  className="text-ast-accent hover:underline"
+                  onClick={() => {
+                    setLoad("loading");
+                    setLoadRound((r) => r + 1);
+                  }}
+                >
+                  Try again
+                </button>
+              </p>
+            ) : visibleSignals.length === 0 ? (
               <p className="text-ast-muted text-xs py-3">{emptyText}</p>
             ) : now !== null && inWindow === 0 ? (
               briefWindow === "today" ? (

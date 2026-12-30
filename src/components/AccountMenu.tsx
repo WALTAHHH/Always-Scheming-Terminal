@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 
 import type { AvatarIconId } from "@/lib/avatar-icons";
+import { replaceUrl } from "@/lib/replace-url";
 
 import { AvatarIcon } from "./AvatarIcon";
 import { useTheme } from "./ThemeProvider";
@@ -149,7 +150,19 @@ export function AccountMenu({
               </button>
             </li>
             <li>
-              <Link href="/?tour=1" className={ITEM} onClick={close}>
+              <Link
+                href="/?tour=1"
+                className={ITEM}
+                onClick={(e) => {
+                  close();
+                  // Already on the home page: start it without loading the page again.
+                  if (window.location.pathname !== "/" || e.metaKey || e.ctrlKey || e.shiftKey) return;
+                  e.preventDefault();
+                  const params = new URLSearchParams(window.location.search);
+                  params.set("tour", "1");
+                  replaceUrl("/", params);
+                }}
+              >
                 Take the tour
               </Link>
             </li>

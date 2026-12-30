@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
-import { useSearchParams, useRouter, usePathname } from "next/navigation";
+import { useSearchParams, usePathname } from "next/navigation";
 import type { FeedItem } from "@/lib/database.types";
 import type { FilterState } from "./FilterBar";
 import { FilterBar, EMPTY_FILTERS } from "./FilterBar";
+import { replaceUrl } from "@/lib/replace-url";
 import { buildCompanySegmentMap, matchesFilter } from "@/lib/feed-filters";
 
 // Shared with the saved-filter API, so an agent gets the same matches as the feed.
@@ -217,7 +218,6 @@ function DateGroupHeader({
 
 export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLoadMore, onRetry, filters: externalFilters, onFiltersChange, segmentsDefaultApplied, onClearSegmentsDefault, interestsDefaultApplied, onClearInterestsDefault, onHide, hideEdge = "left", hiddenTags }: FeedProps) {
   const searchParams = useSearchParams();
-  const router = useRouter();
   const pathname = usePathname();
   
   // Initialize filters from URL params
@@ -281,13 +281,11 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
     // Debounce URL updates to avoid rapid history pushes
     if (updateUrlRef.current) clearTimeout(updateUrlRef.current);
     updateUrlRef.current = setTimeout(() => {
-      const params = filtersToParams(filters);
-      const newUrl = params.toString() ? `${pathname}?${params}` : pathname;
-      router.replace(newUrl, { scroll: false });
+      replaceUrl(pathname, filtersToParams(filters));
     }, 300);
     
     return () => { if (updateUrlRef.current) clearTimeout(updateUrlRef.current); };
-  }, [filters, pathname, router, searchParams]);
+  }, [filters, pathname, searchParams]);
 
 
   const tagCounts = useMemo(
@@ -335,8 +333,7 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
       on = true;
       const rest = new URLSearchParams(searchParams.toString());
       rest.delete("watch");
-      const qs = rest.toString();
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      replaceUrl(pathname, rest);
     }
     if (on) setWatchOnly(true);
     // Read once on mount.
@@ -356,8 +353,7 @@ export function Feed({ items, sources, hasMore, loadingMore, loadMoreError, onLo
     setWatchOnly(true);
     const rest = new URLSearchParams(searchParams.toString());
     rest.delete("watch");
-    const qs = rest.toString();
-    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    replaceUrl(pathname, rest);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [watchParam]);
 
