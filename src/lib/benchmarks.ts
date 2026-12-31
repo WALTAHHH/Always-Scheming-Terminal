@@ -22,6 +22,28 @@ export const BENCHMARKS: Benchmark[] = [
 export const MY_LIST_SERIES = "mine";
 export const MY_LIST_COLOR = "#5bc0eb";
 
+/**
+ * Line colours for companies the reader adds to the chart, handed out in this
+ * order. Four, because that is as many as stay clearly apart from each other on
+ * the light and dark backgrounds, colour-blind readers included.
+ */
+export const COMPANY_COLORS = ["#8b5cf6", "#dc2626", "#15803d", "#d946a6"];
+
+export interface ChartedCompany {
+  id: string;
+  color: string;
+}
+
+/**
+ * Adds a company to the chart, or takes it off. A new one gets the first free
+ * colour, so the lines already drawn keep theirs; with none free, nothing changes.
+ */
+export function toggleCharted(charted: ChartedCompany[], id: string): ChartedCompany[] {
+  if (charted.some((c) => c.id === id)) return charted.filter((c) => c.id !== id);
+  const color = COMPANY_COLORS.find((c) => !charted.some((x) => x.color === c));
+  return color ? [...charted, { id, color }] : charted;
+}
+
 /** Lines drawn before the reader picks any. */
 export const DEFAULT_SERIES = [MY_LIST_SERIES, "ESPO", "^GSPC"];
 

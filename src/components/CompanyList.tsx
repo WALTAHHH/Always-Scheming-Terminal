@@ -37,6 +37,8 @@ import {
   normalizedSeries,
   previousClose,
   seriesChange,
+  toggleCharted,
+  type ChartedCompany,
 } from "@/lib/benchmarks";
 
 export const RANGE_OPTIONS: { value: ChartRange; label: string; range: string; interval: string }[] = [
@@ -108,6 +110,8 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
   const [sort, setSort] = useState<SortKey>("name");
   const [reversed, setReversed] = useState(false);
   const [stock, setStock] = useState<Record<string, StockEntry>>({});
+  // Companies added to the compare chart, kept while the reader switches lists and ranges.
+  const [charted, setCharted] = useState<ChartedCompany[]>([]);
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState("");
   const requested = useRef(new Set<string>());
@@ -212,8 +216,13 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
     const out = new Set<string>();
     for (const e of [...members, ...myList]) if (e.ticker) out.add(e.ticker);
     for (const b of BENCHMARKS) out.add(b.symbol);
+    // A charted company keeps its line when another list or range is picked.
+    for (const c of charted) {
+      const ticker = known.find((e) => e.id === c.id)?.ticker;
+      if (ticker) out.add(ticker);
+    }
     return [...out];
-  }, [members, myList]);
+  }, [members, myList, charted, known]);
   const background = useMemo(
     () => (onScreenSettled ? publicCompanies(known).map((e) => e.ticker!) : []),
     [known, onScreenSettled]
@@ -306,7 +315,27 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
     const entry = (symbol: string) => stock[`${symbol}:${range}`];
     // On 1D every line starts from the previous close, so it ends at the day change.
     const baselineFor = (s: StockEntry | undefined) => (range === "1d" ? previousClose(s?.quote) : null);
+    const line = (s: StockEntry | undefined) => {
+      const series = normalizedSeries(s?.history, undefined, baselineFor(s));
+      return {
+        change: range === "1d" ? rangeChangePercent(range, s?.quote, s?.history) : seriesChange(series),
+        series,
+        loading: !s || s.loading,
+      };
+    };
     const out: BenchmarkEntry[] = [];
+    for (const c of charted) {
+      const company = known.find((e) => e.id === c.id);
+      if (!company?.ticker) continue;
+      out.push({
+        id: c.id,
+        label: company.canonical_name,
+        detail: company.ticker,
+        color: c.color,
+        ...line(entry(company.ticker)),
+        onRemove: () => setCharted((prev) => prev.filter((x) => x.id !== c.id)),
+      });
+    }
     const mineTickers = myList.map((e) => e.ticker).filter((t): t is string => !!t);
     if (mineTickers.length > 0) {
       const entries = mineTickers.map(entry);
@@ -335,20 +364,16 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
       });
     }
     for (const b of BENCHMARKS) {
-      const s = entry(b.symbol);
-      const series = normalizedSeries(s?.history, undefined, baselineFor(s));
       out.push({
         id: b.symbol,
         label: b.label,
         detail: b.detail,
         color: b.color,
-        change: range === "1d" ? rangeChangePercent(range, s?.quote, s?.history) : seriesChange(series),
-        series,
-        loading: !s || s.loading,
+        ...line(entry(b.symbol)),
       });
     }
     return out;
-  }, [stock, range, myList]);
+  }, [stock, range, myList, charted, known]);
 
   const mentions = useMemo(() => mentionCounts(items, known), [items, known]);
   // The list shows no day column, so a day sort picked in the table reads as
@@ -557,6 +582,8 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
                 spChange={sp}
                 watchedIds={watchedIds}
                 onToggleWatch={toggleWatch}
+                charted={charted}
+                onToggleChart={(e) => setCharted((prev) => toggleCharted(prev, e.id))}
               />
             )}
           </div>
@@ -569,6 +596,7 @@ export function CompanyList({ items, range, onRangeChange, asIndex, variant = "l
               rangeLabel={rangeLabel}
               entries={benchmarks}
               rangeControls={rangeControls}
+              emptyHint="Tap a card, or + beside a company, to draw its line."
             />
           </div>
           {asIndex && (

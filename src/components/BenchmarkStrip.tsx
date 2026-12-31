@@ -13,6 +13,8 @@ export interface BenchmarkEntry {
   /** Normalized to 100 at the start of the range; null while loading or unknown. */
   series: number[] | null;
   loading: boolean;
+  /** Set on companies the reader added: always drawn, and tapping the card takes it off the chart. */
+  onRemove?: () => void;
 }
 
 interface BenchmarkStripProps {
@@ -22,6 +24,8 @@ interface BenchmarkStripProps {
   rangeControls?: React.ReactNode;
   /** "strip": cards in a swipeable row above the chart (phones). "column": chart, then stacked cards (wide page). */
   layout?: "strip" | "column";
+  /** Shown in the chart while it has no lines. */
+  emptyHint?: string;
 }
 
 function Change({ value, loading }: { value: number | null; loading: boolean }) {
@@ -45,9 +49,10 @@ function describeChange(e: BenchmarkEntry): string {
 /**
  * Benchmark cards (My list, S&P 500, Nasdaq 100, gaming ETFs) and one chart that
  * compares the picked ones, each rebased to 100 at the start of the range.
- * Tapping a card adds or removes its line.
+ * Tapping a card adds or removes its line. Companies the reader added from the
+ * table come first; tapping one of those takes it off the chart.
  */
-export function BenchmarkStrip({ rangeLabel, entries, rangeControls, layout = "strip" }: BenchmarkStripProps) {
+export function BenchmarkStrip({ rangeLabel, entries, rangeControls, layout = "strip", emptyHint = "Tap a card to draw its line." }: BenchmarkStripProps) {
   const [picked, setPicked] = useState<Set<string>>(() => new Set(DEFAULT_SERIES));
   const toggle = (id: string) =>
     setPicked((prev) => {
@@ -57,9 +62,10 @@ export function BenchmarkStrip({ rangeLabel, entries, rangeControls, layout = "s
       return next;
     });
 
-  const shown = entries.filter((e) => picked.has(e.id) && e.series);
+  const isOn = (e: BenchmarkEntry) => !!e.onRemove || picked.has(e.id);
+  const shown = entries.filter((e) => isOn(e) && e.series);
   const { points, baselineY } = chartPaths(shown.map((e) => e.series!));
-  const anyLoading = entries.some((e) => picked.has(e.id) && e.loading);
+  const anyLoading = entries.some((e) => isOn(e) && e.loading);
 
   const column = layout === "column";
   const cards = (
@@ -73,30 +79,37 @@ export function BenchmarkStrip({ rangeLabel, entries, rangeControls, layout = "s
         aria-label="Lines on the chart"
       >
         {entries.map((e) => {
-          const on = picked.has(e.id);
+          const on = isOn(e);
           return (
             <button
               key={e.id}
               type="button"
-              onClick={() => toggle(e.id)}
-              aria-pressed={on}
-              aria-label={`${e.label.replace("★ ", "")}${e.detail ? `, ${e.detail}` : ""}, ${describeChange(e)}`}
-              className={`${column ? "flex items-center justify-between" : "min-w-[84px]"} px-2 py-1.5 rounded border text-left transition-colors ${
+              onClick={e.onRemove ?? (() => toggle(e.id))}
+              aria-pressed={e.onRemove ? undefined : on}
+              aria-label={`${e.label.replace("★ ", "")}${e.detail ? `, ${e.detail}` : ""}, ${describeChange(e)}${e.onRemove ? ". Remove from the chart" : ""}`}
+              className={`${column ? "flex items-center justify-between gap-2" : "min-w-[84px]"} px-2 py-1.5 rounded border text-left transition-colors ${
                 on ? "border-ast-border bg-ast-surface" : "border-ast-border/50 opacity-60 hover:opacity-100"
               }`}
               data-testid={`benchmark-${e.id}`}
             >
-              <span className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-ast-muted whitespace-nowrap">
+              <span className="flex items-center gap-1 min-w-0 text-[10px] uppercase tracking-wider text-ast-muted whitespace-nowrap">
                 <span
-                  className="inline-block w-2 h-0.5 rounded"
+                  className="inline-block w-2 h-0.5 rounded shrink-0"
                   style={{ backgroundColor: on ? e.color : "currentColor" }}
                   aria-hidden="true"
                 />
-                {e.label}
-                {column && e.detail && <span className="normal-case tracking-normal"> · {e.detail}</span>}
+                <span className="truncate">
+                  {e.label}
+                  {column && e.detail && <span className="normal-case tracking-normal"> · {e.detail}</span>}
+                </span>
               </span>
-              <span className="block text-sm font-mono">
+              <span className="block text-sm font-mono whitespace-nowrap">
                 <Change value={e.change} loading={e.loading} />
+                {e.onRemove && (
+                  <span className="ml-1.5 text-ast-muted" aria-hidden="true">
+                    ×
+                  </span>
+                )}
               </span>
             </button>
           );
@@ -135,7 +148,7 @@ export function BenchmarkStrip({ rangeLabel, entries, rangeControls, layout = "s
               points={points[i]}
               fill="none"
               stroke={e.color}
-              strokeWidth={e.id === "mine" ? 2 : 1.5}
+              strokeWidth={e.id === "mine" || e.onRemove ? 2 : 1.5}
               vectorEffect="non-scaling-stroke"
               data-series={e.id}
             />
@@ -143,7 +156,7 @@ export function BenchmarkStrip({ rangeLabel, entries, rangeControls, layout = "s
         </svg>
         {shown.length === 0 && (
           <p className="absolute inset-0 flex items-center justify-center text-[11px] text-ast-muted">
-            {anyLoading ? "Loading…" : "Tap a card to draw its line."}
+            {anyLoading ? "Loading…" : emptyHint}
           </p>
         )}
       </div>

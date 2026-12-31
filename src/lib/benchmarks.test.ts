@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chartPaths, equalWeightChange, equalWeightSeries, fundChangeOver, normalizedSeries, previousClose, seriesChange } from "./benchmarks";
+import { chartPaths, COMPANY_COLORS, equalWeightChange, equalWeightSeries, fundChangeOver, normalizedSeries, previousClose, seriesChange, toggleCharted } from "./benchmarks";
 
 const h = (...closes: number[]) => closes.map((close, i) => ({ date: `d${i}`, close }));
 
@@ -47,6 +47,19 @@ describe("chartPaths", () => {
   });
   it("has no baseline without series", () => {
     expect(chartPaths([])).toEqual({ points: [], baselineY: null });
+  });
+});
+
+describe("toggleCharted", () => {
+  it("keeps each line's colour when another is removed, and gives the free one to the next", () => {
+    const three = ["a", "b", "c"].reduce(toggleCharted, []);
+    const without = toggleCharted(three, "b");
+    expect(without).toEqual([three[0], three[2]]);
+    expect(toggleCharted(without, "d").at(-1)).toEqual({ id: "d", color: COMPANY_COLORS[1] });
+  });
+  it("adds nothing once every colour is taken", () => {
+    const full = COMPANY_COLORS.map((color, i) => ({ id: `c${i}`, color }));
+    expect(toggleCharted(full, "extra")).toBe(full);
   });
 });
 
