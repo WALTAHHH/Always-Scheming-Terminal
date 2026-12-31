@@ -62,3 +62,4 @@ Append-only. One dated line per decision, newest last.
 2026-12-30  Every page but the home page starts with "← logo Terminal | page name", linking home, instead of Feed and Markets tabs on every page. See decisions/067.  (answered)
 2026-12-30  Earnings changes add Sea, Sony and GDEV; the other 12 US filers say too little about games. No paid drafts now: the first come with the reports due from February 2027. See decisions/070.  (answered)
 2026-12-30  News about big private companies (deals, funding, layoffs, leadership, lawsuits, closures) becomes a signal, at the lowest score. Product launches stay out. See decisions/069.  (answered)
+2026-12-31  Companies from the Markets table can be added to the chart beside it. Up to four at once, reset on reload, and wide table only are defaults Claude took; easy to undo. See decisions/071.  (answered; details defaulted)

@@ -3,6 +3,7 @@
 import type { EntityData } from "@/lib/entity-client";
 import { formatMarketCap, type SortKey } from "@/lib/companies-list";
 import { ChangeText, formatPrice, MiniSpark, type StockEntry } from "./company-cells";
+import { COMPANY_COLORS, type ChartedCompany } from "@/lib/benchmarks";
 import { isAscending, SortButton, type SortState } from "./SortButton";
 import { openCompanyDrawer } from "./CompanyDrawer";
 
@@ -22,6 +23,9 @@ interface CompanyTableProps extends SortState {
   spChange: number | null;
   watchedIds: Set<string> | null;
   onToggleWatch: (entity: EntityData) => void;
+  /** Companies drawn on the compare chart. */
+  charted: ChartedCompany[];
+  onToggleChart: (entity: EntityData) => void;
 }
 
 function SortHeader({
@@ -35,7 +39,7 @@ function SortHeader({
     <th
       scope="col"
       aria-sort={on ? (isAscending(sortKey, state.reversed) ? "ascending" : "descending") : "none"}
-      className={`px-3 py-2 font-normal ${align === "right" ? "text-right" : "text-left"}`}
+      className={`px-2 min-[1400px]:px-3 py-2 font-normal ${align === "right" ? "text-right" : "text-left"}`}
     >
       <SortButton label={label} sortKey={sortKey} {...state} />
     </th>
@@ -43,7 +47,8 @@ function SortHeader({
 }
 
 /** The wide /companies table: one row per company, sortable by column. */
-export function CompanyTable({ rows, rangeLabel, sort, reversed, onSort, spChange, watchedIds, onToggleWatch }: CompanyTableProps) {
+export function CompanyTable({ rows, rangeLabel, sort, reversed, onSort, spChange, watchedIds, onToggleWatch, charted, onToggleChart }: CompanyTableProps) {
+  const chartFull = charted.length >= COMPANY_COLORS.length;
   const head = { sort, reversed, onSort };
   return (
     <table className="w-full text-xs" data-testid="company-table">
@@ -55,19 +60,22 @@ export function CompanyTable({ rows, rangeLabel, sort, reversed, onSort, spChang
             </th>
           )}
           <SortHeader label="Company" sortKey="name" align="left" {...head} />
-          <th scope="col" className="px-3 py-2 font-normal text-right uppercase tracking-wider">
+          <th scope="col" className="px-2 min-[1400px]:px-3 py-2 font-normal text-right uppercase tracking-wider">
             Price
           </th>
           <SortHeader label="1D" sortKey="day" {...head} />
           {rangeLabel !== "1D" && <SortHeader label={rangeLabel} sortKey="change" {...head} />}
           {/* Sorts the same as the range change (a constant apart), so it is not a separate sort. */}
-          <th scope="col" className="px-3 py-2 font-normal text-right uppercase tracking-wider">
+          <th scope="col" className="px-2 min-[1400px]:px-3 py-2 font-normal text-right uppercase tracking-wider">
             vs S&amp;P {rangeLabel}
           </th>
           <SortHeader label="Cap (USD)" sortKey="mcap" {...head} />
           <SortHeader label="Mentions 7d" sortKey="mentions" {...head} />
-          <th scope="col" className="px-3 py-2 font-normal text-left uppercase tracking-wider">
+          <th scope="col" className="px-2 min-[1400px]:px-3 py-2 font-normal text-left uppercase tracking-wider">
             {rangeLabel} trend
+          </th>
+          <th scope="col" className="pr-2 min-[1400px]:pr-3 py-2 font-normal text-center uppercase tracking-wider">
+            Chart
           </th>
         </tr>
       </thead>
@@ -77,6 +85,16 @@ export function CompanyTable({ rows, rangeLabel, sort, reversed, onSort, spChang
           const noQuote = !!(entity.ticker && s && !s.loading && !s.quote);
           const vsSp = change !== null && spChange !== null ? change - spChange : null;
           const loading = !!s?.loading;
+          const line = charted.find((c) => c.id === entity.id);
+          // Nothing to draw: private, or no price history for this range.
+          const noLine = !entity.ticker || (!!s && !s.loading && s.history.length < 2);
+          const chartTitle = line
+            ? "Remove from the chart"
+            : noLine
+              ? "No price history to draw"
+              : chartFull
+                ? `The chart holds ${COMPANY_COLORS.length} companies. Remove one first.`
+                : "Add to the chart";
           const dash = (v: number | null | undefined) =>
             loading ? (
               <span className="text-ast-muted animate-pulse">…</span>
@@ -104,7 +122,7 @@ export function CompanyTable({ rows, rangeLabel, sort, reversed, onSort, spChang
                   </button>
                 </td>
               )}
-              <td className="px-3 py-2 max-w-[18rem]">
+              <td className="px-2 min-[1400px]:px-3 py-2 max-w-[18rem]">
                 <button
                   type="button"
                   onClick={() => openCompanyDrawer(entity.canonical_name)}
@@ -118,7 +136,7 @@ export function CompanyTable({ rows, rangeLabel, sort, reversed, onSort, spChang
                   </span>
                 </button>
               </td>
-              <td className="px-3 py-2 text-right text-sm text-ast-text whitespace-nowrap">
+              <td className="px-2 min-[1400px]:px-3 py-2 text-right text-sm text-ast-text whitespace-nowrap">
                 {loading ? (
                   <span className="text-ast-muted animate-pulse">…</span>
                 ) : s?.quote ? (
@@ -127,15 +145,33 @@ export function CompanyTable({ rows, rangeLabel, sort, reversed, onSort, spChang
                   <span className="text-[11px] text-ast-muted">{entity.ticker ? "no quote" : "private"}</span>
                 )}
               </td>
-              <td className="px-3 py-2 text-right whitespace-nowrap">{dash(day)}</td>
-              {rangeLabel !== "1D" && <td className="px-3 py-2 text-right whitespace-nowrap">{dash(change)}</td>}
-              <td className="px-3 py-2 text-right whitespace-nowrap" data-testid="vs-sp">
+              <td className="px-2 min-[1400px]:px-3 py-2 text-right whitespace-nowrap">{dash(day)}</td>
+              {rangeLabel !== "1D" && <td className="px-2 min-[1400px]:px-3 py-2 text-right whitespace-nowrap">{dash(change)}</td>}
+              <td className="px-2 min-[1400px]:px-3 py-2 text-right whitespace-nowrap" data-testid="vs-sp">
                 {dash(vsSp)}
               </td>
-              <td className="px-3 py-2 text-right text-ast-muted whitespace-nowrap">{formatMarketCap(marketCapB)}</td>
-              <td className="px-3 py-2 text-right text-ast-gold">{mentions > 0 ? mentions : ""}</td>
-              <td className="px-3 py-2">
+              <td className="px-2 min-[1400px]:px-3 py-2 text-right text-ast-muted whitespace-nowrap">{formatMarketCap(marketCapB)}</td>
+              <td className="px-2 min-[1400px]:px-3 py-2 text-right text-ast-gold">{mentions > 0 ? mentions : ""}</td>
+              <td className="px-2 min-[1400px]:px-3 py-2">
                 <MiniSpark history={s?.history ?? []} up={(change ?? 0) >= 0} />
+              </td>
+              <td className="pr-2 min-[1400px]:pr-3 text-center">
+                <button
+                  type="button"
+                  onClick={() => onToggleChart(entity)}
+                  disabled={!line && (noLine || chartFull)}
+                  aria-pressed={!!line}
+                  aria-label={`Show ${entity.canonical_name} on the chart`}
+                  title={chartTitle}
+                  className={`w-7 h-7 rounded border text-sm leading-none transition-colors ${
+                    line
+                      ? "text-white"
+                      : "border-ast-border text-ast-accent enabled:hover:border-ast-accent disabled:text-ast-muted disabled:opacity-40 disabled:cursor-not-allowed"
+                  }`}
+                  style={line ? { backgroundColor: line.color, borderColor: line.color } : undefined}
+                >
+                  <span aria-hidden="true">{line ? "✓" : "+"}</span>
+                </button>
               </td>
             </tr>
           );

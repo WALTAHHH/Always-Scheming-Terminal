@@ -481,6 +481,48 @@ describe("CompanyList table view", () => {
   });
 });
 
+describe("CompanyList companies on the chart", () => {
+  const lines = () =>
+    Array.from(screen.getByTestId("compare-chart").querySelectorAll("polyline")).map((l) => l.getAttribute("data-series"));
+  const chartButton = (name: string) => screen.getByRole("button", { name: `Show ${name} on the chart` }) as HTMLButtonElement;
+
+  it("draws a company from its row, and takes it off from the row or the card", async () => {
+    render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} variant="table" />);
+    fireEvent.click(await screen.findByRole("button", { name: "All · 4" }));
+    await waitFor(() => expect(lines()).toEqual(["mine", "^GSPC", "ESPO"]));
+    fireEvent.click(chartButton("Nexon"));
+    await waitFor(() => expect(lines()).toEqual(["nx", "mine", "^GSPC", "ESPO"]));
+    expect(chartButton("Nexon").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByTestId("benchmark-nx").textContent).toContain("▲9.0%");
+    fireEvent.click(chartButton("Nexon"));
+    expect(screen.queryByTestId("benchmark-nx")).toBeNull();
+    fireEvent.click(chartButton("Nexon"));
+    fireEvent.click(screen.getByRole("button", { name: "Nexon, 3659.T, up 9.0%. Remove from the chart" }));
+    expect(lines()).toEqual(["mine", "^GSPC", "ESPO"]);
+    expect(chartButton("Nexon").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("keeps the line when the reader changes list and range", async () => {
+    const view = render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} variant="table" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Asian · 2" }));
+    await waitFor(() => expect(screen.getAllByTestId("company-row")).toHaveLength(1));
+    fireEvent.click(chartButton("Nexon"));
+    fireEvent.click(screen.getByRole("button", { name: "★ My list · 1" }));
+    hangTickers = new Set(["TTWO"]); // My list never settles, so nothing loads in the background
+    view.rerender(<CompanyList items={[]} range="3mo" onRangeChange={() => {}} variant="table" />);
+    await waitFor(() => expect(lines()).toContain("nx"));
+    expect(calls.some((c) => c.url === "/api/stock/3659.T?range=3mo")).toBe(true);
+  });
+
+  it("cannot chart a company with no price history", async () => {
+    render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} variant="table" />);
+    fireEvent.click(await screen.findByRole("button", { name: "All · 4" }));
+    await waitFor(() => expect(screen.getByTestId("company-row-noquote")).toBeTruthy());
+    expect(chartButton("Krafton").disabled).toBe(true);
+    expect(chartButton("Nexon").disabled).toBe(false);
+  });
+});
+
 describe("CompanyList phone sort", () => {
   it("sorts from the column headings, and a second tap turns the order round", async () => {
     render(<CompanyList items={[]} range="1mo" onRangeChange={() => {}} />);
