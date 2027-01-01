@@ -51,6 +51,13 @@ describe("GET /api/stock?tickers=", () => {
     ]); // DOWN is left out, so it is asked again next time
   });
 
+  it("looks up at most 10 charts for one request", async () => {
+    yahoo.quote.mockResolvedValue([]);
+    yahoo.chart.mockResolvedValue({ meta: {} });
+    await call(`?tickers=${Array.from({ length: 50 }, (_, i) => `X${i}`).join(",")}`);
+    expect(yahoo.chart).toHaveBeenCalledTimes(10);
+  });
+
   it("answers 502 when Yahoo fails, and keeps nothing", async () => {
     yahoo.quote.mockRejectedValueOnce(new Error("fetch failed"));
     expect((await call("?tickers=EA")).status).toBe(502);

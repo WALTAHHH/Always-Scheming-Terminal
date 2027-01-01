@@ -3,6 +3,7 @@
  * it is hidden. Coming back after `ms` or more runs it at once, so the reader
  * sees fresh data. With `immediate`, it also runs at the start, or on first
  * showing when the tab opened in the background. Returns the clean-up.
+ * A short look away restarts the wait, so the next run can come a little late.
  *
  * A tab left open in the background used to ask the server for new data all
  * day, which spent most of the hosting plan's processing time (decision 072).

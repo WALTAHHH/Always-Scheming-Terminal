@@ -22,6 +22,8 @@ export interface BatchQuote {
 }
 
 const MAX_TICKERS = 100;
+/** Chart lookups per request. Symbols past this are left out, and asked again next time. */
+const MAX_CHART_LOOKUPS = 10;
 const SYMBOL = /^[A-Z0-9.^=-]{1,20}$/;
 const TTL_MS = 2 * 60 * 1000;
 const MAX_CACHED = 500;
@@ -96,7 +98,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
           });
         } else noPrice.push(ticker);
       }
-      for (const r of await Promise.all(noPrice.map(fromChart))) if (r) fresh.push(r);
+      for (const r of await Promise.all(noPrice.slice(0, MAX_CHART_LOOKUPS).map(fromChart))) if (r) fresh.push(r);
     } catch (error) {
       console.error("Batch quote error:", error);
       if (found.size === 0) return NextResponse.json({ error: "Quotes are not available right now" }, { status: 502 });
