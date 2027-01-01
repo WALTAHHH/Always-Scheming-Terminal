@@ -2,11 +2,11 @@
  * Browser-side access to `/api/stock/<ticker>`, shared by every component that
  * shows quotes (the header ticker bar and the Companies list).
  *
- * The route allows 120 requests a minute per IP. The ticker bar alone asks for
- * every public company (about 45), and it remounts on every page because each
- * page renders its own Header. Opening Markets from the feed used to spend that
- * twice, then the Companies list asked for the same 1D quotes again, so a
- * reader could hit the limit within a minute. This module:
+ * The route allows 120 requests a minute per IP. The ticker bar needs every
+ * public company (about 45), and it remounts on every page because each page
+ * renders its own Header; it asks for all of them in one request (`fetchQuotes`,
+ * decision 072). The Companies list asks per company, because it also draws
+ * each one's history. This module:
  *
  * - keeps answers for a short while (2 minutes for 1D, the server's own cache
  *   time; 5 minutes for longer ranges), so a remount or a second component
@@ -19,6 +19,7 @@
  *   the reader is looking at) ahead of "low" ones (ticker bar, background).
  */
 import type { StockResponse } from "@/app/api/stock/[ticker]/route";
+import type { BatchQuote } from "@/app/api/stock/route";
 
 export interface StockFetchResult {
   /** HTTP status; 0 when the request failed before an answer came back. */
@@ -47,6 +48,8 @@ interface State {
   pausedUntil: number;
   active: number;
   waiting: Waiter[];
+  /** The header ticker's latest request, for every ticker at once. */
+  batch: { list: string; at: number; result: Promise<QuotesResult> } | null;
 }
 
 interface Waiter {
@@ -56,7 +59,7 @@ interface Waiter {
 }
 
 function freshState(): State {
-  return { cache: new Map(), inflight: new Map(), pausedUntil: 0, active: 0, waiting: [] };
+  return { cache: new Map(), inflight: new Map(), pausedUntil: 0, active: 0, waiting: [], batch: null };
 }
 
 let state = freshState();
@@ -168,4 +171,52 @@ export function fetchStock(
   })();
   s.inflight.set(k, run);
   return run;
+}
+
+export interface QuotesResult {
+  /** HTTP status; 0 when the request failed before an answer came back. */
+  status: number;
+  /** By upper-case ticker. A ticker that could not be read is missing. */
+  quotes: Map<string, BatchQuote>;
+}
+
+/**
+ * Today's price for many tickers in one request, for the header ticker. Never
+ * throws. The last answer is reused for as long as a 1D quote, so the next
+ * page's header asks for nothing.
+ */
+export function fetchQuotes(tickers: string[]): Promise<QuotesResult> {
+  const s = state;
+  const list = [...new Set(tickers.map((t) => t.toUpperCase()))].sort().join(",");
+  if (s.batch && s.batch.list === list && Date.now() - s.batch.at < cacheMs("1d")) return s.batch.result;
+  if (Date.now() < s.pausedUntil) return Promise.resolve({ status: 429, quotes: new Map() });
+
+  const batch = {
+    list,
+    at: Date.now(),
+    result: (async (): Promise<QuotesResult> => {
+      const failed = (status: number): QuotesResult => {
+        if (s.batch === batch) s.batch = null; // not kept: the next call asks again
+        return { status, quotes: new Map() };
+      };
+      await acquire(s, `batch:${list}`, "low");
+      try {
+        const res = await fetch(`/api/stock?tickers=${encodeURIComponent(list)}`, {
+          signal: typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(REQUEST_TIMEOUT_MS) : undefined,
+        });
+        if (res.status === 429) {
+          s.pausedUntil = Math.max(s.pausedUntil, Date.now() + pauseFor(res.headers.get("Retry-After")));
+        }
+        if (!res.ok) return failed(res.status);
+        const data = (await res.json()) as { quotes: BatchQuote[] };
+        return { status: res.status, quotes: new Map(data.quotes.map((q) => [q.ticker, q])) };
+      } catch {
+        return failed(0);
+      } finally {
+        release(s);
+      }
+    })(),
+  };
+  s.batch = batch;
+  return batch.result;
 }

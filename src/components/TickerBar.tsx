@@ -6,7 +6,8 @@ import { formatPrice } from "./company-cells";
 import styles from "./TickerBar.module.css";
 import { useTickerSpeed } from "./useTickerSpeed";
 import { tickerSeconds } from "@/lib/ticker-speed";
-import { fetchStock, stockPauseRemaining } from "@/lib/stock-client";
+import { fetchQuotes, stockPauseRemaining } from "@/lib/stock-client";
+import { everyWhileVisible } from "@/lib/every-while-visible";
 
 type Ticker = string;
 
@@ -55,16 +56,16 @@ export function TickerBar() {
   }, []);
 
   const fetchAll = useCallback(async () => {
-    const results = await Promise.all(entities.map((entity) => fetchStock(entity.ticker, "1d", "low")));
+    const { status, quotes } = await fetchQuotes(entities.map((entity) => entity.ticker));
     setStocks((prev) =>
-      prev.map((stock, idx) => {
-        const data = results[idx]?.data;
-        if (data?.quote) {
+      prev.map((stock) => {
+        const quote = quotes.get(stock.ticker.toUpperCase())?.quote;
+        if (quote) {
           return {
             ...stock,
-            price: data.quote.price ?? null,
-            currency: data.quote.currency,
-            changePercent: data.quote.changePercent ?? null,
+            price: quote.price,
+            currency: quote.currency,
+            changePercent: quote.changePercent,
             loading: false,
             error: false,
           };
@@ -74,7 +75,7 @@ export function TickerBar() {
       })
     );
     // Rate-limited quotes come back once the pause is over, not 5 minutes later.
-    return results.some((r) => r.status === 429);
+    return status === 429;
   }, [entities]);
 
   useEffect(() => {
@@ -87,13 +88,12 @@ export function TickerBar() {
       const limited = await fetchAll();
       if (limited && !stopped) retry = setTimeout(run, stockPauseRemaining() + 1_000);
     };
-    void run();
-    // Quotes are shared with the Companies list and kept for 2 minutes
-    // (src/lib/stock-client.ts), so a remount on the next page reuses them.
-    const interval = setInterval(run, 5 * 60 * 1000); // 5 minutes
+    // Every 5 minutes, only while the tab is on screen. Quotes are kept for
+    // 2 minutes (src/lib/stock-client.ts), so the next page's header reuses them.
+    const stop = everyWhileVisible(() => void run(), 5 * 60 * 1000, { immediate: true });
     return () => {
       stopped = true;
-      clearInterval(interval);
+      stop();
       if (retry) clearTimeout(retry);
     };
   }, [entities, fetchAll]);

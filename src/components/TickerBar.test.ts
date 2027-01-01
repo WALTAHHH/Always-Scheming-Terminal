@@ -25,7 +25,7 @@ describe('TickerBar race + marquee fix', () => {
 
     it('does not fetch prices against an empty ticker list', () => {
       // fetchAll derives tickers from entities, not the (initially empty) stocks array
-      expect(source).toMatch(/entities\.map\(\(entity\)\s*=>\s*fetchStock\(entity\.ticker,/)
+      expect(source).toMatch(/fetchQuotes\(entities\.map\(\(entity\)\s*=>\s*entity\.ticker\)\)/)
     })
   })
 
