@@ -7,7 +7,7 @@ An investment-intelligence layer for the gaming industry: a free news feed, a pa
 
 ## Stack
 - Next.js 16 App Router, React 19, TypeScript. Tailwind v3.
-- Supabase Postgres and Supabase Auth through `@supabase/ssr`. Server code uses the service-role key, which bypasses row-level security, so each API route names its own auth check. `src/middleware.ts` skips `/api/*`. Never add a `middleware` or `proxy` file in the repo root: Next 16 would run it instead (decision 044).
+- Supabase Postgres and Supabase Auth through `@supabase/ssr`. Server code uses the service-role key, which bypasses row-level security, so each API route names its own auth check. `src/middleware.ts` does not run on `/api/*` (decision 073). Never add a `middleware` or `proxy` file in the repo root: Next 16 would run it instead (decision 044).
 - Scheduled and chained routes authenticate with `CRON_SECRET` through `src/lib/cron-auth.ts` (decision 006). Admin checks go through `requireAdmin()` in `src/lib/admin-auth.ts`.
 - Gemini tags and scores ingested items. Resend sends digest and alert email.
 - HTTP MCP route in `src/app/api/mcp/` (its tool names and descriptions are in `src/lib/mcp-tools.ts`). Public discovery files in `public/` (`llms.txt`, `.well-known/`) and `src/app/openapi.json`.
