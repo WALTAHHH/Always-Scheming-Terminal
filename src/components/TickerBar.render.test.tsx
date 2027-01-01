@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
-// The header ticker shares quotes with the Companies list through
-// src/lib/stock-client.ts, so a remount on the next page asks for nothing new,
-// and a rate-limited quote comes back once the pause is over.
+// The header ticker asks for every price in one request, reuses the answer on
+// the next page, leaves the server alone while the tab is hidden, and comes
+// back once a rate-limit pause is over.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
@@ -16,13 +16,16 @@ const entities = [
   { canonical_name: "Take-Two Interactive", ticker: "TTWO" },
   { canonical_name: "Electronic Arts", ticker: "EA" },
 ];
-let limited = new Set<string>();
+let limited = false;
+let hidden = false;
 let currencies: Record<string, string> = {};
 const stockCalls: string[] = [];
 
 beforeEach(() => {
   resetStockClient();
-  limited = new Set();
+  limited = false;
+  hidden = false;
+  vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
   currencies = {};
   stockCalls.length = 0;
   vi.stubGlobal(
@@ -30,12 +33,15 @@ beforeEach(() => {
     vi.fn(async (input: string) => {
       const url = String(input);
       if (url.startsWith("/api/v1/entities")) return new Response(JSON.stringify({ data: entities }));
-      const m = url.match(/^\/api\/stock\/([^?]+)/);
-      if (m) {
+      if (url.startsWith("/api/stock?tickers=")) {
         stockCalls.push(url);
-        const t = decodeURIComponent(m[1]);
-        if (limited.has(t)) return new Response("{}", { status: 429, headers: { "Retry-After": "10" } });
-        return new Response(JSON.stringify({ quote: { price: 50, changePercent: 2, currency: currencies[t] ?? "USD" }, history: [] }));
+        if (limited) return new Response("{}", { status: 429, headers: { "Retry-After": "10" } });
+        const tickers = new URL(url, "http://x").searchParams.get("tickers")!.split(",");
+        return new Response(
+          JSON.stringify({
+            quotes: tickers.map((t) => ({ ticker: t, quote: { price: 50, changePercent: 2, currency: currencies[t] ?? "USD" } })),
+          })
+        );
       }
       return new Response("{}", { status: 404 });
     })
@@ -44,6 +50,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -57,25 +64,40 @@ describe("TickerBar quotes", () => {
     expect(screen.getAllByTitle(/^EA ·/)[0].getAttribute("title")).toContain("¥50");
   });
 
-  it("asks for each ticker's 1D quote once, and nothing again on the next page", async () => {
+  it("asks for every price in one request, and nothing again on the next page", async () => {
     render(<TickerBar />);
     await waitFor(() => expect(ttwo()).toBe("TTWO · $50.00 · ▲+2.00%"));
-    expect(stockCalls.sort()).toEqual(["/api/stock/EA?range=1d", "/api/stock/TTWO?range=1d"]);
+    expect(stockCalls).toEqual(["/api/stock?tickers=EA%2CTTWO"]);
     cleanup();
     render(<TickerBar />);
     await waitFor(() => expect(ttwo()).toBe("TTWO · $50.00 · ▲+2.00%"));
-    expect(stockCalls).toHaveLength(2);
+    expect(stockCalls).toHaveLength(1);
   });
 
   it("fetches a rate-limited quote again once the pause is over", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    limited = new Set(["TTWO"]);
+    limited = true;
     render(<TickerBar />);
     await waitFor(() => expect(ttwo()).toBe("TTWO · – · –"));
-    limited = new Set();
+    limited = false;
     await act(async () => {
       await vi.advanceTimersByTimeAsync(11_000);
     });
     await waitFor(() => expect(ttwo()).toBe("TTWO · $50.00 · ▲+2.00%"));
+  });
+
+  it("does not ask again while the tab is hidden, and catches up on return", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(<TickerBar />);
+    await waitFor(() => expect(stockCalls).toHaveLength(1));
+    const setHidden = (value: boolean) => {
+      hidden = value;
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    setHidden(true);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(60 * 60_000)));
+    expect(stockCalls).toHaveLength(1);
+    await act(async () => setHidden(false));
+    await waitFor(() => expect(stockCalls).toHaveLength(2));
   });
 });

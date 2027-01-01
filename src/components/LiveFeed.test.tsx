@@ -175,3 +175,11 @@ describe('LiveFeed source assertions', () => {
     expect(componentSource).not.toMatch(/addEventListener\(\s*['"]key/);
   });
 });
+
+describe('LiveFeed new-item check', () => {
+  it('runs only while the tab is on screen (decision 072)', () => {
+    const source = readFileSync('src/components/LiveFeed.tsx', 'utf-8')
+    expect(source).toContain('return everyWhileVisible(() => void checkForNew(), POLL_INTERVAL);')
+    expect(source).not.toContain('setInterval(')
+  })
+})

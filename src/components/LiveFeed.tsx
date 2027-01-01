@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { FeedItem } from "@/lib/database.types";
+import { everyWhileVisible } from "@/lib/every-while-visible";
 import { Feed, matchesFilter, parseFiltersFromParams } from "./Feed";
 import type { FilterState } from "./FilterBar";
 import { NewItemsBanner } from "./NewItemsBanner";
@@ -498,8 +499,7 @@ export function LiveFeed({ initialItems, initialHasMore, sources, hiddenTags }: 
 
   useEffect(() => {
     if (unauthorized) return;
-    const interval = setInterval(checkForNew, POLL_INTERVAL);
-    return () => clearInterval(interval);
+    return everyWhileVisible(() => void checkForNew(), POLL_INTERVAL);
   }, [checkForNew, unauthorized]);
 
   const loadNewItems = useCallback(() => {
