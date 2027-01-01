@@ -7,7 +7,8 @@ import { DEVELOPERS_INDEXABLE } from "@/app/developers/visibility";
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Skip middleware for API routes (they have their own auth via api-auth.ts)
+  // API routes have their own auth. The matcher below already leaves them out;
+  // this stays as a second guard, so a change there cannot redirect API calls.
   if (pathname.startsWith("/api/")) {
     return NextResponse.next();
   }
@@ -153,11 +154,14 @@ export const config = {
   matcher: [
     /*
      * Match all request paths except for the ones starting with:
+     * - api/ (each route checks access itself; the function above would only
+     *   pass it through, and starting it still costs processing time,
+     *   decision 073)
      * - _next/static (static files)
      * - _next/image (image optimization files)
      * - favicon.ico (favicon file)
      * - public folder files
      */
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!api/|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };
